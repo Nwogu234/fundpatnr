@@ -44,6 +44,8 @@ export function newWorkspace(): Workspace {
   };
 }
 
+export type AuthState = "demo" | "checking" | "signed_out" | "signed_in";
+
 interface Ctx {
   ws: Workspace;
   ready: boolean;
@@ -56,17 +58,76 @@ interface Ctx {
   closeUpgrade: () => void;
   consumeExport: () => boolean; // returns false if gated
   isPro: boolean;
+  /** "demo" when Supabase isn't configured (localStorage only). */
+  auth: AuthState;
+  email: string | null;
+  /** Re-reads the workspace (and the server-owned plan) from /api/workspace. */
+  refresh: () => Promise<void>;
+  signOut: () => Promise<void>;
 }
 
 const WorkspaceContext = createContext<Ctx | null>(null);
 
+interface RemoteResponse {
+  workspace: Workspace | null;
+  fresh?: boolean;
+  id?: string;
+  plan?: "free" | "pro";
+  email?: string | null;
+}
+
+/** Keeps whichever copy of each outreach item is newer, so worker updates show up. */
+function mergeOutreach(local: Workspace["outreach"], remote: Workspace["outreach"]) {
+  const byId = new Map(remote.map((o) => [o.id, o]));
+  const merged = local.map((o) => {
+    const r = byId.get(o.id);
+    byId.delete(o.id);
+    return r && r.updatedAt > o.updatedAt ? r : o;
+  });
+  return [...merged, ...byId.values()];
+}
+
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [ws, setWs] = useState<Workspace>(() => newWorkspace());
   const [ready, setReady] = useState(false);
-  const [config, setConfig] = useState<AppConfig>({ scoutLive: false, outreachLive: false, supabase: false, checkout: false });
+  const [config, setConfig] = useState<AppConfig>({ scoutLive: false, outreachLive: false, supabase: false, checkout: false, auth: null });
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [upgradeReason, setUpgradeReason] = useState("");
+  const [auth, setAuth] = useState<AuthState>("checking");
+  const [email, setEmail] = useState<string | null>(null);
+  // In Supabase mode the plan comes only from the server (set by the Stripe webhook).
+  const [serverPlan, setServerPlan] = useState<"free" | "pro">("free");
+  const [remoteLoaded, setRemoteLoaded] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const loadRemote = useCallback(async (initial: boolean) => {
+    const r = await fetch("/api/workspace", { cache: "no-store" });
+    if (r.status === 401) {
+      setAuth("signed_out");
+      return null;
+    }
+    if (!r.ok) {
+      // Sign-in not configured (503) or the server is down: show the sign-in screen,
+      // which explains the problem, rather than spinning forever.
+      if (initial) setAuth("signed_out");
+      return null;
+    }
+    const remote = (await r.json()) as RemoteResponse;
+    setAuth("signed_in");
+    setEmail(remote.email ?? null);
+    const plan = remote.plan === "pro" ? "pro" : "free";
+    setServerPlan(plan);
+    setWs((cur) => {
+      if (remote.workspace) {
+        if (initial) return { ...remote.workspace, plan };
+        return { ...cur, id: remote.workspace.id, plan, outreach: mergeOutreach(cur.outreach, remote.workspace.outreach ?? []) };
+      }
+      // A brand-new account: keep what they already did in this browser, under the server's id.
+      return { ...cur, id: remote.id ?? cur.id, plan };
+    });
+    setRemoteLoaded(true);
+    return plan;
+  }, []);
 
   // Load from localStorage, then (if Supabase is configured) from the server.
   useEffect(() => {
@@ -79,10 +140,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
     const base = local ?? newWorkspace();
 
-    // Stripe return: /workspace?upgraded=1
+    // Stripe return: /workspace?upgraded=1. Never trust it to unlock Pro; just tidy
+    // the URL and re-read the plan the webhook wrote.
     const params = new URLSearchParams(window.location.search);
-    if (params.get("upgraded") === "1") {
-      base.plan = "pro";
+    const upgraded = params.get("upgraded") === "1";
+    if (upgraded) {
       params.delete("upgraded");
       const q = params.toString();
       window.history.replaceState({}, "", window.location.pathname + (q ? `?${q}` : ""));
@@ -92,20 +154,33 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
     fetch("/api/config")
       .then((r) => r.json())
-      .then((c: AppConfig) => {
+      .then(async (c: AppConfig) => {
         setConfig(c);
-        if (c.supabase) {
-          return fetch(`/api/workspace?id=${base.id}`)
-            .then((r) => (r.ok ? r.json() : null))
-            .then((remote: { workspace?: Workspace } | null) => {
-              if (remote?.workspace && remote.workspace.updatedAt > base.updatedAt) {
-                setWs((cur) => ({ ...remote.workspace!, plan: cur.plan === "pro" ? "pro" : remote.workspace!.plan }));
-              }
-            });
+        if (!c.supabase) {
+          setAuth("demo");
+          return;
+        }
+        const plan = await loadRemote(true);
+        // The webhook can land a few seconds after Stripe redirects back. Re-check briefly.
+        if (upgraded && plan === "free") {
+          for (const wait of [2000, 4000, 8000]) {
+            await new Promise((res) => setTimeout(res, wait));
+            if ((await loadRemote(false)) === "pro") break;
+          }
         }
       })
-      .catch(() => {});
-  }, []);
+      .catch(() => setAuth((a) => (a === "checking" ? "demo" : a)));
+  }, [loadRemote]);
+
+  // Pick up worker status changes when the founder comes back to the tab.
+  useEffect(() => {
+    if (!config.supabase || auth !== "signed_in") return;
+    const onFocus = () => {
+      if (document.visibilityState === "visible") void loadRemote(false);
+    };
+    document.addEventListener("visibilitychange", onFocus);
+    return () => document.removeEventListener("visibilitychange", onFocus);
+  }, [config.supabase, auth, loadRemote]);
 
   // Persist on change.
   useEffect(() => {
@@ -115,17 +190,38 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     } catch {
       /* ignore */
     }
-    if (config.supabase) {
+    if (config.supabase && auth === "signed_in" && remoteLoaded) {
       if (saveTimer.current) clearTimeout(saveTimer.current);
       saveTimer.current = setTimeout(() => {
         fetch("/api/workspace", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ workspace: ws }),
-        }).catch(() => {});
+        })
+          .then((r) => {
+            if (r.status === 401) setAuth("signed_out");
+          })
+          .catch(() => {});
       }, 800);
     }
-  }, [ws, ready, config.supabase]);
+  }, [ws, ready, config.supabase, auth, remoteLoaded]);
+
+  const refresh = useCallback(async () => {
+    if (config.supabase) await loadRemote(false);
+  }, [config.supabase, loadRemote]);
+
+  const signOut = useCallback(async () => {
+    if (config.auth) {
+      const { getBrowserSupabase } = await import("./supabase-browser");
+      await getBrowserSupabase(config.auth.url, config.auth.anonKey).auth.signOut().catch(() => {});
+    }
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      /* ignore */
+    }
+    window.location.href = "/workspace";
+  }, [config.auth]);
 
   const update = useCallback((fn: (w: Workspace) => Workspace) => {
     setWs((w) => ({ ...fn(w), updatedAt: new Date().toISOString() }));
@@ -140,7 +236,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setUpgradeOpen(true);
   }, []);
 
-  const isPro = ws.plan === "pro";
+  // Supabase mode: only the server's plan counts. Demo mode: the browser's copy.
+  const isPro = config.supabase ? serverPlan === "pro" : ws.plan === "pro";
 
   const consumeExport = useCallback(() => {
     if (isPro) return true;
@@ -166,6 +263,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         closeUpgrade: () => setUpgradeOpen(false),
         consumeExport,
         isPro,
+        auth,
+        email,
+        refresh,
+        signOut,
       }}
     >
       {children}

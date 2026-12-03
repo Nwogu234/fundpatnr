@@ -52,11 +52,18 @@ export default function ScoutPage() {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ workspaceId: ws.id, intake: ws.intake, primary: ws.briefing.primary, secondary: ws.briefing.secondary, fresh }),
-          }).then((r) => r.json() as Promise<{ source: "live" | "demo"; results: Target[]; note: string | null }>),
+          }).then(async (r) => ({ status: r.status, data: (await r.json().catch(() => ({}))) as { source?: "live" | "demo"; results?: Target[]; note?: string | null; error?: string } })),
           minDelay,
         ]);
-        setNote(res.note);
-        update((w) => ({ ...w, targets: res.results, scoutedAt: new Date().toISOString(), scoutSource: res.source }));
+        if (res.status === 429 || res.status === 401 || !Array.isArray(res.data.results)) {
+          // Keep the current list; explain what happened in the partner's voice.
+          setNote(res.data.error ?? "Scouting failed. Try again in a moment.");
+          if (res.status === 429) say("I've hit the hourly search limit. Your current list is still good to work from.");
+          return;
+        }
+        const { results, source = "demo", note: n = null } = res.data;
+        setNote(n);
+        update((w) => ({ ...w, targets: results, scoutedAt: new Date().toISOString(), scoutSource: source }));
       } catch {
         setNote("Scouting failed. Check your connection and try again.");
       } finally {
@@ -64,7 +71,7 @@ export default function ScoutPage() {
         setScanning(false);
       }
     },
-    [ws.briefing, ws.id, ws.intake, update],
+    [ws.briefing, ws.id, ws.intake, update, say],
   );
 
   useEffect(() => {

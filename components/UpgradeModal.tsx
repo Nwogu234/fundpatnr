@@ -13,7 +13,7 @@ const PRO_FEATURES = [
 export function UpgradeModal() {
   const { upgradeOpen, upgradeReason, closeUpgrade, ws, update, config } = useWorkspace();
   const [loading, setLoading] = useState(false);
-  const { celebrate } = usePartner();
+  const { celebrate, say } = usePartner();
 
   useEffect(() => {
     if (!upgradeOpen) return;
@@ -31,6 +31,12 @@ export function UpgradeModal() {
       const { url } = (await r.json()) as { url: string | null };
       if (url) {
         window.location.href = url;
+        return;
+      }
+      // With accounts on, Pro only comes from a real payment (the Stripe webhook).
+      if (config.supabase) {
+        say("Payments aren't switched on yet, so I can't unlock Pro here. Everything you've done is saved.");
+        closeUpgrade();
         return;
       }
       // Demo mode: no STRIPE_CHECKOUT_URL configured.
@@ -66,11 +72,11 @@ export function UpgradeModal() {
           <p className="mt-5 text-sm text-ink-400">No pressure. Free always includes your funding plan and your top 3 matches, and your drafts stay yours either way.</p>
           <div className="mt-6 flex flex-col gap-2 sm:flex-row">
             <button className="btn-accent flex-1" onClick={checkout} disabled={loading}>
-              {loading ? "Opening secure checkout…" : config.checkout ? "Upgrade to Pro" : "Unlock Pro (demo mode)"}
+              {loading ? "Opening secure checkout…" : config.checkout ? "Upgrade to Pro" : config.supabase ? "Upgrade to Pro" : "Unlock Pro (demo mode)"}
             </button>
             <button className="btn-ghost" onClick={closeUpgrade}>Not now</button>
           </div>
-          {!config.checkout && (
+          {!config.checkout && !config.supabase && (
             <p className="mt-3 text-xs text-ink-400">Demo mode: no STRIPE_CHECKOUT_URL is set, so this unlocks Pro locally without payment.</p>
           )}
         </div>

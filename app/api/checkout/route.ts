@@ -1,17 +1,26 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { requireWorkspace } from "@/lib/auth";
 import { env, UUID_RE } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Returns the Stripe Checkout / Payment Link URL for the Pro upgrade,
- * tagged with the workspace id as client_reference_id so a Stripe webhook
- * (or the dashboard) can tie the payment to the workspace.
+ * Returns the Stripe Checkout / Payment Link URL for the Pro upgrade, tagged with
+ * the workspace id as client_reference_id so /api/stripe/webhook can mark it Pro.
+ * With Supabase, the id comes from the signed-in founder's session.
  */
-export function GET(req: NextRequest) {
-  if (!env.stripeCheckout) return NextResponse.json({ url: null, demo: true });
-  const id = req.nextUrl.searchParams.get("workspace") || "";
+export async function GET(req: NextRequest) {
+  const access = await requireWorkspace();
+  if (access.mode === "denied") return access.res;
+  if (!env.stripeCheckout) return NextResponse.json({ url: null, demo: access.mode === "demo" });
+
   const url = new URL(env.stripeCheckout);
-  if (UUID_RE.test(id)) url.searchParams.set("client_reference_id", id);
+  if (access.mode === "auth") {
+    url.searchParams.set("client_reference_id", access.workspaceId);
+    if (access.user.email) url.searchParams.set("prefilled_email", access.user.email);
+  } else {
+    const id = req.nextUrl.searchParams.get("workspace") || "";
+    if (UUID_RE.test(id)) url.searchParams.set("client_reference_id", id);
+  }
   return NextResponse.json({ url: url.toString(), demo: false });
 }

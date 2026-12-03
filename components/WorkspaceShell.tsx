@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Logo } from "@/components/Logo";
 import { PartnerProvider } from "@/components/partner";
+import { SignIn } from "@/components/SignIn";
+import { Loading } from "@/components/ui";
 import { UpgradeModal } from "@/components/UpgradeModal";
 import { useWorkspace, WorkspaceProvider } from "@/lib/store";
 import { unfilled } from "@/lib/templates";
@@ -29,7 +31,7 @@ function journey(ws: Workspace) {
 
 function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const { isPro, openUpgrade, ws, config, ready } = useWorkspace();
+  const { isPro, openUpgrade, ws, config, ready, auth, email, signOut } = useWorkspace();
   const queued = ws.outreach.length;
   const done = journey(ws);
   const doneCount = done.filter(Boolean).length;
@@ -42,6 +44,15 @@ function Shell({ children }: { children: ReactNode }) {
     prevQueued.current = queued;
   }, [queued, ready]);
 
+  // With Supabase configured, the workspace is behind sign-in.
+  if (config.supabase && auth === "signed_out") return <SignIn />;
+  if (auth === "checking")
+    return (
+      <div className="mx-auto max-w-6xl px-5 py-24 sm:px-8">
+        <Loading />
+      </div>
+    );
+
   return (
     <div className="min-h-screen">
       <header className="no-print sticky top-0 z-30 border-b border-ink-100 bg-paper/80 backdrop-blur-xl">
@@ -49,6 +60,12 @@ function Shell({ children }: { children: ReactNode }) {
           <Logo href="/workspace" />
           <div className="flex items-center gap-3">
             {!config.supabase && <span className="hidden text-xs text-ink-400 md:inline">Saved in this browser</span>}
+            {config.supabase && email && (
+              <span className="flex items-center gap-2 text-xs text-ink-400">
+                <span className="hidden md:inline">{email}</span>
+                <button className="underline-offset-2 hover:text-ink hover:underline" onClick={() => void signOut()}>Sign out</button>
+              </span>
+            )}
             {isPro ? (
               <span className="chip bg-mint-50 text-mint-700">Pro</span>
             ) : (

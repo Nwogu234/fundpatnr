@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { anonKey } from "@/lib/auth";
 import { env } from "@/lib/server";
 import type { AppConfig } from "@/lib/types";
 
@@ -10,6 +11,7 @@ export function GET() {
     outreachLive: !!env.outreachWebhook,
     supabase: !!(env.supabaseUrl && env.supabaseServiceKey),
     checkout: !!env.stripeCheckout,
+    auth: env.supabaseUrl && env.supabaseServiceKey && anonKey ? { url: env.supabaseUrl, anonKey } : null,
   };
   return NextResponse.json(cfg);
 }

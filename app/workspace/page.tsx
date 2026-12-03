@@ -89,7 +89,8 @@ export default function GroundYourFeetPage() {
         setBuilding(true);
         window.scrollTo({ top: 0, behavior: "smooth" });
         setTimeout(() => {
-          update((w) => ({ ...w, intake, briefing: buildBriefing(intake), checklistOverrides: {}, slides: null, grantAnswers: null }));
+          // New answers mean a new profile: clear old matches so Who fits re-scouts against it.
+          update((w) => ({ ...w, intake, briefing: buildBriefing(intake), checklistOverrides: {}, slides: null, grantAnswers: null, targets: [], scoutedAt: null, scoutSource: null }));
           setEditing(false);
           setBuilding(false);
           celebrate("Your plan is ready. Here's my honest read.", null, true);

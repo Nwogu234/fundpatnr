@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { detectSectors } from "@/lib/briefing";
 import { rankTargets, scoreTarget } from "@/lib/matching";
 import { SEED_TARGETS } from "@/lib/seed";
+import { requireWorkspace } from "@/lib/auth";
 import { env, postJSON, supabase } from "@/lib/server";
 import type { BucketId, Channel, Intake, Stage, Target } from "@/lib/types";
 
@@ -14,6 +15,9 @@ interface Body {
   secondary?: BucketId;
   fresh?: boolean;
 }
+
+/** Live scout runs allowed per workspace per rolling hour, when Supabase is connected. */
+const SCOUT_LIMITS = { free: 2, pro: 5 } as const;
 
 const KINDS = ["angel", "micro_vc", "grant"] as const;
 const CHANNELS: Channel[] = ["Direct Cold Email", "Application Portal", "Warm Intro / LinkedIn"];
@@ -63,15 +67,44 @@ export async function POST(req: NextRequest) {
   const { intake, primary, secondary } = body;
   if (!intake) return NextResponse.json({ error: "Missing intake" }, { status: 400 });
 
+  // With Supabase, the workspace comes from the signed-in session, not the body.
+  const access = await requireWorkspace();
+  if (access.mode === "denied") return access.res;
+  const workspaceId = access.mode === "auth" ? access.workspaceId : undefined;
+
+  // Rate limit live scouting (each run costs a paid crawl).
+  if (access.mode === "auth" && env.scoutWebhook) {
+    const limit = SCOUT_LIMITS[access.plan];
+    const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const { count, error } = await access.db
+      .from("scout_runs")
+      .select("id", { count: "exact", head: true })
+      .eq("workspace_id", workspaceId)
+      .eq("source", "live")
+      .gte("created_at", since);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if ((count ?? 0) >= limit) {
+      return NextResponse.json(
+        {
+          error: `You've run ${limit} live searches in the last hour${access.plan === "free" ? " (the free limit)" : ""}. Your current list is still here. Try again in a little while.`,
+          limit,
+        },
+        { status: 429, headers: { "retry-after": "900" } },
+      );
+    }
+  }
+
   let note: string | null = null;
 
   if (env.scoutWebhook) {
+    // Every live attempt counts toward the limit, whether or not it returns results.
+    let logged = false;
     try {
       const res = await postJSON(
         env.scoutWebhook,
         {
           event: "scout.requested",
-          workspaceId: body.workspaceId,
+          workspaceId,
           profile: { ...intake, sectors: detectSectors(intake.building), primaryBucket: primary, secondaryBucket: secondary },
           want: { angels: true, microVcs: true, grants: true, limit: 15 },
         },
@@ -89,13 +122,15 @@ export async function POST(req: NextRequest) {
             return t.match != null ? { ...scored, match: t.match } : scored;
           })
           .sort((a, b) => (b.match ?? 0) - (a.match ?? 0));
-        await logScout(body.workspaceId, "live", results.length);
+        await logScout(workspaceId, "live", results.length);
+        logged = true;
         return NextResponse.json({ source: "live", results, note: null });
       }
       note = `Live scout returned no usable results (HTTP ${res.status}). Showing built-in matches instead.`;
     } catch (e) {
       note = `Live scout unavailable (${e instanceof Error ? e.message : "error"}). Showing built-in matches instead.`;
     }
+    if (!logged) await logScout(workspaceId, "live", 0);
   }
 
   // Demo / fallback: rank the illustrative dataset. "Fresh" scouting nudges scores slightly
@@ -107,7 +142,7 @@ export async function POST(req: NextRequest) {
       .map((t, i) => ({ ...t, match: Math.max(35, Math.min(98, (t.match ?? 50) + (((seed + i * 37) % 7) - 3))) }))
       .sort((a, b) => (b.match ?? 0) - (a.match ?? 0));
   }
-  await logScout(body.workspaceId, "demo", results.length);
+  if (!env.scoutWebhook) await logScout(workspaceId, "demo", results.length);
   return NextResponse.json({ source: "demo", results, note });
 }
 

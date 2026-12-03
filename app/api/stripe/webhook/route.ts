@@ -32,7 +32,8 @@ export async function POST(req: NextRequest) {
     const id = event.data.object.client_reference_id || "";
     const db = supabase();
     if (db && UUID_RE.test(id)) {
-      await db.from("workspaces").upsert({ id, plan: "pro", updated_at: new Date().toISOString() }, { onConflict: "id" });
+      // Update only: a payment never creates a workspace nobody owns.
+      await db.from("workspaces").update({ plan: "pro", updated_at: new Date().toISOString() }).eq("id", id);
     }
   }
   return NextResponse.json({ received: true });

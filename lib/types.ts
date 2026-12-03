@@ -111,4 +111,6 @@ export interface AppConfig {
   outreachLive: boolean;
   supabase: boolean;
   checkout: boolean;
+  /** Public Supabase settings for magic-link sign-in (null in demo mode). */
+  auth: { url: string; anonKey: string } | null;
 }

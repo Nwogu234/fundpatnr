@@ -101,9 +101,12 @@ export default function OutreachPage() {
         }),
       }));
       const failed = data.results.filter((r) => r.error).length;
+      const firstError = data.results.find((r) => r.error)?.error;
       setResult(
-        data.source === "live"
-          ? `Sent ${data.results.length} to your sending service${failed ? `. ${failed} need another try` : ""}.`
+        data.source === "live" && failed === data.results.length
+          ? `Nothing went out (${firstError}). Your drafts are back and ready to try again.`
+          : data.source === "live"
+          ? `Sent ${data.results.length - failed} to your sending service${failed ? `. ${failed} came back as drafts to try again` : ""}.`
           : `Demo: ${data.results.length} marked as sent, but nothing left FundPatnr. Connect a sending service (OUTREACH_WEBHOOK_URL) to send for real.`,
       );
       const ok = data.results.length - failed;

@@ -60,24 +60,36 @@ All are optional. See `.env.example`.
 |----------|----------|------------|
 | `NEXT_PUBLIC_APP_URL` | Your deployed URL; sent to outreach workers as the status `callbackUrl`. | No callback URL is sent. |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL. | Workspace is stored in the browser only. |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public anon key for magic-link sign-in. Required whenever Supabase is configured. | With the URL set but no anon key, `/workspace` says sign-in isn't set up and the API returns 503. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-only key used by the API routes. **Never expose it to the browser.** | Same as above. |
 | `SCOUT_WEBHOOK_URL` | Live web scouting via Firecrawl / Perplexity / Make / n8n. | Built-in illustrative dataset, ranked by the matching engine. |
 | `OUTREACH_WEBHOOK_URL` | Dispatches emails and applications to Instantly / Resend / a Playwright auto-apply worker. | Dispatch is simulated and items are marked sent. |
 | `OUTREACH_WEBHOOK_SECRET` | Sent as `x-fundpatnr-secret` on dispatch; required on status callbacks. | Status callback route is disabled. |
 | `STRIPE_CHECKOUT_URL` | Stripe Payment Link or Checkout URL for Pro. | Upgrade modal unlocks Pro locally ("demo mode"). |
-| `STRIPE_WEBHOOK_SECRET` | Verifies `/api/stripe/webhook`; with Supabase, makes the server's `plan` column decide Pro access for dispatch. | Pro is trusted from the browser after the Stripe return. |
+| `STRIPE_WEBHOOK_SECRET` | Verifies `/api/stripe/webhook`, which sets the server-owned `plan` column. With Supabase, that column is the only source of Pro. | No one can be upgraded to Pro automatically (set `plan` by hand in Supabase). |
 
 ---
 
 ## Supabase setup
 
 1. Create a project at supabase.com.
-2. Open **SQL Editor** and run `supabase/migrations/0001_fundpatnr.sql`.
-3. Copy **Project URL** → `NEXT_PUBLIC_SUPABASE_URL` and the **service_role** key → `SUPABASE_SERVICE_ROLE_KEY` (Project Settings → API).
+2. Open **SQL Editor** and run `supabase/migrations/0001_fundpatnr.sql`, then `supabase/migrations/0002_hardening.sql`.
+3. Copy **Project URL** → `NEXT_PUBLIC_SUPABASE_URL`, the **anon** key → `NEXT_PUBLIC_SUPABASE_ANON_KEY` and the **service_role** key → `SUPABASE_SERVICE_ROLE_KEY` (Project Settings → API).
+4. Under **Authentication → URL Configuration**, set the Site URL to your domain and add `https://<your-domain>/auth/callback` to the redirect URLs. Email magic links are on by default.
 
-Tables: `workspaces` (one JSON document per founder workspace, plus a server-owned `plan` column), `scout_runs`, `outreach_events`. RLS is on with no public policies; only the server routes (service role) can read or write.
+When Supabase is configured, `/workspace` asks the founder to sign in with an email link. Every API route checks the session with `supabase.auth.getUser()` and looks up the workspace owned by that user (`workspaces.user_id`). A `workspaceId` sent by the browser is ignored.
 
-> Workspaces are keyed by a random UUID kept in the founder's browser. That's fine for an MVP; add Supabase Auth before storing anything sensitive.
+Tables:
+- `workspaces`: one JSON document per founder, plus the owner (`user_id`) and a server-owned `plan` column.
+- `outreach_items`: one row per draft. The worker callback updates a single row, so it can't overwrite other changes.
+- `scout_runs`: used to rate-limit live scouting (2 an hour on Free, 5 on Pro).
+- `outreach_events`: an audit log.
+
+RLS is on with no public policies; only the server routes (service role) can read or write, after checking the session.
+
+> Workspaces created before `0002_hardening.sql` have no owner. See the comment at the end of that file to assign one.
+
+With no Supabase variables set, everything stays in the browser (demo mode), as before.
 
 ---
 
@@ -87,7 +99,7 @@ Tables: `workspaces` (one JSON document per founder workspace, plus a server-own
 2. Under **After payment**, set the redirect to `https://<your-domain>/workspace?upgraded=1`.
 3. Set `STRIPE_CHECKOUT_URL` to the Payment Link URL.
 
-FundPatnr appends `client_reference_id=<workspace id>` so you can match payments to workspaces.
+FundPatnr appends `client_reference_id=<workspace id>` (taken from the signed-in session) so the webhook can match payments to workspaces. The `?upgraded=1` return only tidies the URL and re-reads the plan; it never unlocks Pro by itself.
 
 4. **Recommended for production:** in Stripe → Developers → Webhooks, add an endpoint `https://<your-domain>/api/stripe/webhook` for the `checkout.session.completed` event, and set its signing secret as `STRIPE_WEBHOOK_SECRET` (Supabase must be connected). The webhook sets `plan = 'pro'` on the paying workspace, and `/api/outreach` then checks that server-side plan before dispatching.
 
@@ -154,7 +166,9 @@ Missing fields get sensible defaults. If you omit `match`, FundPatnr scores it. 
 
 Header: `x-fundpatnr-secret: <OUTREACH_WEBHOOK_SECRET>`.
 
-Respond `2xx`. Optionally return `{ "results": [{ "id": "out-…", "status": "sent" }] }` to mark items sent immediately; otherwise they stay **Queued** until your worker calls back.
+Respond `2xx`. Optionally return `{ "results": [{ "id": "out-…", "status": "sent" }] }` to mark items sent immediately (or `"failed"` with an `"error"` to hand one back); otherwise they stay **Queued** until your worker calls back.
+
+If the worker returns a non-2xx status, throws, or times out (20s), nothing is queued: the items go back to **Draft** with the error shown, so the founder can retry straight away.
 
 ### Status callback: `POST /api/outreach/status`
 

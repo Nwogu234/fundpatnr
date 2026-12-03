@@ -31,25 +31,30 @@ export const BUCKETS: Record<BucketId, Bucket> = {
   },
 };
 
-const SECTOR_KEYWORDS: Record<string, string[]> = {
-  climate: ["climate", "carbon", "energy", "solar", "battery", "net zero", "sustainab", "recycl", "emission", "green"],
-  health: ["health", "physio", "dental", "pharma", "hospital", "gp ", "patient", "clinic", "nhs", "medical", "care", "wellbeing", "therapy", "mental", "fitness"],
-  fintech: ["finance", "payment", "bank", "invoice", "lending", "accounting", "money", "pension", "insurance"],
-  ai: [" ai", "ai ", "machine learning", "llm", "automation", "agent", "model", "data"],
-  edtech: ["school", "student", "teacher", "learning", "education", "course", "tutor"],
-  consumer: ["consumer", "shoppers", "fashion", "food", "beauty", "app for people", "parents", "families", "pets"],
-  b2b_saas: ["saas", "software", "businesses", "teams", "dashboard", "platform", "small business", "smes", "b2b"],
-  marketplace: ["marketplace", "connects", "booking", "freelancer", "two-sided", "buyers and sellers"],
-  deeptech: ["robot", "hardware", "sensor", "biotech", "materials", "quantum", "semiconductor", "lab"],
-  impact: ["social", "community", "charity", "inclusion", "underserved", "impact", "accessib"],
+/**
+ * Word-boundary patterns, so "AI-powered" and "GP." match but "said", "email"
+ * or "labour" don't. A trailing \w* marks a stem ("sustainab" → "sustainable").
+ */
+const SECTOR_PATTERNS: Record<string, RegExp[]> = {
+  climate: [/\bclimate\b/i, /\bcarbon\b/i, /\benergy\b/i, /\bsolar\b/i, /\batter(y|ies)\b/i, /\bnet[\s-]?zero\b/i, /\bsustainab\w*/i, /\brecycl\w*/i, /\bemissions?\b/i, /\bgreen\b/i],
+  health: [/\bhealth\w*/i, /\bphysio\w*/i, /\bdental\b/i, /\bdentists?\b/i, /\bpharma\w*/i, /\bhospitals?\b/i, /\bgps?\b/i, /\bpatients?\b/i, /\bclinics?\b/i, /\bclinical\b/i, /\bnhs\b/i, /\bmedical\b/i, /\bcare\b/i, /\bcarers?\b/i, /\bwellbeing\b/i, /\btherap(y|ies|ists?)\b/i, /\bmental\b/i, /\bfitness\b/i],
+  fintech: [/\bfinanc\w*/i, /\bpayments?\b/i, /\bbank\w*/i, /\binvoic\w*/i, /\blending\b/i, /\baccount(ing|ants?|ancy)\b/i, /\bmoney\b/i, /\bpensions?\b/i, /\binsur\w*/i, /\bfintech\b/i],
+  // "\bai\b" matches "AI", "AI-powered" and "AI." but not "said" or "Shanghai".
+  // Common AI compounds are listed explicitly so "OpenAI" and "GenAI" count too.
+  ai: [/\bai\b/i, /\b(open|gen|agentic)ai\b/i, /\bmachine learning\b/i, /\bml\b/i, /\bllms?\b/i, /\bgpt\w*/i, /\bautomat\w*/i, /\bagents?\b/i, /\bmodels?\b/i, /\bdata\b/i, /\bcomputer vision\b/i, /\bchatbots?\b/i],
+  edtech: [/\bschools?\b/i, /\bstudents?\b/i, /\bteachers?\b/i, /\blearning\b/i, /\beducation\w*/i, /\bcourses?\b/i, /\btutor\w*/i, /\bedtech\b/i],
+  consumer: [/\bconsumers?\b/i, /\bshoppers?\b/i, /\bfashion\b/i, /\bfood\b/i, /\bbeauty\b/i, /\bapp for people\b/i, /\bparents\b/i, /\bfamil(y|ies)\b/i, /\bpets?\b/i],
+  b2b_saas: [/\bsaas\b/i, /\bsoftware\b/i, /\bbusinesses\b/i, /\bteams\b/i, /\bdashboards?\b/i, /\bplatforms?\b/i, /\bsmall business\w*/i, /\bsmes?\b/i, /\bb2b\b/i],
+  marketplace: [/\bmarketplaces?\b/i, /\bconnects\b/i, /\bbookings?\b/i, /\bfreelancers?\b/i, /\btwo[\s-]sided\b/i, /\bbuyers and sellers\b/i],
+  deeptech: [/\brobot\w*/i, /\bhardware\b/i, /\bsensors?\b/i, /\bbiotech\w*/i, /\bmaterials\b/i, /\bquantum\b/i, /\bsemiconductors?\b/i, /\blabs?\b/i],
+  impact: [/\bsocial\b/i, /\bcommunit(y|ies)\b/i, /\bcharit(y|ies|able)\b/i, /\binclusi\w*/i, /\bunderserved\b/i, /\bimpact\b/i, /\baccessib\w*/i],
 };
 
 const GRANT_SECTORS = ["climate", "health", "deeptech", "impact", "ai", "edtech"];
 
 export function detectSectors(text: string): string[] {
-  const t = ` ${text.toLowerCase()} `;
-  const tags = Object.entries(SECTOR_KEYWORDS)
-    .filter(([, words]) => words.some((w) => t.includes(w)))
+  const tags = Object.entries(SECTOR_PATTERNS)
+    .filter(([, patterns]) => patterns.some((re) => re.test(text)))
     .map(([tag]) => tag);
   return tags.length ? tags : ["generalist"];
 }

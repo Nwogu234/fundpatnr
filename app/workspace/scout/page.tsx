@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { EmptyState, LockIcon, ModeBadge, PageHeader } from "@/components/ui";
+import { CountUp } from "@/components/motion";
+import { Thinking, usePartner } from "@/components/partner";
+import { EmptyState, Loading, LockIcon, ModeBadge, PageHeader } from "@/components/ui";
 import { formatGBP } from "@/lib/briefing";
 import { FREE_MATCH_LIMIT, useWorkspace } from "@/lib/store";
 import { draftForTarget } from "@/lib/templates";
@@ -18,7 +20,7 @@ const FILTERS: { id: "all" | TargetKind; label: string }[] = [
 const KIND_LABEL: Record<TargetKind, string> = { angel: "Angel investor", micro_vc: "Pre-seed fund", grant: "Grant" };
 
 const SCAN_STEPS = [
-  "Reading your funding plan…",
+  "Re-reading your funding plan…",
   "Looking through angel networks and SEIS syndicates…",
   "Checking first-time angels writing £10k–£100k cheques…",
   "Checking what pre-seed funds say they invest in…",
@@ -29,6 +31,7 @@ const SCAN_STEPS = [
 
 export default function ScoutPage() {
   const { ws, update, isPro, openUpgrade, config, ready } = useWorkspace();
+  const { celebrate, say } = usePartner();
   const [scanning, setScanning] = useState(false);
   const [scanStep, setScanStep] = useState(0);
   const [filter, setFilter] = useState<"all" | TargetKind>("all");
@@ -71,12 +74,12 @@ export default function ScoutPage() {
     }
   }, [ready, ws.briefing, ws.targets.length, scout]);
 
-  if (!ready) return <div className="h-96 animate-pulse rounded-2xl bg-ink-50" />;
+  if (!ready) return <Loading />;
   if (!ws.briefing)
     return (
       <EmptyState
-        title="Start with your plan"
-        body="Four questions tell FundPatnr your stage, where you are and what the money is for. Without them, any list of investors is a guess."
+        title="Let's do your plan first"
+        body="I can't tell you who fits until I know what you're building, how far along you are and what the money is for. Without that, any list of investors is a guess."
         action={<Link href="/workspace" className="btn-primary">Answer 4 questions</Link>}
       />
     );
@@ -86,8 +89,12 @@ export default function ScoutPage() {
   const unlockedIds = new Set(ranked.slice(0, FREE_MATCH_LIMIT).map((t) => t.id));
   const inCampaign = new Set(ws.outreach.map((o) => o.targetId));
 
-  function addToCampaign(t: Target) {
+  function addToCampaign(t: Target, el?: Element | null) {
     if (inCampaign.has(t.id)) return;
+    const first = name(t);
+    const what = t.kind === "grant" || t.channel === "Application Portal" ? "an application" : t.channel === "Warm Intro / LinkedIn" ? "a LinkedIn note" : "an email";
+    if (ws.outreach.length === 0) celebrate(<>First one in. I&apos;ve drafted {what} to {first}. It&apos;s waiting in Outreach.</>, el);
+    else say(<>Drafted {what} to {first}. It&apos;s in Outreach.</>);
     const { subject, body } = draftForTarget(ws.intake, ws.briefing, t);
     const now = new Date().toISOString();
     const item: OutreachItem = {
@@ -109,11 +116,21 @@ export default function ScoutPage() {
     update((w) => ({ ...w, outreach: [...w.outreach, item] }));
   }
 
+  const topNames = ranked.slice(0, 3).length;
+  const headerNote = scanning
+    ? null
+    : ranked.length === 0
+      ? null
+      : inCampaign.size === 0
+        ? <>I found {ranked.length} that fit. Start with the top {topNames}: they match your stage and cheque size best. Tap <strong className="font-medium text-ink">Add to outreach</strong> and I&apos;ll draft the first message.</>
+        : <>{inCampaign.size} added so far. Most founders get their first meeting from five to ten good asks, so keep it short and specific.</>;
+
   return (
     <div>
       <PageHeader
         eyebrow="Who fits"
         title="A short list, with a reason for every name."
+        note={headerNote}
         actions={
           <button className="btn-ghost" onClick={() => scout(true)} disabled={scanning}>
             {scanning ? "Searching…" : "Search again"}
@@ -134,13 +151,17 @@ export default function ScoutPage() {
           <div className="relative h-1 overflow-hidden bg-ink-100">
             <div className="scan-bar absolute inset-y-0 w-1/3 bg-mint" />
           </div>
-          <ul className="space-y-2 p-6 font-mono text-[13px]">
-            {SCAN_STEPS.slice(0, scanStep + 1).map((s, k) => (
-              <li key={s} className={k === scanStep ? "text-ink" : "text-ink-400"}>
-                <span className={k === scanStep ? "text-mint" : "text-mint-600"}>{k === scanStep ? "›" : "✓"}</span> {s}
-              </li>
-            ))}
-          </ul>
+          <div className="grid gap-2 md:grid-cols-[1fr_1fr] md:items-center">
+            <Thinking lines={[SCAN_STEPS[scanStep]]} compact />
+            <ul className="space-y-2 px-6 pb-8 text-[13px] md:py-8">
+              {SCAN_STEPS.slice(0, scanStep).map((s) => (
+                <li key={s} className="anim-rise-sm flex items-center gap-2 text-ink-400">
+                  <svg viewBox="0 0 20 20" className="anim-pop h-3.5 w-3.5 text-mint" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m4.5 10.5 3.5 3.5 7.5-8" /></svg>
+                  {s}
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       )}
 
@@ -161,16 +182,17 @@ export default function ScoutPage() {
             })}
           </div>
 
-          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {visible.filter((t, k) => isPro || unlockedIds.has(t.id) || k < FREE_MATCH_LIMIT + 3).map((t) => {
+          <div key={filter} className="stagger grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+            {visible.filter((t, k) => isPro || unlockedIds.has(t.id) || k < FREE_MATCH_LIMIT + 3).map((t, k) => {
               const locked = !isPro && !unlockedIds.has(t.id);
               return (
                 <TargetCard
                   key={t.id}
+                  index={k}
                   t={t}
                   locked={locked}
                   added={inCampaign.has(t.id)}
-                  onAdd={() => addToCampaign(t)}
+                  onAdd={(el) => addToCampaign(t, el)}
                   onUnlock={() => openUpgrade(`You're seeing your top ${FREE_MATCH_LIMIT} matches. Upgrade to see all ${ranked.length}.`)}
                 />
               );
@@ -198,11 +220,15 @@ export default function ScoutPage() {
   );
 }
 
-function TargetCard({ t, locked, added, onAdd, onUnlock }: { t: Target; locked: boolean; added: boolean; onAdd: () => void; onUnlock: () => void }) {
+function name(t: Target) {
+  return t.name;
+}
+
+function TargetCard({ t, index, locked, added, onAdd, onUnlock }: { t: Target; index: number; locked: boolean; added: boolean; onAdd: (el: Element) => void; onUnlock: () => void }) {
   const match = t.match ?? 0;
   const tone = match >= 80 ? "text-mint-700 bg-mint-50" : match >= 65 ? "text-ink bg-ink-50" : "text-ink-600 bg-ink-50";
   return (
-    <article className="card relative flex flex-col overflow-hidden">
+    <article className={`card relative flex flex-col overflow-hidden ${locked ? "" : "lift"}`} style={{ ["--i" as string]: index }}>
       <div className={`flex flex-1 flex-col p-5 ${locked ? "pointer-events-none select-none blur-[5px]" : ""}`} aria-hidden={locked}>
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -211,7 +237,7 @@ function TargetCard({ t, locked, added, onAdd, onUnlock }: { t: Target; locked: 
             <p className="text-sm text-ink-400">{t.org}</p>
           </div>
           <div className={`shrink-0 rounded-xl px-2.5 py-1.5 text-center ${tone}`}>
-            <div className="font-display text-xl font-semibold leading-none">{match}%</div>
+            <div className="font-display text-xl font-semibold leading-none">{locked ? match : <CountUp to={match} start duration={900} />}%</div>
             <div className="mt-0.5 text-[10px] font-medium">fit</div>
           </div>
         </div>
@@ -242,8 +268,15 @@ function TargetCard({ t, locked, added, onAdd, onUnlock }: { t: Target; locked: 
 
         <div className="mt-auto flex items-center justify-between gap-2 pt-5">
           {t.illustrative ? <span className="chip bg-ink-50 text-ink-400">Example profile</span> : <span className="chip bg-mint-50 text-mint-700">Live result</span>}
-          <button className={added ? "btn-ghost !py-2 text-xs" : "btn-primary !py-2 text-xs"} onClick={onAdd} disabled={added}>
-            {added ? "Added ✓" : "Add to outreach"}
+          <button className={added ? "btn-ghost !py-2 text-xs !opacity-100" : "btn-primary !py-2 text-xs"} onClick={(e) => onAdd(e.currentTarget)} disabled={added}>
+            {added ? (
+              <span className="anim-pop inline-flex items-center gap-1 text-mint-700">
+                <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m4.5 10.5 3.5 3.5 7.5-8" /></svg>
+                In outreach
+              </span>
+            ) : (
+              "Add to outreach"
+            )}
           </button>
         </div>
       </div>

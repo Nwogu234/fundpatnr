@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { PageHeader } from "@/components/ui";
-import { BUCKETS, buildBriefing, formatGBP, STATUS_LABEL, STAGE_SHORT } from "@/lib/briefing";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { CountUp } from "@/components/motion";
+import { PartnerNote, Thinking, usePartner } from "@/components/partner";
+import { Loading, PageHeader } from "@/components/ui";
+import { BUCKETS, buildBriefing, formatGBP, lcFirst, STATUS_LABEL, STAGE_SHORT } from "@/lib/briefing";
 import { useWorkspace } from "@/lib/store";
 import type { ChecklistItem, CompanyStatus, Intake, Stage } from "@/lib/types";
 
@@ -23,19 +25,75 @@ const STATUSES: { id: CompanyStatus; label: string; hint: string }[] = [
 
 const ASKS = [25000, 50000, 75000, 100000, 150000, 250000];
 
+/* The partner reacts to each answer, so the form feels like a conversation. */
+const STAGE_TAKE: Record<Stage, string> = {
+  idea: "Honest answer, thank you. At the idea stage, grants and customer conversations will get you further than investors. I'll show you how.",
+  prototype: "Good place to raise from. Angels like seeing something real, even if it's rough round the edges.",
+  live: "Users are your best argument. We'll lead with them in everything you send.",
+  revenue: "Paying customers change the conversation. You can be pickier about whose money you take.",
+};
+
+const STATUS_TAKE: Record<CompanyStatus, string> = {
+  uk_ltd: "Great. A UK limited company can offer SEIS, which is the strongest card in your hand with angels.",
+  sole_trader: "That works for some grants. Angels can't buy shares in a sole trader, though, so I'll add setting up a company to your next steps. It's £100 online.",
+  pre_inc: "No problem. Registering the company goes at the top of your next steps. It's £100 online and takes an afternoon.",
+  global: "That's fine. Some UK schemes like SEIS won't apply, and I'll flag which ones as we go.",
+};
+
+function buildingTake(text: string): ReactNode {
+  const n = text.trim().length;
+  if (n === 0) return "Start rough. Say it like you would to a friend at the pub, and we'll tighten it later.";
+  if (n < 15) return "Keep going. What is it, and who pays for it?";
+  if (n > 220) return "That's a lot for one line. Investors skim, so try cutting it in half.";
+  return "Clear. That's the sentence you'll open every email with.";
+}
+
+function spendTake(text: string, ask: number): ReactNode {
+  const n = text.trim().length;
+  const askLine =
+    ask <= 50000
+      ? `${formatGBP(ask)} is angel territory. One or two cheques could close it.`
+      : ask <= 150000
+        ? `${formatGBP(ask)} usually means a few angels together, or one small fund.`
+        : `${formatGBP(ask)} is right at the SEIS limit. Doable, but you'll want proof people want it.`;
+  if (n < 5) return <>Be specific. &ldquo;Marketing&rdquo; tells an investor nothing. &ldquo;A paid pilot with 10 clinics&rdquo; tells them everything.</>;
+  if (!/\d/.test(text)) return <>Can you add a number? &ldquo;6 months&rdquo;, &ldquo;10 clinics&rdquo;, &ldquo;2 hires&rdquo;. Specifics win. {askLine}</>;
+  return <>Specific, with numbers. That's what makes an ask easy to say yes to. {askLine}</>;
+}
+
+const PLAN_LINES = [
+  "Reading what you're building…",
+  "Weighing angels, grants and funds for your stage…",
+  "Checking whether you can offer SEIS…",
+  "Writing your plan in plain English…",
+];
+
 export default function GroundYourFeetPage() {
   const { ws, update, ready } = useWorkspace();
+  const { celebrate } = usePartner();
   const [editing, setEditing] = useState(false);
+  const [building, setBuilding] = useState(false);
   const showIntake = ready && (editing || !ws.briefing);
 
-  if (!ready) return <div className="h-96 animate-pulse rounded-2xl bg-ink-50" />;
+  if (!ready) return <Loading />;
+  if (building)
+    return (
+      <div className="card mx-auto max-w-2xl">
+        <Thinking lines={PLAN_LINES} interval={650} />
+      </div>
+    );
   return showIntake ? (
     <IntakeWizard
       initial={ws.intake}
       onDone={(intake) => {
-        update((w) => ({ ...w, intake, briefing: buildBriefing(intake), checklistOverrides: {}, slides: null, grantAnswers: null }));
-        setEditing(false);
+        setBuilding(true);
         window.scrollTo({ top: 0, behavior: "smooth" });
+        setTimeout(() => {
+          update((w) => ({ ...w, intake, briefing: buildBriefing(intake), checklistOverrides: {}, slides: null, grantAnswers: null }));
+          setEditing(false);
+          setBuilding(false);
+          celebrate("Your plan is ready. Here's my honest read.", null, true);
+        }, PLAN_LINES.length * 650 + 300);
       }}
       onCancel={ws.briefing ? () => setEditing(false) : undefined}
     />
@@ -45,7 +103,12 @@ export default function GroundYourFeetPage() {
 }
 
 function IntakeWizard({ initial, onDone, onCancel }: { initial: Intake; onDone: (i: Intake) => void; onCancel?: () => void }) {
-  const [step, setStep] = useState(0);
+  const [step, setStepRaw] = useState(0);
+  const [dir, setDir] = useState<1 | -1>(1);
+  const setStep = (n: number) => {
+    setDir(n > step ? 1 : -1);
+    setStepRaw(n);
+  };
   const [form, setForm] = useState<Intake>(initial);
   const set = <K extends keyof Intake>(k: K, v: Intake[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -64,13 +127,16 @@ function IntakeWizard({ initial, onDone, onCancel }: { initial: Intake; onDone: 
 
       <div className="mb-6 flex gap-1.5" aria-hidden>
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className={`h-1.5 flex-1 rounded-full ${i <= step ? "bg-ink" : "bg-ink-100"}`} />
+          <div key={i} className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink-100">
+            <div className="h-full rounded-full bg-ink transition-transform duration-500" style={{ transform: `scaleX(${i <= step ? 1 : 0})`, transformOrigin: "left", transitionTimingFunction: "var(--ease-climb)" }} />
+          </div>
         ))}
       </div>
 
-      <div className="card p-6 sm:p-8">
+      <div className="card overflow-hidden p-6 sm:p-8">
         <p className="label">Question {step + 1} of 4</p>
 
+        <div key={step} className={dir === 1 ? "anim-slide-r" : "anim-slide-l"}>
         {step === 0 && (
           <div className="mt-3 space-y-5">
             <label className="block">
@@ -155,6 +221,14 @@ function IntakeWizard({ initial, onDone, onCancel }: { initial: Intake; onDone: 
           </div>
         )}
 
+        <PartnerNote className="mt-7" animate={false}>
+          {step === 0 && buildingTake(form.building)}
+          {step === 1 && (form.stage ? STAGE_TAKE[form.stage] : "Be honest here. The plan is only as good as this answer.")}
+          {step === 2 && spendTake(form.spend, form.ask)}
+          {step === 3 && (form.status ? STATUS_TAKE[form.status] : "This decides which tax reliefs and grants you can use. If you're not sure, pick the closest.")}
+        </PartnerNote>
+        </div>
+
         <div className="mt-8 flex items-center justify-between gap-3">
           <div className="flex gap-2">
             {step > 0 && (
@@ -171,7 +245,7 @@ function IntakeWizard({ initial, onDone, onCancel }: { initial: Intake; onDone: 
           )}
         </div>
       </div>
-      <p className="mt-4 text-center text-xs text-ink-400">Free. Your answers stay in your workspace.</p>
+      <p className="mt-4 text-center text-xs text-ink-400">Free. Your answers stay in your workspace, and you can change them any time.</p>
     </div>
   );
 }
@@ -182,9 +256,16 @@ function OptionCard({ active, onClick, label, hint }: { active: boolean; onClick
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`rounded-2xl border p-4 text-left transition ${active ? "border-ink bg-ink text-white" : "border-ink-100 bg-white hover:border-ink-300"}`}
+      className={`press rounded-2xl border p-4 text-left transition-all duration-200 ${active ? "border-ink bg-ink text-white shadow-lift" : "border-ink-100 bg-white hover:-translate-y-0.5 hover:border-ink-300"}`}
     >
-      <span className={`block font-medium ${active ? "text-white" : "text-ink"}`}>{label}</span>
+      <span className={`flex items-center justify-between gap-2 font-medium ${active ? "text-white" : "text-ink"}`}>
+        {label}
+        {active && (
+          <span className="anim-pop grid h-5 w-5 place-items-center rounded-full bg-mint text-white">
+            <svg viewBox="0 0 20 20" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m4.5 10.5 3.5 3.5 7.5-8" /></svg>
+          </span>
+        )}
+      </span>
       <span className={`mt-0.5 block text-sm ${active ? "text-ink-300" : "text-ink-400"}`}>{hint}</span>
     </button>
   );
@@ -192,6 +273,7 @@ function OptionCard({ active, onClick, label, hint }: { active: boolean; onClick
 
 function BriefingView({ onEdit }: { onEdit: () => void }) {
   const { ws, update } = useWorkspace();
+  const { celebrate, say } = usePartner();
   const b = ws.briefing!;
   const i = ws.intake;
   const primary = BUCKETS[b.primary];
@@ -204,7 +286,26 @@ function BriefingView({ onEdit }: { onEdit: () => void }) {
   const have = checklist.filter((c) => c.have);
   const missing = checklist.filter((c) => !c.have);
   const readiness = Math.round((have.length / checklist.length) * 100);
-  const toggle = (id: string, val: boolean) => update((w) => ({ ...w, checklistOverrides: { ...w.checklistOverrides, [id]: val } }));
+  const cheers = useRef(0);
+  const toggle = (id: string, val: boolean, el?: Element | null) => {
+    update((w) => ({ ...w, checklistOverrides: { ...w.checklistOverrides, [id]: val } }));
+    if (!val) {
+      say("Moved back. Better to be honest now than caught out in the meeting.");
+      return;
+    }
+    if (missing.length === 1) {
+      celebrate("That's everything. You're ready to ask. Let's find who fits.", el, true);
+      return;
+    }
+    const lines = ["One more off the list.", "Nice. That's one question an investor can't catch you out on.", `Done. ${missing.length - 1} to go.`];
+    celebrate(lines[cheers.current++ % lines.length], el);
+  };
+  const take =
+    readiness === 100
+      ? `You've got everything investors usually ask for. Go straight to Who fits and start with the top three.`
+      : readiness >= 60
+        ? `You're closer than most first-time founders. Fix the ${missing.length} things in "Still to do" and you're ready to start asking.`
+        : `My read: start with ${lcFirst(primary.name)}. You're early, which is fine. Do the three things on the right before you write to anyone.`;
 
   return (
     <div>
@@ -223,8 +324,10 @@ function BriefingView({ onEdit }: { onEdit: () => void }) {
         </span>
       </PageHeader>
 
+      <PartnerNote className="-mt-4 mb-8 max-w-2xl">{take}</PartnerNote>
+
       <div className="grid gap-6 lg:grid-cols-3">
-        <section className="card overflow-hidden lg:col-span-2">
+        <section className="card anim-rise overflow-hidden lg:col-span-2">
           <div className="bg-ink px-6 py-8 text-white sm:px-8">
             <p className="text-[13px] font-medium text-mint">Your best route right now</p>
             <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight sm:text-[36px]">{primary.name}</h2>
@@ -234,9 +337,9 @@ function BriefingView({ onEdit }: { onEdit: () => void }) {
             <p className="text-[15px] leading-relaxed text-ink-600">{primary.summary}</p>
             <div>
               <h3 className="text-sm font-semibold text-ink">Why this fits you</h3>
-              <ul className="mt-3 space-y-3">
+              <ul className="stagger mt-3 space-y-3">
                 {b.why.map((w, k) => (
-                  <li key={k} className="flex gap-3 text-[15px] leading-relaxed">
+                  <li key={k} className="flex gap-3 text-[15px] leading-relaxed" style={{ ["--i" as string]: k + 3 }}>
                     <svg viewBox="0 0 20 20" className="mt-1 h-4 w-4 shrink-0 text-mint" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m4.5 10.5 3.5 3.5 7.5-8" /></svg>
                     {w}
                   </li>
@@ -249,23 +352,23 @@ function BriefingView({ onEdit }: { onEdit: () => void }) {
           </div>
         </section>
 
-        <aside className="space-y-6">
-          <div className="card p-6">
+        <aside className="stagger space-y-6">
+          <div className="card p-6" style={{ ["--i" as string]: 1 }}>
             <p className="text-[13px] font-medium text-ink-400">Run alongside</p>
             <h3 className="mt-2 font-display text-xl font-semibold tracking-tight">{secondary.name}</h3>
             <p className="mt-1 text-sm text-ink-600">{secondary.summary}</p>
           </div>
-          <div className="card p-6">
+          <div className="card p-6" style={{ ["--i" as string]: 2 }}>
             <p className="text-[13px] font-medium text-ink-400">Ready to raise</p>
             <div className="mt-3 flex items-end gap-2">
-              <span className="font-display text-5xl font-semibold tracking-tight">{readiness}%</span>
+              <span className="font-display text-5xl font-semibold tracking-tight"><CountUp to={readiness} start suffix="%" /></span>
               <span className="pb-1.5 text-sm text-ink-400">{have.length} of {checklist.length} in place</span>
             </div>
             <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-ink-100">
-              <div className="h-full rounded-full bg-mint transition-all" style={{ width: `${readiness}%` }} />
+              <div className="h-full rounded-full bg-mint transition-[width] duration-700" style={{ width: `${readiness}%`, transitionTimingFunction: "var(--ease-climb)" }} />
             </div>
           </div>
-          <div className="card p-6">
+          <div className="card p-6" style={{ ["--i" as string]: 3 }}>
             <p className="text-[13px] font-medium text-ink-400">Do these next</p>
             <ol className="mt-3 space-y-2.5 text-sm">
               {b.nextSteps.map((s, k) => (
@@ -283,37 +386,43 @@ function BriefingView({ onEdit }: { onEdit: () => void }) {
         <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 className="font-display text-[28px] font-semibold tracking-tight">What you have, and what's still to do</h2>
-            <p className="mt-1.5 text-[15px] text-ink-400">Investors will ask for all of these. Tap an item when it's done, or if we guessed wrong.</p>
+            <p className="mt-1.5 text-[15px] text-ink-400">Investors will ask for all of these. Tap an item when it's done, or if I guessed wrong.</p>
           </div>
         </div>
         <div className="grid gap-6 md:grid-cols-2">
-          <ChecklistColumn title="Done" tone="have" items={have} onToggle={(id) => toggle(id, false)} />
-          <ChecklistColumn title="Still to do" tone="missing" items={missing} onToggle={(id) => toggle(id, true)} />
+          <ChecklistColumn title="Done" tone="have" items={have} onToggle={(id, el) => toggle(id, false, el)} />
+          <ChecklistColumn title="Still to do" tone="missing" items={missing} onToggle={(id, el) => toggle(id, true, el)} />
         </div>
       </section>
     </div>
   );
 }
 
-function ChecklistColumn({ title, tone, items, onToggle }: { title: string; tone: "have" | "missing"; items: ChecklistItem[]; onToggle: (id: string) => void }) {
+function ChecklistColumn({ title, tone, items, onToggle }: { title: string; tone: "have" | "missing"; items: ChecklistItem[]; onToggle: (id: string, el: Element) => void }) {
   const isHave = tone === "have";
   return (
     <div className="card p-5">
       <div className="flex items-center justify-between">
         <h3 className={`font-semibold ${isHave ? "text-mint-700" : "text-ink"}`}>{title}</h3>
-        <span className={`chip ${isHave ? "bg-mint-50 text-mint-700" : "bg-ink-50 text-ink-600"}`}>{items.length}</span>
+        <span key={items.length} className={`chip anim-bump ${isHave ? "bg-mint-50 text-mint-700" : "bg-ink-50 text-ink-600"}`}>{items.length}</span>
       </div>
       <ul className="mt-4 space-y-2">
-        {items.length === 0 && <li className="rounded-lg border border-dashed border-ink-100 px-4 py-6 text-center text-sm text-ink-400">{isHave ? "Nothing yet. Everyone starts here." : "All done. You're ready to ask."}</li>}
+        {items.length === 0 && (
+          <li className="anim-rise-sm rounded-lg border border-dashed border-ink-100 px-4 py-6 text-center text-sm text-ink-400">
+            {isHave ? "Nothing yet. Everyone starts here." : "All done. You're ready to ask."}
+          </li>
+        )}
         {items.map((c) => (
-          <li key={c.id}>
+          <li key={c.id} className="anim-rise-sm">
             <button
               type="button"
-              onClick={() => onToggle(c.id)}
-              className="group flex w-full gap-3 rounded-xl border border-ink-100 px-4 py-3 text-left transition hover:border-ink-200 hover:bg-ink-50/50"
-              title={isHave ? "Move to missing" : "Mark as done"}
+              onClick={(e) => onToggle(c.id, e.currentTarget)}
+              className="press group flex w-full gap-3 rounded-xl border border-ink-100 px-4 py-3 text-left transition-all duration-200 hover:border-ink-200 hover:bg-ink-50/50"
+              title={isHave ? "Move back to still to do" : "Mark as done"}
             >
-              <span className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border text-xs font-bold ${isHave ? "border-mint bg-mint text-white" : "border-ink-200 text-transparent group-hover:text-ink-200"}`}>✓</span>
+              <span className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border transition-colors ${isHave ? "border-mint bg-mint text-white" : "border-ink-200 text-transparent group-hover:border-mint group-hover:text-mint-200"}`}>
+                <svg viewBox="0 0 20 20" className={`h-3 w-3 ${isHave ? "anim-pop" : ""}`} fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m4.5 10.5 3.5 3.5 7.5-8" /></svg>
+              </span>
               <span>
                 <span className="block text-[15px] font-medium text-ink">{c.label}</span>
                 <span className="block text-sm text-ink-400">{c.why}</span>

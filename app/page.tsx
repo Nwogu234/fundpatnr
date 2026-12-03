@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Logo, TAGLINE } from "@/components/Logo";
+import { CountUp, Reveal } from "@/components/motion";
+import { PartnerMark, PartnerNote } from "@/components/partner";
 
 /* ---------- small building blocks ---------- */
 
@@ -53,10 +55,10 @@ function BriefingPreview() {
           <p className="text-xs font-medium text-ink-400">Physiobook · Booking app for independent physio clinics · Leeds · Prototype · Raising £50k</p>
           <p className="mt-5 text-[13px] font-medium text-mint-700">Your best route right now</p>
           <h3 className="mt-1 font-display text-2xl font-semibold leading-tight tracking-tight sm:text-[28px]">Angels who can use SEIS</h3>
-          <ul className="mt-5 space-y-3 text-[14px] leading-relaxed text-ink-600">
-            <li className="flex gap-2.5"><Tick className="mt-1 h-4 w-4 text-mint" />£50k is one angel cheque, or two to four small ones. You don&apos;t need a fund to say yes.</li>
-            <li className="flex gap-2.5"><Tick className="mt-1 h-4 w-4 text-mint" />As a UK Ltd you can offer SEIS, so each angel can claim back up to half of what they put in.</li>
-            <li className="flex gap-2.5"><Tick className="mt-1 h-4 w-4 text-mint" />Health software also fits innovation grants. Run one alongside.</li>
+          <ul className="stagger mt-5 space-y-3 text-[14px] leading-relaxed text-ink-600">
+            <li style={{ ["--i" as string]: 6 }} className="flex gap-2.5"><Tick className="mt-1 h-4 w-4 text-mint" />£50k is one angel cheque, or two to four small ones. You don&apos;t need a fund to say yes.</li>
+            <li style={{ ["--i" as string]: 7 }} className="flex gap-2.5"><Tick className="mt-1 h-4 w-4 text-mint" />As a UK Ltd you can offer SEIS, so each angel can claim back up to half of what they put in.</li>
+            <li style={{ ["--i" as string]: 8 }} className="flex gap-2.5"><Tick className="mt-1 h-4 w-4 text-mint" />Health software also fits innovation grants. Run one alongside.</li>
           </ul>
           <div className="mt-6 rounded-xl bg-paper p-4 text-[13px] text-ink-600">
             <span className="font-medium text-ink">Not yet:</span> big VC funds. Their smallest cheque is bigger than your whole round.
@@ -65,10 +67,10 @@ function BriefingPreview() {
         <div className="border-t border-ink-100 bg-paper/60 p-6 sm:p-8 md:border-l md:border-t-0">
           <div className="flex items-baseline justify-between">
             <p className="text-[13px] font-medium text-ink">Ready to raise</p>
-            <p className="font-display text-2xl font-semibold">5<span className="text-ink-300">/9</span></p>
+            <p className="font-display text-2xl font-semibold"><CountUp to={5} duration={1200} start delay={1300} /><span className="text-ink-300">/9</span></p>
           </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink-100"><div className="h-full w-[55%] rounded-full bg-mint" /></div>
-          <ul className="mt-5 space-y-2.5 text-[13px]">
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink-100"><div className="grow-in h-full w-[55%] rounded-full bg-mint" /></div>
+          <ul className="stagger mt-5 space-y-2.5 text-[13px]">
             {[
               ["One-line description", true],
               ["A named customer", true],
@@ -79,8 +81,8 @@ function BriefingPreview() {
               ["SEIS Advance Assurance", false],
               ["10-slide deck", false],
               ["Shortlist of backers", false],
-            ].map(([t, ok]) => (
-              <li key={t as string} className={`flex items-center gap-2.5 ${ok ? "text-ink-600" : "text-ink"}`}>
+            ].map(([t, ok], k) => (
+              <li key={t as string} style={{ ["--i" as string]: k + 4 }} className={`flex items-center gap-2.5 ${ok ? "text-ink-600" : "text-ink"}`}>
                 {ok ? <Tick className="h-4 w-4 text-mint" /> : <span className="h-4 w-4 shrink-0 rounded-full border-[1.5px] border-dashed border-ink-300" />}
                 <span className={ok ? "" : "font-medium"}>{t as string}</span>
               </li>
@@ -107,14 +109,17 @@ function IntakePreview() {
         </div>
         <p className="mt-6 font-display text-2xl font-semibold tracking-tight">How far along are you?</p>
         <p className="mt-1.5 text-sm text-ink-400">Be honest. The plan is only as good as this answer.</p>
-        <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
+        <Reveal group className="mt-6 grid gap-2.5 sm:grid-cols-2">
           {opts.map(([t, d], i) => (
-            <div key={t} className={`rounded-xl border p-4 ${i === 1 ? "border-ink bg-ink text-white" : "border-ink-100 bg-white"}`}>
+            <div key={t} style={{ ["--i" as string]: i }} className={`rounded-xl border p-4 ${i === 1 ? "border-ink bg-ink text-white" : "border-ink-100 bg-white"}`}>
               <p className="text-[14px] font-medium">{t}</p>
               <p className={`mt-0.5 text-xs ${i === 1 ? "text-ink-300" : "text-ink-400"}`}>{d}</p>
             </div>
           ))}
-        </div>
+        </Reveal>
+        <Reveal delay={700}>
+          <PartnerNote className="mt-5" animate={false}>Good place to raise from. Angels like seeing something real, even if it&apos;s rough.</PartnerNote>
+        </Reveal>
       </div>
     </Window>
   );
@@ -128,10 +133,10 @@ function MatchPreview() {
   ];
   return (
     <Window label="Who fits">
-      <ul className="divide-y divide-ink-100">
-        {rows.map((r) => (
-          <li key={r.name} className="flex items-center gap-4 px-5 py-4">
-            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-mint-50 font-display text-sm font-semibold text-mint-700">{r.match}%</div>
+      <Reveal as="ul" group className="divide-y divide-ink-100">
+        {rows.map((r, k) => (
+          <li key={r.name} style={{ ["--i" as string]: k }} className="flex items-center gap-4 px-5 py-4">
+            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-mint-50 font-display text-sm font-semibold text-mint-700"><CountUp to={r.match} suffix="%" /></div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-[14px] font-medium text-ink">{r.name}</p>
               <p className="text-xs text-ink-400">{r.kind} · {r.cheque}</p>
@@ -139,7 +144,7 @@ function MatchPreview() {
             <span className="hidden rounded-full border border-ink-200 px-3 py-1 text-xs font-medium text-ink sm:inline">Add</span>
           </li>
         ))}
-      </ul>
+      </Reveal>
       <p className="border-t border-ink-100 bg-paper px-5 py-3 text-xs text-ink-400">Ranked by stage, sector, cheque size and timing. Each one says why.</p>
     </Window>
   );
@@ -182,9 +187,9 @@ function QueuePreview() {
           </div>
         ))}
       </div>
-      <ul className="divide-y divide-ink-100">
-        {rows.map((r) => (
-          <li key={r.to} className="flex items-center gap-3 px-5 py-3.5">
+      <Reveal as="ul" group className="divide-y divide-ink-100">
+        {rows.map((r, k) => (
+          <li key={r.to} style={{ ["--i" as string]: k }} className="flex items-center gap-3 px-5 py-3.5">
             <div className="min-w-0 flex-1">
               <p className="truncate text-[14px] font-medium">{r.to}</p>
               <p className="text-xs text-ink-400">{r.what}</p>
@@ -192,7 +197,7 @@ function QueuePreview() {
             <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${r.tone}`}>{r.status}</span>
           </li>
         ))}
-      </ul>
+      </Reveal>
     </Window>
   );
 }
@@ -230,10 +235,17 @@ const STEPS = [
   },
 ];
 
-const FACTS = [
-  { big: "4", unit: "questions", body: "All FundPatnr needs to tell you which kind of money fits. Takes about three minutes." },
-  { big: "2–5", unit: "backers", body: "The size of your shortlist. Ten good asks beat two hundred generic ones." },
-  { big: "50%", unit: "back", body: "Income tax relief a UK angel can claim on a SEIS investment. FundPatnr checks whether you can offer it." },
+const FACTS: { big: ReactNode; key: string; unit: string; body: string }[] = [
+  { key: "q", big: <CountUp to={4} duration={700} />, unit: "questions", body: "All FundPatnr needs to tell you which kind of money fits. Takes about three minutes." },
+  { key: "b", big: <><CountUp to={2} duration={700} />–<CountUp to={5} duration={1000} /></>, unit: "backers", body: "The size of your first shortlist. Ten good asks beat two hundred generic ones." },
+  { key: "s", big: <CountUp to={50} suffix="%" />, unit: "back", body: "Income tax relief a UK angel can claim on a SEIS investment. FundPatnr checks whether you can offer it." },
+];
+
+const VOICE = [
+  { when: "When you tick something off", line: "Nice. That's one question an investor can't catch you out on." },
+  { when: "When your ask is vague", line: "Can you add a number? \u201c6 months\u201d, \u201c10 clinics\u201d, \u201c2 hires\u201d. Specifics win." },
+  { when: "When you're too early", line: "Honest answer, thank you. At the idea stage, grants and customer conversations will get you further than investors." },
+  { when: "When someone replies", line: "That's the one that matters. Answer within a day and suggest two times." },
 ];
 
 const NOT = [
@@ -280,37 +292,45 @@ export default function Home() {
 
       {/* Hero */}
       <section className="wrap pb-12 pt-16 text-center sm:pt-24">
-        <p className="mx-auto inline-flex items-center gap-2 rounded-full border border-ink-100 bg-white px-3.5 py-1.5 text-[13px] text-ink-600">
+        <p className="anim-rise mx-auto inline-flex items-center gap-2 rounded-full border border-ink-100 bg-white px-3.5 py-1.5 text-[13px] text-ink-600">
           <span className="h-1.5 w-1.5 rounded-full bg-mint" />
           For first-time founders raising up to £250k
         </p>
-        <h1 className="mx-auto mt-7 max-w-5xl font-display text-[42px] font-semibold leading-[1.03] tracking-tightest text-ink sm:text-6xl md:text-[76px]">
+        <h1 className="anim-rise mx-auto mt-7 max-w-6xl font-display text-[42px] font-semibold leading-[1.03] tracking-tightest text-ink sm:text-6xl md:text-[64px] xl:text-[76px]">
           Find the five backers who fit.
-          <span className="block text-ink-300">Skip the five hundred who don&apos;t.</span>
+          <span className="anim-rise block text-ink-300" style={{ animationDelay: "380ms" }}>Skip the five hundred who don&apos;t.</span>
         </h1>
-        <p className="mx-auto mt-7 max-w-2xl text-lg leading-relaxed text-ink-600 sm:text-xl">
+        <p className="anim-rise mx-auto mt-7 max-w-2xl text-lg leading-relaxed text-ink-600 sm:text-xl" style={{ animationDelay: "520ms" }}>
           {TAGLINE}. Four questions in, you&apos;ll know which money suits you, who&apos;s likely to say yes, and what to send them.
         </p>
-        <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <Link href="/workspace" className="btn-primary !px-7 !py-3.5 text-[15px]">
-            Get my funding plan <Arrow />
+        <div className="anim-rise mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row" style={{ animationDelay: "640ms" }}>
+          <Link href="/workspace" className="btn-primary group !px-7 !py-3.5 text-[15px] hover:shadow-lift">
+            Get my funding plan <span className="transition-transform duration-300 group-hover:translate-x-1"><Arrow /></span>
           </Link>
           <a href="#how" className="btn-link !text-[15px] px-4 py-3">See how it works</a>
         </div>
-        <p className="mt-4 text-[13px] text-ink-400">Free · about 3 minutes · no card</p>
+        <p className="anim-rise mt-4 text-[13px] text-ink-400" style={{ animationDelay: "700ms" }}>Free · about 3 minutes · no card</p>
       </section>
 
-      <section className="wrap pb-24 sm:pb-32">
-        <div className="mx-auto max-w-5xl">
+      <section className="wrap relative isolate pb-24 sm:pb-32">
+        <svg viewBox="0 0 1200 600" className="pointer-events-none absolute inset-x-0 -top-10 -z-10 mx-auto h-[560px] w-full max-w-6xl text-mint/30" preserveAspectRatio="none" aria-hidden>
+          <path d="M0 580 C 200 570, 300 520, 420 470 S 620 430, 760 320 S 1000 90, 1200 30" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" className="draw-in" style={{ ["--len" as string]: 1600, animationDelay: "900ms", animationDuration: "2.6s" }} />
+        </svg>
+        <div className="anim-rise relative mx-auto max-w-5xl" style={{ animationDelay: "800ms" }}>
           <BriefingPreview />
+          <div className="anim-float absolute -bottom-8 right-2 hidden max-w-sm sm:block md:-right-6">
+            <div className="anim-rise" style={{ animationDelay: "1.6s" }}>
+              <PartnerNote animate={false}>My read: angels first, grant alongside. You&apos;re 5 of 9 there. Do the SEIS paperwork next.</PartnerNote>
+            </div>
+          </div>
         </div>
       </section>
 
       {/* Facts */}
       <section className="border-y border-ink-100 bg-white">
-        <div className="wrap grid gap-12 py-16 sm:py-20 md:grid-cols-3 md:gap-10">
-          {FACTS.map((f) => (
-            <div key={f.big}>
+        <Reveal group className="wrap grid gap-12 py-16 sm:py-20 md:grid-cols-3 md:gap-10">
+          {FACTS.map((f, k) => (
+            <div key={f.key} style={{ ["--i" as string]: k }}>
               <p className="font-display text-6xl font-semibold tracking-tightest text-ink">
                 {f.big}
                 <span className="ml-2 text-2xl font-medium tracking-tight text-ink-300">{f.unit}</span>
@@ -318,22 +338,22 @@ export default function Home() {
               <p className="mt-4 max-w-xs text-[15px] leading-relaxed text-ink-600">{f.body}</p>
             </div>
           ))}
-        </div>
+        </Reveal>
       </section>
 
       {/* How it works */}
       <section id="how" className="wrap scroll-mt-20 py-24 sm:py-32">
-        <div className="max-w-2xl">
+        <Reveal className="max-w-2xl">
           <p className="text-[13px] font-medium text-mint-700">How it works</p>
           <h2 className="mt-3 font-display text-4xl font-semibold leading-[1.05] tracking-tighter2 sm:text-5xl">
             From &ldquo;where do I start?&rdquo; to a meeting in your calendar.
           </h2>
-        </div>
+        </Reveal>
 
         <div className="mt-20 space-y-28 sm:space-y-36">
           {STEPS.map((s, i) => (
             <div key={s.n} className="grid items-center gap-10 lg:grid-cols-[0.85fr_1.15fr] lg:gap-16">
-              <div className={`min-w-0 ${i % 2 ? "lg:order-2" : ""}`}>
+              <Reveal className={`min-w-0 ${i % 2 ? "lg:order-2" : ""}`}>
                 <p className="font-display text-sm font-semibold text-ink-300">{s.n}</p>
                 <h3 className="mt-3 font-display text-3xl font-semibold leading-[1.1] tracking-tighter2 sm:text-[40px]">{s.title}</h3>
                 <p className="mt-5 text-[17px] leading-relaxed text-ink-600">{s.body}</p>
@@ -342,31 +362,53 @@ export default function Home() {
                     <li key={p} className="flex items-start gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />{p}</li>
                   ))}
                 </ul>
-              </div>
-              <div className={`min-w-0 ${i % 2 ? "lg:order-1" : ""}`}>{s.preview}</div>
+              </Reveal>
+              <Reveal delay={150} className={`min-w-0 ${i % 2 ? "lg:order-1" : ""}`}>{s.preview}</Reveal>
             </div>
           ))}
+        </div>
+      </section>
+
+      {/* The partner's voice */}
+      <section className="border-t border-ink-100 bg-white">
+        <div className="wrap grid gap-12 py-24 sm:py-28 lg:grid-cols-[0.9fr_1.1fr] lg:gap-20">
+          <Reveal>
+            <PartnerMark size={44} state="live" />
+            <p className="mt-6 text-[13px] font-medium text-mint-700">Your partner</p>
+            <h2 className="mt-3 font-display text-4xl font-semibold leading-[1.05] tracking-tighter2 sm:text-5xl">Straight talk, at every step.</h2>
+            <p className="mt-6 max-w-md text-[17px] leading-relaxed text-ink-600">
+              FundPatnr talks to you like a founder friend who&apos;s raised before: short, candid and on your side. It notices what you do and tells you what it means.
+            </p>
+          </Reveal>
+          <Reveal group className="space-y-5 self-center">
+            {VOICE.map((v, k) => (
+              <div key={v.when} style={{ ["--i" as string]: k }} className={k % 2 ? "sm:pl-12" : ""}>
+                <p className="mb-2 pl-[42px] text-xs font-medium text-ink-400">{v.when}</p>
+                <PartnerNote animate={false}>{v.line}</PartnerNote>
+              </div>
+            ))}
+          </Reveal>
         </div>
       </section>
 
       {/* What it isn't */}
       <section className="bg-ink text-white">
         <div className="wrap grid gap-12 py-24 sm:py-28 lg:grid-cols-2 lg:gap-20">
-          <div>
+          <Reveal>
             <p className="text-[13px] font-medium text-mint">Straight answer</p>
             <h2 className="mt-3 font-display text-4xl font-semibold leading-[1.05] tracking-tighter2 sm:text-5xl">What FundPatnr isn&apos;t.</h2>
             <p className="mt-6 max-w-md text-[17px] leading-relaxed text-ink-300">
               Most founders who struggle to raise aren&apos;t short of investor names. They&apos;re asking the wrong people, too early, with a vague ask. FundPatnr fixes those three things and stays out of the way.
             </p>
-          </div>
-          <ul className="self-center divide-y divide-white/10 border-y border-white/10">
-            {NOT.map((n) => (
-              <li key={n} className="flex items-center gap-4 py-5 text-lg text-white/90">
+          </Reveal>
+          <Reveal as="ul" group className="self-center divide-y divide-white/10 border-y border-white/10">
+            {NOT.map((n, k) => (
+              <li key={n} style={{ ["--i" as string]: k }} className="flex items-center gap-4 py-5 text-lg text-white/90">
                 <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-white/40" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="m6 6 8 8M14 6l-8 8" /></svg>
                 {n}
               </li>
             ))}
-          </ul>
+          </Reveal>
         </div>
       </section>
 
@@ -376,8 +418,8 @@ export default function Home() {
           <h2 className="font-display text-4xl font-semibold leading-[1.05] tracking-tighter2 sm:text-5xl">Start free. Pay when you&apos;re ready to send.</h2>
           <p className="mt-5 text-[17px] text-ink-600">The plan and your top three matches cost nothing. Upgrade when you want the full list and the outreach done for you.</p>
         </div>
-        <div className="mx-auto mt-14 grid max-w-4xl gap-5 md:grid-cols-2">
-          <div className="card flex flex-col p-8">
+        <Reveal group className="mx-auto mt-14 grid max-w-4xl gap-5 md:grid-cols-2">
+          <div className="card lift flex flex-col p-8" style={{ ["--i" as string]: 0 }}>
             <p className="font-display text-xl font-semibold">Free</p>
             <p className="mt-1 text-sm text-ink-400">Know where you stand.</p>
             <p className="mt-6 font-display text-5xl font-semibold tracking-tightest">£0</p>
@@ -389,7 +431,7 @@ export default function Home() {
             </ul>
             <Link href="/workspace" className="btn-ghost mt-8 !py-3">Get my funding plan</Link>
           </div>
-          <div className="relative flex flex-col overflow-hidden rounded-2xl bg-ink p-8 text-white shadow-lift">
+          <div className="lift relative flex flex-col overflow-hidden rounded-2xl bg-ink p-8 text-white shadow-lift" style={{ ["--i" as string]: 1 }}>
             <span className="absolute right-6 top-6 rounded-full bg-mint/15 px-2.5 py-1 text-xs font-medium text-mint">Most useful</span>
             <p className="font-display text-xl font-semibold">Pro</p>
             <p className="mt-1 text-sm text-ink-300">Get in front of them.</p>
@@ -402,34 +444,36 @@ export default function Home() {
             </ul>
             <Link href="/workspace" className="btn mt-8 bg-white !py-3 text-ink hover:bg-ink-50">Start free, upgrade inside</Link>
           </div>
-        </div>
+        </Reveal>
       </section>
 
       {/* FAQ */}
       <section id="faq" className="scroll-mt-20 border-t border-ink-100 bg-white">
         <div className="wrap grid gap-12 py-24 sm:py-28 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
           <h2 className="font-display text-4xl font-semibold leading-[1.05] tracking-tighter2 sm:text-5xl">Fair questions.</h2>
-          <dl className="divide-y divide-ink-100 border-y border-ink-100">
-            {FAQ.map((f) => (
-              <div key={f.q} className="py-7">
+          <Reveal as="dl" group className="divide-y divide-ink-100 border-y border-ink-100">
+            {FAQ.map((f, k) => (
+              <div key={f.q} className="py-7" style={{ ["--i" as string]: k }}>
                 <dt className="font-display text-lg font-semibold tracking-tight">{f.q}</dt>
                 <dd className="mt-2.5 text-[15px] leading-relaxed text-ink-600">{f.a}</dd>
               </div>
             ))}
-          </dl>
+          </Reveal>
         </div>
       </section>
 
       {/* Closing CTA */}
-      <section className="wrap py-28 text-center sm:py-36">
+      <Reveal as="section" className="wrap py-28 text-center sm:py-36">
+        <div className="anim-float mx-auto mb-8 w-fit"><PartnerMark size={52} state="live" /></div>
         <h2 className="mx-auto max-w-3xl font-display text-5xl font-semibold leading-[1.02] tracking-tightest sm:text-6xl">
           Your plan is four questions away.
         </h2>
+        <p className="mx-auto mt-5 max-w-md text-[17px] text-ink-600">I&apos;ll ask, you answer, and we&apos;ll take it from there.</p>
         <div className="mt-10 flex justify-center">
-          <Link href="/workspace" className="btn-primary !px-7 !py-3.5 text-[15px]">Get my funding plan <Arrow /></Link>
+          <Link href="/workspace" className="btn-primary group !px-7 !py-3.5 text-[15px] hover:shadow-lift">Get my funding plan <span className="transition-transform duration-300 group-hover:translate-x-1"><Arrow /></span></Link>
         </div>
         <p className="mt-4 text-[13px] text-ink-400">Free · about 3 minutes · no card</p>
-      </section>
+      </Reveal>
 
       <footer className="border-t border-ink-100">
         <div className="wrap flex flex-col gap-4 py-10 text-[13px] text-ink-400 md:flex-row md:items-center md:justify-between">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PartnerMark, usePartner } from "@/components/partner";
 import { useWorkspace } from "@/lib/store";
 
 const PRO_FEATURES = [
@@ -12,6 +13,7 @@ const PRO_FEATURES = [
 export function UpgradeModal() {
   const { upgradeOpen, upgradeReason, closeUpgrade, ws, update, config } = useWorkspace();
   const [loading, setLoading] = useState(false);
+  const { celebrate } = usePartner();
 
   useEffect(() => {
     if (!upgradeOpen) return;
@@ -34,16 +36,21 @@ export function UpgradeModal() {
       // Demo mode: no STRIPE_CHECKOUT_URL configured.
       update((w) => ({ ...w, plan: "pro" }));
       closeUpgrade();
+      celebrate("Pro is on (demo). Every match, unlimited exports, and sending from here.", null, true);
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="no-print fixed inset-0 z-50 flex items-end justify-center bg-ink/60 p-4 backdrop-blur-sm sm:items-center" onClick={closeUpgrade} role="dialog" aria-modal="true" aria-labelledby="upgrade-title">
-      <div className="w-full max-w-lg overflow-hidden rounded-3xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+    <div className="no-print fixed inset-0 z-50 flex items-end justify-center bg-ink/60 p-4 backdrop-blur-sm sm:items-center"
+      style={{ animation: "rise-sm 240ms var(--ease-climb) both" }} onClick={closeUpgrade} role="dialog" aria-modal="true" aria-labelledby="upgrade-title">
+      <div className="anim-rise w-full max-w-lg overflow-hidden rounded-3xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="bg-ink px-8 py-7 text-white">
-          <p className="text-[13px] font-medium text-mint">FundPatnr Pro</p>
+          <div className="flex items-center gap-2.5">
+            <PartnerMark size={26} state="live" className="rounded-lg ring-1 ring-white/15" />
+            <p className="text-[13px] font-medium text-mint">FundPatnr Pro</p>
+          </div>
           <h2 id="upgrade-title" className="mt-2 font-display text-[28px] font-semibold leading-tight tracking-tight">Get in front of them.</h2>
           {upgradeReason && <p className="mt-2 text-sm text-ink-200">{upgradeReason}</p>}
         </div>
@@ -56,7 +63,7 @@ export function UpgradeModal() {
               </li>
             ))}
           </ul>
-          <p className="mt-5 text-sm text-ink-400">Free always includes your funding plan and your top 3 matches.</p>
+          <p className="mt-5 text-sm text-ink-400">No pressure. Free always includes your funding plan and your top 3 matches, and your drafts stay yours either way.</p>
           <div className="mt-6 flex flex-col gap-2 sm:flex-row">
             <button className="btn-accent flex-1" onClick={checkout} disabled={loading}>
               {loading ? "Opening secure checkout…" : config.checkout ? "Upgrade to Pro" : "Unlock Pro (demo mode)"}

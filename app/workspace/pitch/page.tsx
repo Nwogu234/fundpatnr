@@ -42,9 +42,9 @@ export default function PitchPage() {
   if (!ws.briefing)
     return (
       <EmptyState
-        title="Your templates fill themselves in"
-        body="Answer the 4 Ground Your Feet questions first. Every template, slide and grant answer is pre-filled with your details."
-        action={<Link href="/workspace" className="btn-accent">Start the 4 questions</Link>}
+        title="These fill themselves in"
+        body="Answer the four plan questions first. Every email, slide and grant answer then arrives with your details already in it."
+        action={<Link href="/workspace" className="btn-primary">Answer 4 questions</Link>}
       />
     );
 
@@ -60,7 +60,7 @@ export default function PitchPage() {
     update((w) => ({ ...w, [key]: (w[key] ?? []).map((s, k) => (k === idx ? { ...s, [field]: value } : s)) }));
 
   const regenerate = (key: "slides" | "grantAnswers") => {
-    if (!confirm("Rebuild from your intake answers? Your edits on this tab will be replaced.")) return;
+    if (!confirm("Rebuild from your answers? Your edits on this tab will be replaced.")) return;
     update((w) => ({ ...w, [key]: key === "slides" ? buildPitchSlides(w.intake, w.briefing) : buildGrantAnswers(w.intake) }));
   };
 
@@ -70,11 +70,11 @@ export default function PitchPage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Step 3 · Proven Template Vault & Pitch Pack" title="Battle-tested templates, already filled in with your details.">
-        Edit anything. Fill the <mark className="rounded bg-amber-100 px-1 text-amber-800">[brackets]</mark> with your real numbers, then copy or export a clean PDF.
+      <PageHeader eyebrow="Pitch pack" title="Write it once. Use it everywhere.">
+        Everything below already has your details in it. Replace each <mark className="rounded bg-mint-50 px-1 text-mint-700">[bracket]</mark> with a real number or name, then copy it or save a PDF.
         {!isPro && (
           <span className="mt-2 block text-xs text-ink-400">
-            Free plan: {exportsLeft} of {FREE_EXPORT_LIMIT} copies/exports left. Pro is unlimited.
+            {exportsLeft} of {FREE_EXPORT_LIMIT} free copies or exports left. Pro is unlimited.
           </span>
         )}
       </PageHeader>
@@ -82,15 +82,15 @@ export default function PitchPage() {
       <div className="no-print mb-6 flex gap-2 overflow-x-auto border-b border-ink-100">
         {(
           [
-            ["vault", "Template Vault"],
-            ["deck", "10-Slide Pitch Pack"],
-            ["grant", "Tailored Grant Answers"],
+            ["vault", "Emails and memo"],
+            ["deck", "10-slide deck"],
+            ["grant", "Grant answers"],
           ] as [Tab, string][]
         ).map(([id, label]) => (
           <button
             key={id}
             onClick={() => setTab(id)}
-            className={`-mb-px shrink-0 border-b-2 px-4 py-2.5 text-sm font-semibold ${tab === id ? "border-mint text-ink" : "border-transparent text-ink-400 hover:text-ink"}`}
+            className={`-mb-px shrink-0 border-b-2 px-4 py-3 text-sm ${tab === id ? "border-ink font-medium text-ink" : "border-transparent text-ink-400 hover:text-ink"}`}
           >
             {label}
           </button>
@@ -107,13 +107,13 @@ export default function PitchPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <span className="chip bg-ink-50 text-ink-600">{tpl.category}</span>
-                    <h3 className="mt-2 font-serif text-lg font-semibold">{tpl.title}</h3>
+                    <h3 className="mt-2 font-display text-lg font-semibold">{tpl.title}</h3>
                     <p className="text-sm text-ink-400">{tpl.whenToUse}</p>
                   </div>
                   <CopyButton text={text} onBeforeCopy={consumeExport} />
                 </div>
                 <pre className="mt-4 max-h-72 flex-1 overflow-auto whitespace-pre-wrap rounded-xl bg-paper p-4 font-sans text-[13.5px] leading-relaxed text-ink-600">{text}</pre>
-                <p className="mt-2 text-xs text-ink-400">{gaps ? `${gaps} placeholder${gaps > 1 ? "s" : ""} to fill before sending` : "Ready to send"}</p>
+                <p className="mt-2 text-xs text-ink-400">{gaps ? `${gaps} gap${gaps > 1 ? "s" : ""} to fill before you send` : "Ready to send"}</p>
               </article>
             );
           })}
@@ -127,9 +127,9 @@ export default function PitchPage() {
           onEdit={(i, f, v) => editSlide("slides", i, f, v)}
           actions={
             <>
-              <button className="btn-ghost" onClick={() => regenerate("slides")}>Rebuild from intake</button>
-              <CopyButton text={asText(slides, "10-Slide Pitch Pack")} label="Copy all" onBeforeCopy={consumeExport} />
-              <button className="btn-primary !py-1.5 text-xs" onClick={() => printPack("deck")}>Print / Save PDF</button>
+              <button className="btn-ghost" onClick={() => regenerate("slides")}>Rebuild</button>
+              <CopyButton text={asText(slides, "10-slide deck")} label="Copy all" onBeforeCopy={consumeExport} />
+              <button className="btn-primary !py-1.5 text-xs" onClick={() => printPack("deck")}>Save PDF</button>
             </>
           }
         />
@@ -139,12 +139,12 @@ export default function PitchPage() {
         <PackEditor
           items={grant}
           onEdit={(i, f, v) => editSlide("grantAnswers", i, f, v)}
-          intro="Most UK innovation grant forms (Innovate UK and similar) score answers like these. Keep each answer specific, measurable and under the portal's word limit."
+          intro="UK innovation grant forms, Innovate UK included, score answers under headings like these. Be specific, use numbers, and stay under the word limit."
           actions={
             <>
-              <button className="btn-ghost" onClick={() => regenerate("grantAnswers")}>Rebuild from intake</button>
+              <button className="btn-ghost" onClick={() => regenerate("grantAnswers")}>Rebuild</button>
               <CopyButton text={asText(grant, "Grant Application Answers")} label="Copy all" onBeforeCopy={consumeExport} />
-              <button className="btn-primary !py-1.5 text-xs" onClick={() => printPack("grant")}>Print / Save PDF</button>
+              <button className="btn-primary !py-1.5 text-xs" onClick={() => printPack("grant")}>Save PDF</button>
             </>
           }
         />
@@ -175,23 +175,23 @@ function PackEditor({
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-xl text-sm text-ink-600">{intro ?? "Each slide is one idea. Edit the text, then export. Investors read decks in under 3 minutes, so keep it tight."}</p>
+        <p className="max-w-xl text-sm text-ink-600">{intro ?? "One idea per slide. Most investors spend about three minutes on a deck, so cut anything that doesn't earn its place."}</p>
         <div className="flex flex-wrap items-center gap-2">{actions}</div>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         {items.map((s, i) => (
           <div key={i} className="card p-5">
             <div className="flex items-center gap-2">
-              {numbered && <span className="grid h-6 w-6 place-items-center rounded-md bg-ink text-xs font-bold text-white">{i + 1}</span>}
+              {numbered && <span className="grid h-6 w-6 place-items-center rounded-full bg-ink text-xs font-medium text-white">{i + 1}</span>}
               <input
-                className="w-full border-0 bg-transparent p-0 font-serif text-lg font-semibold focus:outline-none focus:ring-0"
+                className="w-full border-0 bg-transparent p-0 font-display text-lg font-semibold focus:outline-none focus:ring-0"
                 value={numbered ? s.title.replace(/^\d+\.\s*/, "") : s.title}
                 onChange={(e) => onEdit(i, "title", numbered ? `${i + 1}. ${e.target.value}` : e.target.value)}
                 aria-label="Section title"
               />
             </div>
             <textarea className="input mt-3 min-h-[130px] text-sm leading-relaxed" value={s.body} onChange={(e) => onEdit(i, "body", e.target.value)} aria-label={`${s.title} content`} />
-            {unfilled(s.body).length > 0 && <p className="mt-1.5 text-xs text-amber-700">{unfilled(s.body).length} placeholder(s) to fill</p>}
+            {unfilled(s.body).length > 0 && <p className="mt-1.5 text-xs text-ink-400">{unfilled(s.body).length} gap{unfilled(s.body).length > 1 ? "s" : ""} to fill</p>}
           </div>
         ))}
       </div>
@@ -204,12 +204,12 @@ function PrintPack({ company, title, items, perPage }: { company: string; title:
     <div className="font-sans">
       <div className={perPage ? "print-slide flex min-h-[90vh] flex-col justify-center" : "mb-8"}>
         <p style={{ color: "#10B981" }} className="text-xs font-bold uppercase tracking-[0.2em]">FundPatnr · {title}</p>
-        <h1 className="mt-3 font-serif text-4xl font-semibold">{company}</h1>
+        <h1 className="mt-3 font-display text-4xl font-semibold">{company}</h1>
         <p className="mt-2 text-sm text-ink-400">Prepared with FundPatnr. {TAGLINE}.</p>
       </div>
       {items.map((s, i) => (
         <section key={i} className={perPage ? "print-slide flex min-h-[90vh] flex-col justify-center" : "mb-6 break-inside-avoid"}>
-          <h2 className={`font-serif font-semibold ${perPage ? "text-3xl" : "text-xl"}`}>{s.title}</h2>
+          <h2 className={`font-display font-semibold ${perPage ? "text-3xl" : "text-xl"}`}>{s.title}</h2>
           <div className="mt-3 h-1 w-12" style={{ background: "#10B981" }} />
           <p className={`mt-4 whitespace-pre-wrap leading-relaxed ${perPage ? "text-xl" : "text-[13pt]"}`}>{s.body}</p>
           {perPage && <p className="mt-auto pt-8 text-xs text-ink-400">{company} · {i + 1} / {items.length}</p>}

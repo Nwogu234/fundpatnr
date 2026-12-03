@@ -9,22 +9,22 @@ import { draftForTarget } from "@/lib/templates";
 import type { OutreachItem, Target, TargetKind } from "@/lib/types";
 
 const FILTERS: { id: "all" | TargetKind; label: string }[] = [
-  { id: "all", label: "All matches" },
+  { id: "all", label: "All" },
   { id: "angel", label: "Angels" },
-  { id: "micro_vc", label: "Pre-Seed / Micro-VC" },
-  { id: "grant", label: "Grants & schemes" },
+  { id: "micro_vc", label: "Pre-seed funds" },
+  { id: "grant", label: "Grants" },
 ];
 
-const KIND_LABEL: Record<TargetKind, string> = { angel: "Angel investor", micro_vc: "Pre-Seed / Micro-VC", grant: "Grant / scheme" };
+const KIND_LABEL: Record<TargetKind, string> = { angel: "Angel investor", micro_vc: "Pre-seed fund", grant: "Grant" };
 
 const SCAN_STEPS = [
-  "Reading your Ground Your Feet profile…",
-  "Searching active angel networks and SEIS syndicates…",
+  "Reading your funding plan…",
+  "Looking through angel networks and SEIS syndicates…",
   "Checking first-time angels writing £10k–£100k cheques…",
-  "Scanning pre-seed and micro-VC portfolios for thesis fit…",
-  "Checking open Innovate UK, regional and SBRI-style calls…",
+  "Checking what pre-seed funds say they invest in…",
+  "Checking open Innovate UK, regional and SBRI grant calls…",
   "Scoring stage, sector, cheque size and timing…",
-  "Shortlisting your 2–5 right-fit backers…",
+  "Picking your best 2–5…",
 ];
 
 export default function ScoutPage() {
@@ -75,9 +75,9 @@ export default function ScoutPage() {
   if (!ws.briefing)
     return (
       <EmptyState
-        title="First, let's ground your feet"
-        body="Answer the 4 plain-English questions so FundPatnr knows your stage, location and what the money is for. Then we'll scout the right backers."
-        action={<Link href="/workspace" className="btn-accent">Start the 4 questions</Link>}
+        title="Start with your plan"
+        body="Four questions tell FundPatnr your stage, where you are and what the money is for. Without them, any list of investors is a guess."
+        action={<Link href="/workspace" className="btn-primary">Answer 4 questions</Link>}
       />
     );
 
@@ -112,22 +112,22 @@ export default function ScoutPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Step 2 · Live Investor & Grant Scout"
-        title="Your 2–5 right people, not 200 cold names."
+        eyebrow="Who fits"
+        title="A short list, with a reason for every name."
         actions={
-          <button className="btn-accent" onClick={() => scout(true)} disabled={scanning}>
-            {scanning ? "Scouting…" : "↻ Scout Fresh Targets"}
+          <button className="btn-ghost" onClick={() => scout(true)} disabled={scanning}>
+            {scanning ? "Searching…" : "Search again"}
           </button>
         }
       >
-        FundPatnr scans angels (including newer angels testing £25k–£100k cheques), pre-seed funds and grant schemes, then scores each one on stage, sector, cheque size and timing.
+        Angels, pre-seed funds and grants, scored on four things: your stage, your sector, the size of your ask, and whether now is a good time for them.
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <ModeBadge live={ws.scoutSource === "live"} liveLabel="Live web scout" demoLabel={config.scoutLive ? "Fallback results" : "Built-in demo dataset"} />
-          {ws.scoutedAt && <span className="text-xs text-ink-400">Last scouted {new Date(ws.scoutedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</span>}
+          <ModeBadge live={ws.scoutSource === "live"} liveLabel="Live search" demoLabel={config.scoutLive ? "Backup results" : "Example data"} />
+          {ws.scoutedAt && <span className="text-xs text-ink-400">Updated {new Date(ws.scoutedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</span>}
         </div>
       </PageHeader>
 
-      {note && <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{note}</div>}
+      {note && <div className="mb-6 rounded-xl bg-ink-50 px-4 py-3 text-sm text-ink-600">{note}</div>}
 
       {scanning && (
         <div className="card mb-8 overflow-hidden">
@@ -171,7 +171,7 @@ export default function ScoutPage() {
                   locked={locked}
                   added={inCampaign.has(t.id)}
                   onAdd={() => addToCampaign(t)}
-                  onUnlock={() => openUpgrade(`You're seeing your top ${FREE_MATCH_LIMIT} matches. Go Pro to see all ${ranked.length} scouted investors and grants.`)}
+                  onUnlock={() => openUpgrade(`You're seeing your top ${FREE_MATCH_LIMIT} matches. Upgrade to see all ${ranked.length}.`)}
                 />
               );
             })}
@@ -180,16 +180,16 @@ export default function ScoutPage() {
           {!isPro && ranked.length > FREE_MATCH_LIMIT && (
             <div className="card mt-8 flex flex-col items-start justify-between gap-4 bg-ink p-6 text-white sm:flex-row sm:items-center">
               <div>
-                <p className="font-serif text-xl font-semibold">{ranked.length - FREE_MATCH_LIMIT} more matches found for you</p>
-                <p className="mt-1 text-sm text-ink-200">Your free plan shows your top {FREE_MATCH_LIMIT}. Unlock the full list of angels, funds and grants.</p>
+                <p className="font-display text-xl font-semibold">{ranked.length - FREE_MATCH_LIMIT} more backers fit you</p>
+                <p className="mt-1 text-sm text-ink-200">Free shows your top {FREE_MATCH_LIMIT}. Pro shows every angel, fund and grant that matched.</p>
               </div>
-              <button className="btn-accent" onClick={() => openUpgrade(`Unlock all ${ranked.length} scouted matches.`)}>Unlock full list</button>
+              <button className="btn bg-white text-ink hover:bg-ink-50" onClick={() => openUpgrade(`See all ${ranked.length} matches.`)}>See the full list</button>
             </div>
           )}
 
           {ranked.some((t) => t.illustrative) && (
             <p className="mt-6 text-xs text-ink-400">
-              Demo dataset: angel and fund profiles are illustrative composites with placeholder contacts. Grant entries describe real types of UK schemes, but rounds open and close, so always check the official site. Connect SCOUT_WEBHOOK_URL for live results.
+              Example data: angel and fund profiles are made-up composites with placeholder contacts. Grant entries describe real types of UK scheme, but rounds open and close, so check the official site before applying. Connect live search (SCOUT_WEBHOOK_URL) for current names.
             </p>
           )}
         </>
@@ -200,19 +200,19 @@ export default function ScoutPage() {
 
 function TargetCard({ t, locked, added, onAdd, onUnlock }: { t: Target; locked: boolean; added: boolean; onAdd: () => void; onUnlock: () => void }) {
   const match = t.match ?? 0;
-  const tone = match >= 80 ? "text-mint-700 bg-mint-50" : match >= 65 ? "text-sky-700 bg-sky-50" : "text-ink-600 bg-ink-50";
+  const tone = match >= 80 ? "text-mint-700 bg-mint-50" : match >= 65 ? "text-ink bg-ink-50" : "text-ink-600 bg-ink-50";
   return (
     <article className="card relative flex flex-col overflow-hidden">
       <div className={`flex flex-1 flex-col p-5 ${locked ? "pointer-events-none select-none blur-[5px]" : ""}`} aria-hidden={locked}>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="label">{KIND_LABEL[t.kind]}</p>
-            <h3 className="mt-1 font-serif text-lg font-semibold leading-snug">{t.name}</h3>
+            <p className="text-xs font-medium text-ink-400">{KIND_LABEL[t.kind]}</p>
+            <h3 className="mt-1 font-display text-lg font-semibold leading-snug">{t.name}</h3>
             <p className="text-sm text-ink-400">{t.org}</p>
           </div>
           <div className={`shrink-0 rounded-xl px-2.5 py-1.5 text-center ${tone}`}>
-            <div className="font-serif text-xl font-semibold leading-none">{match}%</div>
-            <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider">match</div>
+            <div className="font-display text-xl font-semibold leading-none">{match}%</div>
+            <div className="mt-0.5 text-[10px] font-medium">fit</div>
           </div>
         </div>
 
@@ -228,29 +228,29 @@ function TargetCard({ t, locked, added, onAdd, onUnlock }: { t: Target; locked: 
         </dl>
 
         <div className="mt-4 space-y-2 text-sm">
-          <p><span className="font-semibold">Thesis fit: </span><span className="text-ink-600">{t.thesis}</span></p>
-          {t.timing && <p><span className="font-semibold">Timing: </span><span className="text-ink-600">{t.timing}</span></p>}
+          <p><span className="font-medium text-ink">What they back: </span><span className="text-ink-600">{t.thesis}</span></p>
+          {t.timing && <p><span className="font-medium text-ink">Why now: </span><span className="text-ink-600">{t.timing}</span></p>}
         </div>
 
         {t.fitNotes && t.fitNotes.length > 0 && (
           <ul className="mt-3 space-y-1 text-xs text-ink-600">
             {t.fitNotes.map((n) => (
-              <li key={n} className="flex gap-1.5"><span className="text-mint">●</span>{n}</li>
+              <li key={n} className="flex gap-1.5"><span className="text-mint">✓</span>{n}</li>
             ))}
           </ul>
         )}
 
         <div className="mt-auto flex items-center justify-between gap-2 pt-5">
-          {t.illustrative ? <span className="chip bg-amber-50 text-amber-700">Illustrative profile</span> : <span className="chip bg-mint-50 text-mint-700">Live result</span>}
+          {t.illustrative ? <span className="chip bg-ink-50 text-ink-400">Example profile</span> : <span className="chip bg-mint-50 text-mint-700">Live result</span>}
           <button className={added ? "btn-ghost !py-2 text-xs" : "btn-primary !py-2 text-xs"} onClick={onAdd} disabled={added}>
-            {added ? "In campaign ✓" : "+ Add to Campaign"}
+            {added ? "Added ✓" : "Add to outreach"}
           </button>
         </div>
       </div>
       {locked && (
         <button onClick={onUnlock} className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/40 text-ink">
           <span className="grid h-10 w-10 place-items-center rounded-full bg-ink text-white"><LockIcon /></span>
-          <span className="text-sm font-semibold">Unlock with Pro</span>
+          <span className="text-sm font-medium">Included in Pro</span>
         </button>
       )}
     </article>

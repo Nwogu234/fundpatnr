@@ -4,9 +4,9 @@ import { useEffect, useState } from "react";
 import { useWorkspace } from "@/lib/store";
 
 const PRO_FEATURES = [
-  "Your full list of scouted investors, angels and grants (not just the top 3)",
-  "Unlimited template copies and pitch pack / grant PDF exports",
-  "Automated outreach and auto-apply dispatch, with Review or Auto-Pilot",
+  "Every matched angel, fund and grant, not just your top 3",
+  "Unlimited copies and PDF exports of your pitch pack and grant answers",
+  "Send emails and applications from one queue. Check each one, or let Auto-Pilot send them",
 ];
 
 export function UpgradeModal() {
@@ -41,25 +41,25 @@ export function UpgradeModal() {
 
   return (
     <div className="no-print fixed inset-0 z-50 flex items-end justify-center bg-ink/60 p-4 backdrop-blur-sm sm:items-center" onClick={closeUpgrade} role="dialog" aria-modal="true" aria-labelledby="upgrade-title">
-      <div className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="bg-ink px-7 py-6 text-white">
-          <p className="label text-mint">FundPatnr Pro</p>
-          <h2 id="upgrade-title" className="mt-2 font-serif text-2xl font-semibold">Get in front of the right backers, faster.</h2>
+      <div className="w-full max-w-lg overflow-hidden rounded-3xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="bg-ink px-8 py-7 text-white">
+          <p className="text-[13px] font-medium text-mint">FundPatnr Pro</p>
+          <h2 id="upgrade-title" className="mt-2 font-display text-[28px] font-semibold leading-tight tracking-tight">Get in front of them.</h2>
           {upgradeReason && <p className="mt-2 text-sm text-ink-200">{upgradeReason}</p>}
         </div>
-        <div className="px-7 py-6">
+        <div className="px-8 py-7">
           <ul className="space-y-3">
             {PRO_FEATURES.map((f) => (
               <li key={f} className="flex gap-3 text-[15px] text-ink-600">
-                <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-mint-50 text-xs font-bold text-mint-700">✓</span>
+                <svg viewBox="0 0 20 20" className="mt-0.5 h-5 w-5 shrink-0 text-mint" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m4.5 10.5 3.5 3.5 7.5-8" /></svg>
                 {f}
               </li>
             ))}
           </ul>
-          <p className="mt-5 text-sm text-ink-400">Your free plan keeps the Ground Your Feet briefing and your top 3 matches, always.</p>
+          <p className="mt-5 text-sm text-ink-400">Free always includes your funding plan and your top 3 matches.</p>
           <div className="mt-6 flex flex-col gap-2 sm:flex-row">
             <button className="btn-accent flex-1" onClick={checkout} disabled={loading}>
-              {loading ? "Opening secure checkout…" : config.checkout ? "Upgrade with Stripe" : "Unlock Pro (demo mode)"}
+              {loading ? "Opening secure checkout…" : config.checkout ? "Upgrade to Pro" : "Unlock Pro (demo mode)"}
             </button>
             <button className="btn-ghost" onClick={closeUpgrade}>Not now</button>
           </div>

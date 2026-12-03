@@ -4,17 +4,22 @@
 
 :root { color-scheme: light; }
 html, body { background: #F8FAFC; color: #0F172A; }
-body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; font-feature-settings: "cv11", "ss01"; }
+h1, h2, h3, .font-display, .font-serif { letter-spacing: -0.025em; }
+::selection { background: #D1FAE5; color: #0F172A; }
 
 @layer components {
-  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-mint focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50; }
-  .btn-primary { @apply btn bg-ink text-white hover:bg-ink-800; }
-  .btn-accent { @apply btn bg-mint text-white hover:bg-mint-600; }
-  .btn-ghost { @apply btn border border-ink-100 bg-white text-ink hover:border-ink-200 hover:bg-ink-50; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-mint focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40; }
+  .btn-primary { @apply btn bg-ink text-white hover:bg-ink-800 active:scale-[0.98]; }
+  .btn-accent { @apply btn bg-ink text-white hover:bg-ink-800 active:scale-[0.98]; }
+  .btn-mint { @apply btn bg-mint text-white hover:bg-mint-600 active:scale-[0.98]; }
+  .btn-ghost { @apply btn border border-ink-200 bg-white text-ink hover:border-ink-300 hover:bg-ink-50; }
+  .btn-link { @apply inline-flex items-center gap-1 text-sm font-medium text-ink underline-offset-4 hover:underline; }
   .card { @apply rounded-2xl border border-ink-100 bg-white shadow-card; }
-  .label { @apply text-xs font-semibold uppercase tracking-[0.14em] text-ink-400; }
-  .input { @apply w-full rounded-lg border border-ink-100 bg-white px-3.5 py-2.5 text-[15px] text-ink placeholder:text-ink-400 focus:border-mint focus:outline-none focus:ring-2 focus:ring-mint/20; }
-  .chip { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+  .label { @apply text-[12px] font-medium uppercase tracking-[0.08em] text-ink-400; }
+  .input { @apply w-full rounded-xl border border-ink-200 bg-white px-4 py-3 text-[15px] text-ink placeholder:text-ink-300 transition focus:border-ink focus:outline-none focus:ring-4 focus:ring-ink/5; }
+  .chip { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium; }
+  .wrap { @apply mx-auto w-full max-w-6xl px-5 sm:px-8; }
 }
 
 @keyframes scanline { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }

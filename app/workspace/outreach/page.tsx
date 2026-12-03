@@ -10,17 +10,17 @@ import type { OutreachItem, OutreachStatus } from "@/lib/types";
 const PIPELINE: OutreachStatus[] = ["Draft", "Queued", "Sent / Applied", "Reply / Meeting"];
 const STATUS_TONE: Record<OutreachStatus, string> = {
   Draft: "bg-ink-50 text-ink-600",
-  Queued: "bg-sky-50 text-sky-700",
+  Queued: "bg-white text-ink-600 ring-1 ring-ink-200",
   "Sent / Applied": "bg-mint-50 text-mint-700",
-  "Reply / Meeting": "bg-violet-50 text-violet-700",
+  "Reply / Meeting": "bg-mint text-white",
 };
 
 function readiness(o: OutreachItem) {
   const gaps = unfilled(`${o.subject}\n${o.body}`);
   const problems: string[] = [];
-  if (!o.contact) problems.push("No contact or portal");
-  if (gaps.length) problems.push(`${gaps.length} placeholder${gaps.length > 1 ? "s" : ""} to fill`);
-  if (o.body.trim().length < 40) problems.push("Draft is too short");
+  if (!o.contact) problems.push("add who it goes to");
+  if (gaps.length) problems.push(`fill ${gaps.length} gap${gaps.length > 1 ? "s" : ""}`);
+  if (o.body.trim().length < 40) problems.push("write a bit more");
   return { ready: problems.length === 0, problems, gaps };
 }
 
@@ -38,9 +38,9 @@ export default function OutreachPage() {
   if (ws.outreach.length === 0)
     return (
       <EmptyState
-        title="Your outreach queue is empty"
-        body="Add your best-fit angels, funds and grants from the Scout. FundPatnr writes a personalised email or application draft for each one."
-        action={<Link href="/workspace/scout" className="btn-accent">Go to Scout</Link>}
+        title="Nothing to send yet"
+        body="Add backers from Who fits. FundPatnr writes a first draft for each one: an email, a LinkedIn note or a grant application."
+        action={<Link href="/workspace/scout" className="btn-primary">See who fits</Link>}
       />
     );
 
@@ -53,7 +53,7 @@ export default function OutreachPage() {
 
   async function launch() {
     if (!isPro) {
-      openUpgrade("Automated outreach and auto-apply dispatch are part of Pro. Your drafts are saved, so you can still copy and send them by hand.");
+      openUpgrade("Sending from FundPatnr is part of Pro. Your drafts are saved, so you can still copy them and send by hand.");
       return;
     }
     if (eligible.length === 0) return;
@@ -86,12 +86,12 @@ export default function OutreachPage() {
       const failed = data.results.filter((r) => r.error).length;
       setResult(
         data.source === "live"
-          ? `Dispatched ${data.results.length} item(s) to your outreach worker${failed ? `; ${failed} need a retry` : ""}.`
-          : `Demo mode: ${data.results.length} item(s) marked as sent. Set OUTREACH_WEBHOOK_URL to dispatch for real.`,
+          ? `Sent ${data.results.length} to your sending service${failed ? `. ${failed} need another try` : ""}.`
+          : `Demo: ${data.results.length} marked as sent, but nothing left FundPatnr. Connect a sending service (OUTREACH_WEBHOOK_URL) to send for real.`,
       );
     } catch (e) {
       update((w) => ({ ...w, outreach: w.outreach.map((o) => (ids.has(o.id) ? { ...o, status: "Draft", lastError: e instanceof Error ? e.message : "Failed" } : o)) }));
-      setResult("Launch failed. Your drafts are unchanged; try again.");
+      setResult("Nothing was sent. Your drafts are safe. Try again.");
     } finally {
       setLaunching(false);
     }
@@ -100,28 +100,28 @@ export default function OutreachPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Step 4 · Automated Outreach & Auto-Apply"
-        title="One queue for every email and application."
+        eyebrow="Outreach"
+        title="Send it. Then see who replied."
         actions={
-          <button className="btn-accent" onClick={launch} disabled={launching || (isPro && eligible.length === 0)}>
+          <button className="btn-primary" onClick={launch} disabled={launching || (isPro && eligible.length === 0)}>
             {!isPro && <LockIcon />}
-            {launching ? "Launching…" : `Launch Campaign${eligible.length ? ` (${eligible.length})` : ""}`}
+            {launching ? "Sending…" : `Send ${eligible.length ? `${eligible.length} ready` : "ready drafts"}`}
           </button>
         }
       >
-        Edit each draft, choose <strong>Review Before Send</strong> (you approve each one) or <strong>Auto-Pilot</strong> (sends once it's ready), then launch.
+        Open a draft to edit it. Leave it on <strong className="font-medium text-ink">Review</strong> and tick Approved when you're happy, or switch to <strong className="font-medium text-ink">Auto-Pilot</strong> and it goes as soon as it has no gaps.
         <div className="mt-3">
-          <ModeBadge live={config.outreachLive} liveLabel="Connected to outreach worker" demoLabel="Demo dispatch (simulated)" />
+          <ModeBadge live={config.outreachLive} liveLabel="Sending service connected" demoLabel="Demo: nothing is really sent" />
         </div>
       </PageHeader>
 
-      {result && <div className="mb-6 rounded-xl border border-mint-100 bg-mint-50 px-4 py-3 text-sm text-mint-700">{result}</div>}
+      {result && <div className="mb-6 rounded-xl bg-mint-50 px-4 py-3 text-sm text-mint-700">{result}</div>}
 
       <div className="mb-8 grid grid-cols-2 gap-3 md:grid-cols-4">
         {PIPELINE.map((s, i) => (
-          <div key={s} className="card p-4">
-            <p className="text-xs font-semibold text-ink-400">{s}</p>
-            <p className="mt-1 font-serif text-3xl font-semibold">{counts[i]}</p>
+          <div key={s} className="card p-5">
+            <p className="text-[13px] text-ink-400">{s}</p>
+            <p className="mt-1 font-display text-4xl font-semibold tracking-tight">{counts[i]}</p>
           </div>
         ))}
       </div>
@@ -135,18 +135,18 @@ export default function OutreachPage() {
             <li key={o.id} className="card overflow-hidden">
               <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
                 <button className="flex min-w-0 flex-1 items-start gap-3 text-left" onClick={() => setOpenId(open ? null : o.id)} aria-expanded={open}>
-                  <span className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-lg text-xs font-bold ${isApp ? "bg-amber-50 text-amber-700" : "bg-ink text-white"}`}>
-                    {isApp ? "APP" : o.channel === "Warm Intro / LinkedIn" ? "in" : "@"}
+                  <span className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full text-xs font-semibold ${isApp ? "bg-mint-50 text-mint-700" : "bg-ink-50 text-ink"}`}>
+                    {isApp ? "App" : o.channel === "Warm Intro / LinkedIn" ? "in" : "@"}
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate font-semibold">{o.targetName}</span>
+                    <span className="block truncate font-medium">{o.targetName}</span>
                     <span className="block truncate text-sm text-ink-400">
-                      {isApp ? "Grant / portal application" : o.channel === "Warm Intro / LinkedIn" ? "LinkedIn message" : "Investor cold email"} · {o.targetOrg}
+                      {isApp ? "Application" : o.channel === "Warm Intro / LinkedIn" ? "LinkedIn note" : "Email"} · {o.targetOrg}
                     </span>
                   </span>
                 </button>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={`chip ${r.ready ? "bg-mint-50 text-mint-700" : "bg-amber-50 text-amber-700"}`}>{r.ready ? "Ready" : "Needs edits"}</span>
+                  <span className={`chip ${r.ready ? "bg-mint-50 text-mint-700" : "bg-ink-50 text-ink-600"}`}>{r.ready ? "Ready" : "Has gaps"}</span>
                   <span className={`chip ${STATUS_TONE[o.status]}`}>{o.status}</span>
                   <ModeToggle value={o.mode} onChange={(mode) => patch(o.id, { mode })} disabled={o.status !== "Draft"} />
                   {o.mode === "review" && o.status === "Draft" && (
@@ -158,7 +158,7 @@ export default function OutreachPage() {
                 </div>
               </div>
 
-              {o.lastError && <p className="border-t border-ink-100 bg-rose-50 px-5 py-2 text-xs text-rose-700">Last dispatch: {o.lastError}</p>}
+              {o.lastError && <p className="border-t border-ink-100 bg-rose-50 px-5 py-2 text-xs text-rose-700">Last try failed: {o.lastError}</p>}
 
               {open && (
                 <div className="border-t border-ink-100 bg-paper/60 p-4 sm:p-5">
@@ -171,15 +171,15 @@ export default function OutreachPage() {
                     <textarea className="input mt-1 min-h-[220px] text-sm leading-relaxed" value={o.body} onChange={(e) => patch(o.id, { body: e.target.value, approved: false })} disabled={o.status !== "Draft"} />
                   </label>
                   {r.problems.length > 0 && (
-                    <p className="mt-2 text-xs text-amber-700">
-                      To make this ready: {r.problems.join(" · ")}
+                    <p className="mt-2 text-xs text-ink-600">
+                      Before it can go: {r.problems.join(" · ")}
                       {r.gaps.length > 0 && <> ({r.gaps.slice(0, 4).join(", ")}{r.gaps.length > 4 ? "…" : ""})</>}
                     </p>
                   )}
                   <div className="mt-4 flex flex-wrap gap-2">
                     <CopyButton text={`${o.subject}\n\n${o.body}`} label="Copy draft" />
                     {o.status === "Sent / Applied" && (
-                      <button className="btn-ghost !px-3 !py-1.5 text-xs" onClick={() => patch(o.id, { status: "Reply / Meeting" })}>Log reply / meeting</button>
+                      <button className="btn-ghost !px-3 !py-1.5 text-xs" onClick={() => patch(o.id, { status: "Reply / Meeting" })}>They replied</button>
                     )}
                     {o.status !== "Draft" && (
                       <button className="btn-ghost !px-3 !py-1.5 text-xs" onClick={() => patch(o.id, { status: "Draft", approved: false })}>Move back to draft</button>
@@ -200,7 +200,7 @@ export default function OutreachPage() {
 
       {!isPro && (
         <p className="mt-6 text-sm text-ink-400">
-          On the free plan you can edit and copy every draft. <button className="font-semibold text-mint-700 underline" onClick={() => openUpgrade("Automated dispatch to email and application workers is part of Pro.")}>Go Pro</button> to dispatch automatically and track replies.
+          Free lets you edit and copy every draft. <button className="font-medium text-ink underline underline-offset-4" onClick={() => openUpgrade("Sending from FundPatnr is part of Pro.")}>Upgrade</button> to send from here and track replies.
         </p>
       )}
     </div>
@@ -209,10 +209,10 @@ export default function OutreachPage() {
 
 function ModeToggle({ value, onChange, disabled }: { value: OutreachItem["mode"]; onChange: (v: OutreachItem["mode"]) => void; disabled?: boolean }) {
   return (
-    <div className="inline-flex rounded-lg border border-ink-100 bg-white p-0.5 text-xs font-semibold" role="group" aria-label="Send mode">
+    <div className="inline-flex rounded-full border border-ink-100 bg-white p-0.5 text-xs font-medium" role="group" aria-label="Send mode">
       {(
         [
-          ["review", "Review Before Send"],
+          ["review", "Review"],
           ["autopilot", "Auto-Pilot"],
         ] as const
       ).map(([id, label]) => (
@@ -222,7 +222,7 @@ function ModeToggle({ value, onChange, disabled }: { value: OutreachItem["mode"]
           disabled={disabled}
           onClick={() => onChange(id)}
           aria-pressed={value === id}
-          className={`rounded-md px-2.5 py-1 transition disabled:opacity-60 ${value === id ? "bg-ink text-white" : "text-ink-600 hover:bg-ink-50"}`}
+          className={`rounded-full px-3 py-1 transition disabled:opacity-60 ${value === id ? "bg-ink text-white" : "text-ink-600 hover:bg-ink-50"}`}
         >
           {label}
         </button>

@@ -5,15 +5,21 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        ink: { DEFAULT: "#0F172A", 50: "#F1F5F9", 100: "#E2E8F0", 200: "#CBD5E1", 400: "#64748B", 600: "#334155", 800: "#1E293B", 900: "#0F172A" },
+        ink: { DEFAULT: "#0F172A", 50: "#F1F5F9", 100: "#E2E8F0", 200: "#CBD5E1", 300: "#94A3B8", 400: "#64748B", 600: "#334155", 800: "#1E293B", 900: "#0F172A" },
         paper: "#F8FAFC",
-        mint: { DEFAULT: "#10B981", 50: "#ECFDF5", 100: "#D1FAE5", 600: "#059669", 700: "#047857" },
+        mint: { DEFAULT: "#10B981", 50: "#ECFDF5", 100: "#D1FAE5", 200: "#A7F3D0", 600: "#059669", 700: "#047857" },
       },
       fontFamily: {
-        sans: ["ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "Roboto", "Helvetica Neue", "Arial", "sans-serif"],
-        serif: ["ui-serif", "Georgia", "Cambria", "Times New Roman", "serif"],
+        sans: ["'Inter Variable'", "Inter", "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "Helvetica Neue", "Arial", "sans-serif"],
+        display: ["'Inter Tight Variable'", "'Inter Variable'", "ui-sans-serif", "system-ui", "-apple-system", "sans-serif"],
+        // `font-serif` is kept as an alias so older class names render in the display face.
+        serif: ["'Inter Tight Variable'", "'Inter Variable'", "ui-sans-serif", "system-ui", "sans-serif"],
       },
-      boxShadow: { card: "0 1px 2px rgba(15,23,42,0.04), 0 4px 16px rgba(15,23,42,0.06)" },
+      letterSpacing: { tightest: "-0.045em", tighter2: "-0.03em" },
+      boxShadow: {
+        card: "0 1px 0 rgba(15,23,42,0.04), 0 1px 3px rgba(15,23,42,0.06)",
+        lift: "0 1px 2px rgba(15,23,42,0.05), 0 24px 48px -16px rgba(15,23,42,0.18)",
+      },
     },
   },
   plugins: [],

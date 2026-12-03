@@ -8,17 +8,17 @@ import { useWorkspace } from "@/lib/store";
 import type { ChecklistItem, CompanyStatus, Intake, Stage } from "@/lib/types";
 
 const STAGES: { id: Stage; label: string; hint: string }[] = [
-  { id: "idea", label: "Idea", hint: "Still on paper or in conversations" },
+  { id: "idea", label: "Idea", hint: "Nothing built yet" },
   { id: "prototype", label: "Prototype", hint: "Something people can try, even if rough" },
-  { id: "live", label: "Live with users", hint: "Real people use it regularly" },
-  { id: "revenue", label: "Making money", hint: "Customers are paying" },
+  { id: "live", label: "Live with users", hint: "People use it; few or none pay yet" },
+  { id: "revenue", label: "Making money", hint: "Customers pay you today" },
 ];
 
 const STATUSES: { id: CompanyStatus; label: string; hint: string }[] = [
-  { id: "uk_ltd", label: "UK Ltd registered", hint: "Registered at Companies House" },
+  { id: "uk_ltd", label: "UK limited company", hint: "Registered at Companies House" },
   { id: "sole_trader", label: "Sole trader", hint: "Trading under your own name" },
-  { id: "pre_inc", label: "Pre-incorporation", hint: "No company set up yet" },
-  { id: "global", label: "Registered outside the UK", hint: "e.g. US Delaware C-Corp, EU company" },
+  { id: "pre_inc", label: "Not set up yet", hint: "No company registered" },
+  { id: "global", label: "Registered outside the UK", hint: "For example a US or EU company" },
 ];
 
 const ASKS = [25000, 50000, 75000, 100000, 150000, 250000];
@@ -58,13 +58,13 @@ function IntakeWizard({ initial, onDone, onCancel }: { initial: Intake; onDone: 
 
   return (
     <div className="mx-auto max-w-2xl">
-      <PageHeader eyebrow="Step 1 · Ground Your Feet" title="Four plain questions. No jargon.">
-        Answer like you're explaining it to a friend. FundPatnr will tell you which kind of funding fits right now, why, and what to put in place before you pitch anyone.
+      <PageHeader eyebrow="Your funding plan" title="Four questions. About three minutes.">
+        Answer the way you'd explain it to a friend. You'll get the kind of money that fits you today, why, and what to fix before you ask anyone.
       </PageHeader>
 
       <div className="mb-6 flex gap-1.5" aria-hidden>
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className={`h-1.5 flex-1 rounded-full ${i <= step ? "bg-mint" : "bg-ink-100"}`} />
+          <div key={i} className={`h-1.5 flex-1 rounded-full ${i <= step ? "bg-ink" : "bg-ink-100"}`} />
         ))}
       </div>
 
@@ -74,7 +74,7 @@ function IntakeWizard({ initial, onDone, onCancel }: { initial: Intake; onDone: 
         {step === 0 && (
           <div className="mt-3 space-y-5">
             <label className="block">
-              <span className="font-serif text-xl font-semibold">What are you building, in one normal sentence, and who pays or uses it?</span>
+              <span className="font-display text-[22px] font-semibold tracking-tight">What are you building, and who is it for?</span>
               <textarea
                 className="input mt-3 min-h-[110px]"
                 placeholder="e.g. A booking app for independent physios, paid for by the clinics, that cuts no-shows with smart reminders."
@@ -82,7 +82,7 @@ function IntakeWizard({ initial, onDone, onCancel }: { initial: Intake; onDone: 
                 onChange={(e) => set("building", e.target.value)}
                 autoFocus
               />
-              <span className="mt-1.5 block text-xs text-ink-400">Tip: if your mum wouldn't understand it, simplify it.</span>
+              <span className="mt-1.5 block text-xs text-ink-400">One sentence. If a friend outside your industry wouldn't get it, simplify.</span>
             </label>
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="block">
@@ -99,7 +99,7 @@ function IntakeWizard({ initial, onDone, onCancel }: { initial: Intake; onDone: 
 
         {step === 1 && (
           <fieldset className="mt-3">
-            <legend className="font-serif text-xl font-semibold">Where is it today?</legend>
+            <legend className="font-display text-[22px] font-semibold tracking-tight">How far along are you?</legend>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               {STAGES.map((s) => (
                 <OptionCard key={s.id} active={form.stage === s.id} onClick={() => set("stage", s.id)} label={s.label} hint={s.hint} />
@@ -111,7 +111,7 @@ function IntakeWizard({ initial, onDone, onCancel }: { initial: Intake; onDone: 
         {step === 2 && (
           <div className="mt-3 space-y-5">
             <label className="block">
-              <span className="font-serif text-xl font-semibold">If someone backed you with £25k–£100k tomorrow, what would you spend it on first?</span>
+              <span className="font-display text-[22px] font-semibold tracking-tight">If the money landed tomorrow, what would you spend it on first?</span>
               <textarea
                 className="input mt-3 min-h-[100px]"
                 placeholder="e.g. Hire a part-time developer for 6 months and run a paid pilot with 10 clinics."
@@ -121,7 +121,7 @@ function IntakeWizard({ initial, onDone, onCancel }: { initial: Intake; onDone: 
               />
             </label>
             <div>
-              <span className="text-sm font-medium text-ink-600">Roughly how much would you like to raise?</span>
+              <span className="text-sm font-medium text-ink-600">How much are you looking to raise?</span>
               <div className="mt-2 flex flex-wrap gap-2">
                 {ASKS.map((a) => (
                   <button
@@ -141,7 +141,7 @@ function IntakeWizard({ initial, onDone, onCancel }: { initial: Intake; onDone: 
         {step === 3 && (
           <div className="mt-3 space-y-5">
             <fieldset>
-              <legend className="font-serif text-xl font-semibold">What's your company status?</legend>
+              <legend className="font-display text-[22px] font-semibold tracking-tight">Is the business registered?</legend>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {STATUSES.map((s) => (
                   <OptionCard key={s.id} active={form.status === s.id} onClick={() => set("status", s.id)} label={s.label} hint={s.hint} />
@@ -167,11 +167,11 @@ function IntakeWizard({ initial, onDone, onCancel }: { initial: Intake; onDone: 
           {step < 3 ? (
             <button className="btn-primary" disabled={!canNext} onClick={() => setStep(step + 1)}>Next</button>
           ) : (
-            <button className="btn-accent" disabled={!canNext} onClick={() => onDone(form)}>Get my briefing</button>
+            <button className="btn-accent" disabled={!canNext} onClick={() => onDone(form)}>Show my plan</button>
           )}
         </div>
       </div>
-      <p className="mt-4 text-center text-xs text-ink-400">Free forever. Your answers stay in your workspace.</p>
+      <p className="mt-4 text-center text-xs text-ink-400">Free. Your answers stay in your workspace.</p>
     </div>
   );
 }
@@ -182,10 +182,10 @@ function OptionCard({ active, onClick, label, hint }: { active: boolean; onClick
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`rounded-xl border p-4 text-left transition ${active ? "border-mint bg-mint-50 ring-2 ring-mint/20" : "border-ink-100 bg-white hover:border-ink-200"}`}
+      className={`rounded-2xl border p-4 text-left transition ${active ? "border-ink bg-ink text-white" : "border-ink-100 bg-white hover:border-ink-300"}`}
     >
-      <span className="block font-semibold text-ink">{label}</span>
-      <span className="mt-0.5 block text-sm text-ink-400">{hint}</span>
+      <span className={`block font-medium ${active ? "text-white" : "text-ink"}`}>{label}</span>
+      <span className={`mt-0.5 block text-sm ${active ? "text-ink-300" : "text-ink-400"}`}>{hint}</span>
     </button>
   );
 }
@@ -209,12 +209,12 @@ function BriefingView({ onEdit }: { onEdit: () => void }) {
   return (
     <div>
       <PageHeader
-        eyebrow="Your Ground Your Feet briefing"
+        eyebrow="Your funding plan"
         title={i.companyName ? `${i.companyName}: here's where you stand.` : "Here's where you stand."}
         actions={
           <>
-            <button className="btn-ghost" onClick={onEdit}>Edit answers</button>
-            <Link href="/workspace/scout" className="btn-accent">Scout my 2–5 backers →</Link>
+            <button className="btn-ghost" onClick={onEdit}>Change answers</button>
+            <Link href="/workspace/scout" className="btn-primary">See who fits →</Link>
           </>
         }
       >
@@ -225,48 +225,48 @@ function BriefingView({ onEdit }: { onEdit: () => void }) {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <section className="card overflow-hidden lg:col-span-2">
-          <div className="bg-ink px-6 py-6 text-white sm:px-8">
-            <p className="label text-mint">Best fit right now</p>
-            <h2 className="mt-2 font-serif text-2xl font-semibold sm:text-3xl">{primary.name}</h2>
-            <p className="mt-1 text-ink-200">{primary.plainName}</p>
+          <div className="bg-ink px-6 py-8 text-white sm:px-8">
+            <p className="text-[13px] font-medium text-mint">Your best route right now</p>
+            <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight sm:text-[36px]">{primary.name}</h2>
+            <p className="mt-1.5 text-ink-300">{primary.plainName}</p>
           </div>
-          <div className="space-y-5 px-6 py-6 sm:px-8">
+          <div className="space-y-6 px-6 py-7 sm:px-8">
             <p className="text-[15px] leading-relaxed text-ink-600">{primary.summary}</p>
             <div>
-              <h3 className="label">Why this fits you</h3>
+              <h3 className="text-sm font-semibold text-ink">Why this fits you</h3>
               <ul className="mt-3 space-y-3">
                 {b.why.map((w, k) => (
                   <li key={k} className="flex gap-3 text-[15px] leading-relaxed">
-                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-mint" />
+                    <svg viewBox="0 0 20 20" className="mt-1 h-4 w-4 shrink-0 text-mint" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m4.5 10.5 3.5 3.5 7.5-8" /></svg>
                     {w}
                   </li>
                 ))}
               </ul>
             </div>
-            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              <strong>Not yet:</strong> {b.notYet}
+            <div className="rounded-xl bg-paper px-4 py-3.5 text-sm leading-relaxed text-ink-600">
+              <strong className="font-semibold text-ink">Not yet:</strong> {b.notYet}
             </div>
           </div>
         </section>
 
         <aside className="space-y-6">
           <div className="card p-6">
-            <p className="label">Strong second option</p>
-            <h3 className="mt-2 font-serif text-lg font-semibold">{secondary.name}</h3>
+            <p className="text-[13px] font-medium text-ink-400">Run alongside</p>
+            <h3 className="mt-2 font-display text-xl font-semibold tracking-tight">{secondary.name}</h3>
             <p className="mt-1 text-sm text-ink-600">{secondary.summary}</p>
           </div>
           <div className="card p-6">
-            <p className="label">Pitch readiness</p>
+            <p className="text-[13px] font-medium text-ink-400">Ready to raise</p>
             <div className="mt-3 flex items-end gap-2">
-              <span className="font-serif text-4xl font-semibold">{readiness}%</span>
+              <span className="font-display text-5xl font-semibold tracking-tight">{readiness}%</span>
               <span className="pb-1.5 text-sm text-ink-400">{have.length} of {checklist.length} in place</span>
             </div>
-            <div className="mt-3 h-2 overflow-hidden rounded-full bg-ink-100">
+            <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-ink-100">
               <div className="h-full rounded-full bg-mint transition-all" style={{ width: `${readiness}%` }} />
             </div>
           </div>
           <div className="card p-6">
-            <p className="label">Your next steps</p>
+            <p className="text-[13px] font-medium text-ink-400">Do these next</p>
             <ol className="mt-3 space-y-2.5 text-sm">
               {b.nextSteps.map((s, k) => (
                 <li key={k} className="flex gap-3">
@@ -282,13 +282,13 @@ function BriefingView({ onEdit }: { onEdit: () => void }) {
       <section className="mt-10">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h2 className="font-serif text-2xl font-semibold">What you have vs. what you're missing</h2>
-            <p className="mt-1 text-sm text-ink-400">Put these in place before you pitch. Tap an item to move it once it's done (or if we guessed wrong).</p>
+            <h2 className="font-display text-[28px] font-semibold tracking-tight">What you have, and what's still to do</h2>
+            <p className="mt-1.5 text-[15px] text-ink-400">Investors will ask for all of these. Tap an item when it's done, or if we guessed wrong.</p>
           </div>
         </div>
         <div className="grid gap-6 md:grid-cols-2">
-          <ChecklistColumn title="What you have" tone="have" items={have} onToggle={(id) => toggle(id, false)} />
-          <ChecklistColumn title="What you're missing" tone="missing" items={missing} onToggle={(id) => toggle(id, true)} />
+          <ChecklistColumn title="Done" tone="have" items={have} onToggle={(id) => toggle(id, false)} />
+          <ChecklistColumn title="Still to do" tone="missing" items={missing} onToggle={(id) => toggle(id, true)} />
         </div>
       </section>
     </div>
@@ -301,10 +301,10 @@ function ChecklistColumn({ title, tone, items, onToggle }: { title: string; tone
     <div className="card p-5">
       <div className="flex items-center justify-between">
         <h3 className={`font-semibold ${isHave ? "text-mint-700" : "text-ink"}`}>{title}</h3>
-        <span className={`chip ${isHave ? "bg-mint-50 text-mint-700" : "bg-rose-50 text-rose-700"}`}>{items.length}</span>
+        <span className={`chip ${isHave ? "bg-mint-50 text-mint-700" : "bg-ink-50 text-ink-600"}`}>{items.length}</span>
       </div>
       <ul className="mt-4 space-y-2">
-        {items.length === 0 && <li className="rounded-lg border border-dashed border-ink-100 px-4 py-6 text-center text-sm text-ink-400">{isHave ? "Nothing yet. That's normal at the start." : "Nothing missing. You're ready to pitch."}</li>}
+        {items.length === 0 && <li className="rounded-lg border border-dashed border-ink-100 px-4 py-6 text-center text-sm text-ink-400">{isHave ? "Nothing yet. Everyone starts here." : "All done. You're ready to ask."}</li>}
         {items.map((c) => (
           <li key={c.id}>
             <button

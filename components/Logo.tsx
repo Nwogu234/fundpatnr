@@ -3,15 +3,12 @@ import Link from "next/link";
 export function Logo({ href = "/", light = false }: { href?: string; light?: boolean }) {
   return (
     <Link href={href} className="flex items-center gap-2" aria-label="FundPatnr home">
-      <span className="grid h-8 w-8 place-items-center rounded-lg bg-mint text-white">
-        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M5 19V9l7-5 7 5v10" />
-          <path d="M9 19v-5h6v5" />
-        </svg>
-      </span>
-      <span className={`font-serif text-xl font-semibold tracking-tight ${light ? "text-white" : "text-ink"}`}>
-        Fund<span className="text-mint">Patnr</span>
-      </span>
+      <svg viewBox="0 0 28 28" className="h-7 w-7" aria-hidden>
+        <rect width="28" height="28" rx="8" fill={light ? "#fff" : "#0F172A"} />
+        <path d="M8 19.5 12.5 14l3 3L20 9.5" fill="none" stroke="#10B981" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="20" cy="9.5" r="2" fill="#10B981" />
+      </svg>
+      <span className={`font-display text-[19px] font-semibold tracking-[-0.03em] ${light ? "text-white" : "text-ink"}`}>FundPatnr</span>
     </Link>
   );
 }

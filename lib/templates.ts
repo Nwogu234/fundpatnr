@@ -1,4 +1,4 @@
-import { BUCKETS, formatGBP, STATUS_LABEL } from "./briefing";
+import { BUCKETS, formatGBP, lcFirst, STATUS_LABEL } from "./briefing";
 import type { Briefing, Intake, Slide, Target } from "./types";
 
 const STAGE_PHRASE: Record<string, string> = {
@@ -46,7 +46,7 @@ export const TEMPLATES: TemplateDef[] = [
     id: "email-problem-first",
     category: "Cold email",
     title: "The 5-sentence problem-first email",
-    whenToUse: "Default first email to an angel or micro-VC. Short, specific, one ask.",
+    whenToUse: "Your default first email to an angel or pre-seed fund. Short, specific, one ask.",
     render: (i, _b, t) => {
       const c = ctx(i);
       const who = t?.name.split(" ")[0] ?? "[First name]";
@@ -142,7 +142,7 @@ TEAM
 ${c.founder}: [one line on why you are the person to build this].
 
 FUNDING ROUTE
-${b ? `${BUCKETS[b.primary].name}, then ${BUCKETS[b.secondary].name.toLowerCase()}.` : "[Primary funding route]"}
+${b ? `${BUCKETS[b.primary].name}, then ${lcFirst(BUCKETS[b.secondary].name)}.` : "[Primary funding route]"}
 
 CONTACT
 ${c.founder} · [email] · [phone]`;

@@ -31,11 +31,11 @@ export function CopyButton({ text, label = "Copy", onBeforeCopy, className = "bt
 
 export function PageHeader({ eyebrow, title, children, actions }: { eyebrow: string; title: string; children?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+    <div className="mb-10 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
       <div className="max-w-2xl">
-        <p className="label text-mint-600">{eyebrow}</p>
-        <h1 className="mt-2 font-serif text-3xl font-semibold tracking-tight text-ink md:text-4xl">{title}</h1>
-        {children && <div className="mt-3 text-[15px] leading-relaxed text-ink-600">{children}</div>}
+        <p className="text-[13px] font-medium text-mint-700">{eyebrow}</p>
+        <h1 className="mt-2 font-display text-[32px] font-semibold leading-[1.08] tracking-tighter2 text-ink md:text-[44px]">{title}</h1>
+        {children && <div className="mt-4 text-[16px] leading-relaxed text-ink-600">{children}</div>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
@@ -44,18 +44,18 @@ export function PageHeader({ eyebrow, title, children, actions }: { eyebrow: str
 
 export function EmptyState({ title, body, action }: { title: string; body: string; action?: ReactNode }) {
   return (
-    <div className="card flex flex-col items-center px-6 py-14 text-center">
-      <h3 className="font-serif text-xl font-semibold">{title}</h3>
-      <p className="mt-2 max-w-md text-sm text-ink-600">{body}</p>
-      {action && <div className="mt-5">{action}</div>}
+    <div className="card flex flex-col items-center px-6 py-20 text-center">
+      <h3 className="font-display text-2xl font-semibold tracking-tight">{title}</h3>
+      <p className="mt-3 max-w-md text-[15px] leading-relaxed text-ink-600">{body}</p>
+      {action && <div className="mt-7">{action}</div>}
     </div>
   );
 }
 
 export function ModeBadge({ live, liveLabel = "Live", demoLabel = "Demo data" }: { live: boolean; liveLabel?: string; demoLabel?: string }) {
   return (
-    <span className={`chip ${live ? "bg-mint-50 text-mint-700" : "bg-amber-50 text-amber-700"}`}>
-      <span className={`mr-1.5 h-1.5 w-1.5 rounded-full ${live ? "bg-mint" : "bg-amber-500"}`} />
+    <span className={`chip ${live ? "bg-mint-50 text-mint-700" : "bg-ink-50 text-ink-600"}`}>
+      <span className={`mr-1.5 h-1.5 w-1.5 rounded-full ${live ? "bg-mint" : "bg-ink-300"}`} />
       {live ? liveLabel : demoLabel}
     </span>
   );

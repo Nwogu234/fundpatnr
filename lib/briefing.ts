@@ -3,31 +3,31 @@ import type { Bucket, BucketId, Briefing, ChecklistItem, Intake } from "./types"
 export const BUCKETS: Record<BucketId, Bucket> = {
   seis_angels: {
     id: "seis_angels",
-    name: "First-time & SEIS Angel Investors",
-    plainName: "Individual backers writing early cheques",
+    name: "Angel investors (SEIS)",
+    plainName: "People who back founders with their own money",
     summary:
-      "Private individuals (often ex-founders or professionals) who put £10k–£100k of their own money into very early companies. In the UK, SEIS/EIS tax relief makes this much more attractive for them.",
+      "Individuals, often former founders, who put £10k to £100k of their own money into very early companies. In the UK, SEIS lets them claim back up to half of it in income tax relief, which makes a yes much easier.",
   },
   grants: {
     id: "grants",
-    name: "Non-Dilutive Grants",
+    name: "Grants",
     plainName: "Money you don't give shares away for",
     summary:
-      "Government and innovation bodies fund specific projects. You keep 100% of your company, but you apply through a form, against set criteria, on their timeline.",
+      "Government and innovation bodies pay for specific projects. You keep all of your company. The trade-off: you apply through a form, get scored against set criteria, and wait for their timeline.",
   },
   micro_vc: {
     id: "micro_vc",
-    name: "Pre-Seed / Micro-VC",
-    plainName: "Small professional funds",
+    name: "Pre-seed funds",
+    plainName: "Small professional funds that write first cheques",
     summary:
-      "Small funds that invest other people's money into early companies. They move faster than big VCs but still want signs that this could become very large.",
+      "Small funds that invest other people's money in early companies. They move faster than big VCs, but they still need to believe you could become very large.",
   },
   revenue_first: {
     id: "revenue_first",
-    name: "Revenue-First Funding",
-    plainName: "Grow from customers, borrow against sales",
+    name: "Revenue first",
+    plainName: "Grow on customer money, borrow against sales",
     summary:
-      "Use customer money, pre-sales, or revenue-based finance to grow. You keep control, and you raise equity later from a much stronger position.",
+      "Grow on what customers pay you, plus pre-sales or revenue-based finance. You keep control, and if you raise later, you raise from a much stronger position.",
   },
 };
 
@@ -73,6 +73,11 @@ export const STATUS_LABEL: Record<string, string> = {
   pre_inc: "Pre-incorporation",
   global: "Registered outside the UK",
 };
+
+/** Lower-case only the first letter, so acronyms like SEIS survive mid-sentence. */
+export function lcFirst(s: string) {
+  return s.charAt(0).toLowerCase() + s.slice(1);
+}
 
 export function formatGBP(n: number) {
   if (n >= 1_000_000) return `£${(n / 1_000_000).toFixed(n % 1_000_000 ? 1 : 0)}m`;
@@ -208,17 +213,17 @@ export function buildBriefing(intake: Intake): Briefing {
           : "Skip big VC funds for now. Their minimum cheques are bigger than what you need, and they want more traction.";
 
   const nextSteps = [
-    intake.status === "pre_inc" ? "Register a UK Ltd at Companies House (it takes about a day and costs £50)." : null,
+    intake.status === "pre_inc" ? "Register a UK Ltd at Companies House (it takes about a day and costs £100 online)." : null,
     intake.status === "uk_ltd" && primary !== "revenue_first" ? "Apply for SEIS Advance Assurance with HMRC (allow 4–8 weeks)." : null,
-    "Fill the gaps in your 'What you're missing' column below.",
-    `Scout your 2–5 best-fit ${primary === "grants" ? "grants and angels" : "backers"} in the Scout tab.`,
-    "Generate your pitch pack and personalised outreach from the template vault.",
+    "Close the gaps in 'Still to do' below, starting at the top.",
+    `Find your 2–5 best-fit ${primary === "grants" ? "grants and angels" : "backers"} in Who fits.`,
+    "Fill in your pitch pack, then send from Outreach.",
   ].filter(Boolean) as string[];
 
   return {
     primary,
     secondary,
-    headline: `Right now, your best route is ${p.name.toLowerCase()}, with ${BUCKETS[secondary].name.toLowerCase()} as a strong second.`,
+    headline: `Right now, your best route is ${lcFirst(p.name)}, with ${lcFirst(BUCKETS[secondary].name)} as a strong second.`,
     why: buildWhy(primary, intake, sectors),
     notYet,
     nextSteps,

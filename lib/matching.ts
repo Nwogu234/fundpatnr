@@ -1,0 +1,70 @@
+import { detectSectors, formatGBP } from "./briefing";
+
+import type { BucketId, Intake, Target } from "./types";
+
+const STAGE_SHORT: Record<string, string> = { idea: "idea", prototype: "prototype", live: "live with users", revenue: "making money" };
+
+const KIND_FOR_BUCKET: Record<BucketId, Target["kind"][]> = {
+  seis_angels: ["angel"],
+  grants: ["grant"],
+  micro_vc: ["micro_vc"],
+  revenue_first: ["micro_vc"],
+};
+
+/** Deterministic, explainable fit score (0–99) for a target vs a founder profile. */
+export function scoreTarget(t: Target, intake: Intake, primary?: BucketId, secondary?: BucketId): Target {
+  const sectors = detectSectors(intake.building);
+  const notes: string[] = [];
+  let score = 30;
+
+  if (intake.stage && t.stages.includes(intake.stage)) {
+    score += 22;
+    notes.push(`Backs companies at your stage (${STAGE_SHORT[intake.stage]})`);
+  } else if (intake.stage) {
+    score -= 12;
+    notes.push(`Usually prefers a different stage than yours (${STAGE_SHORT[intake.stage]})`);
+  }
+
+  const overlap = t.sectors.filter((s) => sectors.includes(s));
+  if (overlap.length) {
+    score += 12 + overlap.length * 4;
+    notes.push(`Focus overlaps with yours (${overlap.join(", ").replace(/_/g, " ")})`);
+  } else if (t.sectors.includes("generalist")) {
+    score += 4;
+    notes.push("Generalist: open to most sectors");
+  } else {
+    score -= 10;
+  }
+
+  if (t.requiresUkLtd && intake.status !== "uk_ltd") {
+    score -= intake.status === "pre_inc" ? 10 : 20;
+    notes.push("Needs a UK Ltd company first");
+  }
+  if (t.seis && intake.status === "uk_ltd") {
+    score += 5;
+    if (t.kind === "angel") notes.push("Invests via SEIS, so your tax relief is a selling point");
+  }
+
+  const ask = intake.ask || 50000;
+  if (t.kind === "grant" && t.chequeMin === 0) {
+    // pathway rather than cash
+  } else if (ask >= t.chequeMin * 0.6 && ask <= t.chequeMax * 2.5) {
+    score += ask >= t.chequeMin && ask <= t.chequeMax ? 11 : 6;
+    notes.push(`Typical cheque (${formatGBP(t.chequeMin)}–${formatGBP(t.chequeMax)}) suits your ${formatGBP(ask)} ask`);
+  } else {
+    score -= 8;
+  }
+
+  if (primary && KIND_FOR_BUCKET[primary].includes(t.kind)) score += 10;
+  else if (secondary && KIND_FOR_BUCKET[secondary].includes(t.kind)) score += 5;
+  if (primary === "revenue_first" && t.id === "vc-05") score += 10;
+
+  const match = Math.max(35, Math.min(97, Math.round(score)));
+  return { ...t, match, fitNotes: notes.slice(0, 3) };
+}
+
+export function rankTargets(targets: Target[], intake: Intake, primary?: BucketId, secondary?: BucketId): Target[] {
+  return targets
+    .map((t) => scoreTarget(t, intake, primary, secondary))
+    .sort((a, b) => (b.match ?? 0) - (a.match ?? 0));
+}

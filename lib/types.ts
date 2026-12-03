@@ -1,0 +1,114 @@
+export type Stage = "idea" | "prototype" | "live" | "revenue";
+export type CompanyStatus = "uk_ltd" | "sole_trader" | "pre_inc" | "global";
+
+export interface Intake {
+  founderName: string;
+  companyName: string;
+  building: string; // Q1: what + who pays/uses
+  stage: Stage | ""; // Q2
+  spend: string; // Q3: first spend of £25k–£100k
+  status: CompanyStatus | ""; // Q4
+  location: string; // Q4 (city / region)
+  ask: number; // amount in GBP they'd like to raise
+}
+
+export type BucketId = "seis_angels" | "grants" | "micro_vc" | "revenue_first";
+
+export interface Bucket {
+  id: BucketId;
+  name: string;
+  plainName: string;
+  summary: string;
+}
+
+export interface ChecklistItem {
+  id: string;
+  label: string;
+  why: string;
+  have: boolean;
+}
+
+export interface Briefing {
+  primary: BucketId;
+  secondary: BucketId;
+  headline: string;
+  why: string[];
+  notYet: string;
+  nextSteps: string[];
+  checklist: ChecklistItem[];
+  sectorTags: string[];
+}
+
+export type TargetKind = "angel" | "micro_vc" | "grant";
+export type Channel = "Direct Cold Email" | "Application Portal" | "Warm Intro / LinkedIn";
+
+export interface Target {
+  id: string;
+  kind: TargetKind;
+  name: string;
+  org: string;
+  chequeMin: number;
+  chequeMax: number;
+  stages: Stage[];
+  sectors: string[]; // lowercase tags, "any" = generalist
+  requiresUkLtd: boolean;
+  seis: boolean;
+  channel: Channel;
+  contact: string; // email (example.com) or portal URL
+  thesis: string;
+  timing: string;
+  illustrative: boolean;
+  // filled in by matching
+  match?: number;
+  fitNotes?: string[];
+  source?: "demo" | "live";
+}
+
+export type OutreachStatus = "Draft" | "Queued" | "Sent / Applied" | "Reply / Meeting";
+export type SendMode = "review" | "autopilot";
+
+export interface OutreachItem {
+  id: string;
+  targetId: string;
+  targetName: string;
+  targetOrg: string;
+  kind: TargetKind;
+  channel: Channel;
+  contact: string;
+  subject: string;
+  body: string;
+  mode: SendMode;
+  approved: boolean;
+  status: OutreachStatus;
+  createdAt: string;
+  updatedAt: string;
+  lastError?: string;
+}
+
+export interface Slide {
+  title: string;
+  body: string;
+}
+
+export interface Workspace {
+  id: string;
+  plan: "free" | "pro";
+  intake: Intake;
+  briefing: Briefing | null;
+  checklistOverrides: Record<string, boolean>;
+  targets: Target[];
+  scoutedAt: string | null;
+  scoutSource: "demo" | "live" | null;
+  outreach: OutreachItem[];
+  slides: Slide[] | null;
+  grantAnswers: Slide[] | null;
+  exportsUsed: number;
+  updatedAt: string;
+}
+
+export interface AppConfig {
+  scoutLive: boolean;
+  outreachLive: boolean;
+  supabase: boolean;
+  checkout: boolean;
+}

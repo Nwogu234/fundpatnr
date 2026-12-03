@@ -1,0 +1,32 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: light; }
+html, body { background: #F8FAFC; color: #0F172A; }
+body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-mint focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-primary { @apply btn bg-ink text-white hover:bg-ink-800; }
+  .btn-accent { @apply btn bg-mint text-white hover:bg-mint-600; }
+  .btn-ghost { @apply btn border border-ink-100 bg-white text-ink hover:border-ink-200 hover:bg-ink-50; }
+  .card { @apply rounded-2xl border border-ink-100 bg-white shadow-card; }
+  .label { @apply text-xs font-semibold uppercase tracking-[0.14em] text-ink-400; }
+  .input { @apply w-full rounded-lg border border-ink-100 bg-white px-3.5 py-2.5 text-[15px] text-ink placeholder:text-ink-400 focus:border-mint focus:outline-none focus:ring-2 focus:ring-mint/20; }
+  .chip { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+}
+
+@keyframes scanline { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+.scan-bar { animation: scanline 1.4s ease-in-out infinite; }
+
+/* Print / PDF export: only the active .print-area is printed. */
+.print-only { display: none; }
+@media print {
+  @page { margin: 16mm; }
+  body * { visibility: hidden; }
+  .print-area, .print-area * { visibility: visible; }
+  .print-area { position: absolute; inset: 0; display: block !important; }
+  .print-slide { page-break-after: always; break-after: page; }
+  .no-print { display: none !important; }
+}

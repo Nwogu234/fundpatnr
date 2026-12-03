@@ -1,0 +1,118 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { detectSectors } from "@/lib/briefing";
+import { rankTargets, scoreTarget } from "@/lib/matching";
+import { SEED_TARGETS } from "@/lib/seed";
+import { env, postJSON, supabase } from "@/lib/server";
+import type { BucketId, Channel, Intake, Stage, Target } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
+
+interface Body {
+  workspaceId?: string;
+  intake: Intake;
+  primary?: BucketId;
+  secondary?: BucketId;
+  fresh?: boolean;
+}
+
+const KINDS = ["angel", "micro_vc", "grant"] as const;
+const CHANNELS: Channel[] = ["Direct Cold Email", "Application Portal", "Warm Intro / LinkedIn"];
+
+/** Accepts loosely-shaped results from Firecrawl/Perplexity/Make/n8n and normalises them. */
+function normalise(raw: Record<string, unknown>, i: number): Target {
+  const s = (k: string, d = "") => (typeof raw[k] === "string" ? (raw[k] as string) : d);
+  const n = (k: string, d = 0) => (typeof raw[k] === "number" ? (raw[k] as number) : Number(raw[k]) || d);
+  const arr = (k: string) => (Array.isArray(raw[k]) ? (raw[k] as unknown[]).map(String) : []);
+  const kind = KINDS.includes(raw.kind as (typeof KINDS)[number]) ? (raw.kind as Target["kind"]) : "angel";
+  const contact = s("contact", s("email", s("url", "")));
+  const channel = CHANNELS.includes(raw.channel as Channel)
+    ? (raw.channel as Channel)
+    : contact.includes("@")
+      ? "Direct Cold Email"
+      : "Application Portal";
+  return {
+    id: s("id", `live-${Date.now()}-${i}`),
+    kind,
+    name: s("name", "Unnamed target"),
+    org: s("org", s("organisation", "")),
+    chequeMin: n("chequeMin", n("min", 10000)),
+    chequeMax: n("chequeMax", n("max", 100000)),
+    stages: (arr("stages").filter((x) => ["idea", "prototype", "live", "revenue"].includes(x)) as Stage[]).length
+      ? (arr("stages") as Stage[])
+      : ["idea", "prototype", "live", "revenue"],
+    sectors: arr("sectors").length ? arr("sectors").map((x) => x.toLowerCase()) : ["generalist"],
+    requiresUkLtd: !!raw.requiresUkLtd,
+    seis: !!raw.seis,
+    channel,
+    contact,
+    thesis: s("thesis", s("summary", "")),
+    timing: s("timing", ""),
+    illustrative: false,
+    match: typeof raw.match === "number" ? Math.round(raw.match as number) : undefined,
+    source: "live",
+  };
+}
+
+export async function POST(req: NextRequest) {
+  let body: Body;
+  try {
+    body = (await req.json()) as Body;
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+  const { intake, primary, secondary } = body;
+  if (!intake) return NextResponse.json({ error: "Missing intake" }, { status: 400 });
+
+  let note: string | null = null;
+
+  if (env.scoutWebhook) {
+    try {
+      const res = await postJSON(
+        env.scoutWebhook,
+        {
+          event: "scout.requested",
+          workspaceId: body.workspaceId,
+          profile: { ...intake, sectors: detectSectors(intake.building), primaryBucket: primary, secondaryBucket: secondary },
+          want: { angels: true, microVcs: true, grants: true, limit: 15 },
+        },
+        {},
+        45000,
+      );
+      const payload = res.json as { results?: unknown[] } | unknown[] | null;
+      const list = Array.isArray(payload) ? payload : payload?.results;
+      if (res.ok && Array.isArray(list) && list.length) {
+        const results = list
+          .filter((x): x is Record<string, unknown> => !!x && typeof x === "object")
+          .map(normalise)
+          .map((t) => {
+            const scored = scoreTarget(t, intake, primary, secondary);
+            return t.match != null ? { ...scored, match: t.match } : scored;
+          })
+          .sort((a, b) => (b.match ?? 0) - (a.match ?? 0));
+        await logScout(body.workspaceId, "live", results.length);
+        return NextResponse.json({ source: "live", results, note: null });
+      }
+      note = `Live scout returned no usable results (HTTP ${res.status}). Showing built-in matches instead.`;
+    } catch (e) {
+      note = `Live scout unavailable (${e instanceof Error ? e.message : "error"}). Showing built-in matches instead.`;
+    }
+  }
+
+  // Demo / fallback: rank the illustrative dataset. "Fresh" scouting nudges scores slightly
+  // so repeated scans feel live while staying explainable.
+  let results = rankTargets(SEED_TARGETS, intake, primary, secondary).map((t) => ({ ...t, source: "demo" as const }));
+  if (body.fresh) {
+    const seed = Date.now() % 997;
+    results = results
+      .map((t, i) => ({ ...t, match: Math.max(35, Math.min(98, (t.match ?? 50) + (((seed + i * 37) % 7) - 3))) }))
+      .sort((a, b) => (b.match ?? 0) - (a.match ?? 0));
+  }
+  await logScout(body.workspaceId, "demo", results.length);
+  return NextResponse.json({ source: "demo", results, note });
+}
+
+async function logScout(workspaceId: string | undefined, source: string, count: number) {
+  const db = supabase();
+  if (!db || !workspaceId) return;
+  await db.from("scout_runs").insert({ workspace_id: workspaceId, source, result_count: count }).then(() => {}, () => {});
+}

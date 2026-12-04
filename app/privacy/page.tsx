@@ -20,6 +20,7 @@ export default function PrivacyPage() {
         <ul className="list-disc space-y-2 pl-5">
           <li><strong className="text-ink">Your email address</strong>, so we can send you a sign-in link and keep your workspace private to you.</li>
           <li><strong className="text-ink">What you tell us about your project</strong>: your answers to the plan questions (what you&apos;re building, stage, location, how much you want to raise), and anything you write or edit in your workspace, such as drafts and pitch answers.</li>
+          <li><strong className="text-ink">Copies of outreach emails and replies</strong>, only when you send from your own email with FundPatnr&apos;s hidden copy (Bcc) in place, or forward a reply to your FundPatnr address. We use them to mark what was sent and to sort replies; Claude reads a forwarded reply to say what kind it is. If a backer asks not to be contacted, we record that so no founder on FundPatnr drafts to them again.</li>
           <li><strong className="text-ink">Usage records</strong> we need to run the service fairly: when you run a search, generate a draft or send outreach, and whether it worked.</li>
           <li><strong className="text-ink">Payment status</strong>, if you upgrade. Card details go straight to our payment provider; we never see or store them.</li>
         </ul>
@@ -48,7 +49,7 @@ export default function PrivacyPage() {
         <ul className="list-disc space-y-2 pl-5">
           <li><strong className="text-ink">Vercel</strong>: hosts the website and runs the app.</li>
           <li><strong className="text-ink">Neon</strong>: our database, hosted in London.</li>
-          <li><strong className="text-ink">Resend</strong>: sends sign-in emails and, when you choose, outreach emails.</li>
+          <li><strong className="text-ink">Resend</strong>: sends sign-in emails and receives the hidden copies and forwarded replies described above.</li>
           <li><strong className="text-ink">Anthropic (Claude)</strong>: the AI that writes your plan, match notes and drafts. It receives your project answers to do that. Anthropic does not use this data to train its models.</li>
           <li><strong className="text-ink">Stripe</strong>: takes payments, if you upgrade.</li>
         </ul>

@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePartner } from "@/components/partner";
 import { CopyButton, EmptyState, Loading, LockIcon, ModeBadge, PageHeader } from "@/components/ui";
 import { useWorkspace } from "@/lib/store";
 import { unfilled } from "@/lib/templates";
-import type { OutreachItem, OutreachStatus } from "@/lib/types";
+import type { OutreachItem, OutreachReply, OutreachStatus, ReplyLabel } from "@/lib/types";
 
 const PIPELINE: OutreachStatus[] = ["Draft", "Queued", "Sent / Applied", "Reply / Meeting"];
 const STATUS_TONE: Record<OutreachStatus, string> = {
@@ -25,6 +25,21 @@ function readiness(o: OutreachItem) {
   return { ready: problems.length === 0, problems, gaps };
 }
 
+const REPLY_LABEL: Record<ReplyLabel, string> = {
+  interested: "Interested",
+  meeting: "Wants to meet",
+  question: "Has a question",
+  not_now: "Not now",
+  pass: "Passed",
+  opt_out: "Asked not to be contacted",
+  auto_reply: "Auto-reply",
+  other: "Replied",
+};
+
+const isEmail = (o: OutreachItem) => o.channel === "Direct Cold Email" && o.kind !== "grant";
+
+type Mailer = "gmail" | "outlook" | "mailto";
+
 function canDispatch(o: OutreachItem) {
   return o.status === "Draft" && readiness(o).ready && (o.mode === "autopilot" || o.approved);
 }
@@ -36,6 +51,18 @@ export default function OutreachPage() {
   const [result, setResult] = useState<string | null>(null);
   const { celebrate, say } = usePartner();
   const sendBtn = useRef<HTMLButtonElement>(null);
+  const [replyAddr, setReplyAddr] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [replyOpen, setReplyOpen] = useState<string | null>(null);
+  const [replyText, setReplyText] = useState("");
+
+  useEffect(() => {
+    if (!config.accounts) return;
+    fetch("/api/outreach/reply", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { address?: string | null } | null) => setReplyAddr(d?.address ?? null))
+      .catch(() => {});
+  }, [config.accounts]);
 
   if (!ready) return <Loading />;
   if (ws.outreach.length === 0)
@@ -67,6 +94,61 @@ export default function OutreachPage() {
 
   const patch = (id: string, p: Partial<OutreachItem>) =>
     update((w) => ({ ...w, outreach: w.outreach.map((o) => (o.id === id ? { ...o, ...p, updatedAt: new Date().toISOString() } : o)) }));
+
+  /** Replaces one item with the server's copy (status, reply), keeping it in sync. */
+  const fromServer = (item: OutreachItem) => update((w) => ({ ...w, outreach: w.outreach.map((o) => (o.id === item.id ? item : o)) }));
+
+  /** Opens the founder's own email with the draft filled in and a hidden Bcc to FundPatnr. */
+  async function sendFrom(o: OutreachItem, via: Mailer) {
+    // Open the tab straight away, so the browser doesn't treat it as a pop-up.
+    const tab = via === "mailto" ? null : window.open("about:blank", "_blank");
+    setBusyId(o.id);
+    try {
+      const res = await fetch("/api/outreach/compose", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ item: o }) });
+      const data = (await res.json()) as { error?: string; tracked?: boolean; item?: { body: string; status: OutreachStatus }; links?: Record<Mailer, string> };
+      if (!res.ok || !data.links) throw new Error(data.error || `HTTP ${res.status}`);
+      const url = data.links[via];
+      if (tab) tab.location.href = url;
+      else window.location.href = url;
+      patch(o.id, { body: data.item?.body ?? o.body, status: data.item?.status ?? o.status, lastError: undefined });
+      say(
+        data.tracked
+          ? "It's open in your email. Press Send there and I'll move it to Sent as soon as the hidden copy reaches me. Leave the Bcc line as it is."
+          : "It's open in your email. Press Send there, then tap \"I sent it\" so I can track it.",
+      );
+    } catch (e) {
+      tab?.close();
+      patch(o.id, { lastError: e instanceof Error ? e.message : "Couldn't prepare the email" });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function logReply(o: OutreachItem, action: "reply" | "sent", text = "") {
+    if (!config.accounts) {
+      if (action === "reply") patch(o.id, { status: "Reply / Meeting" });
+      else patch(o.id, { status: "Sent / Applied" });
+      return;
+    }
+    setBusyId(o.id);
+    try {
+      const res = await fetch("/api/outreach/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ itemId: o.id, action, text }) });
+      const data = (await res.json()) as { item?: OutreachItem; error?: string };
+      if (!res.ok || !data.item) throw new Error(data.error || `HTTP ${res.status}`);
+      fromServer(data.item);
+      if (action === "reply") {
+        setReplyOpen(null);
+        setReplyText("");
+        const r = data.item.reply;
+        if (r?.label === "opt_out") say(`${o.targetName} asked not to be contacted. I've noted it, so they won't be drafted again.`);
+        else celebrate(r?.nextStep ? `${o.targetName} replied. ${r.nextStep}` : `${o.targetName} replied. That's the one that matters. Answer within a day.`, null, true);
+      }
+    } catch (e) {
+      patch(o.id, { lastError: e instanceof Error ? e.message : "Couldn't save that" });
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   async function launch() {
     if (!isPro) {
@@ -143,6 +225,14 @@ export default function OutreachPage() {
         <div className="mt-3">
           <ModeBadge live={config.outreachLive} liveLabel="Sending service connected" demoLabel="Demo: nothing is really sent" />
         </div>
+        {replyAddr && (
+          <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-paper px-4 py-3 text-sm text-ink-600">
+            <span>
+              Got a reply? Forward it to <strong className="font-medium text-ink">{replyAddr}</strong> and I&apos;ll sort it and move it along.
+            </span>
+            <CopyButton text={replyAddr} label="Copy address" />
+          </div>
+        )}
       </PageHeader>
 
       {result && <div className="anim-rise-sm mb-6 rounded-xl bg-mint-50 px-4 py-3 text-sm text-mint-700">{result}</div>}
@@ -212,6 +302,15 @@ export default function OutreachPage() {
               </div>
 
               {o.lastError && <p className="border-t border-ink-100 bg-rose-50 px-5 py-2 text-xs text-rose-700">Last try failed: {o.lastError}</p>}
+              {o.reply && <ReplyNote reply={o.reply} />}
+              {o.status === "Queued" && isEmail(o) && !o.lastError && (
+                <p className="border-t border-ink-100 bg-paper px-5 py-2 text-xs text-ink-600">
+                  Opened in your email. It moves to Sent once it goes out.{" "}
+                  <button className="font-medium text-ink underline underline-offset-4" disabled={busyId === o.id} onClick={() => logReply(o, "sent")}>
+                    I sent it
+                  </button>
+                </p>
+              )}
 
               {open && (
                 <div className="anim-rise-sm border-t border-ink-100 bg-paper/60 p-4 sm:p-5">
@@ -229,17 +328,39 @@ export default function OutreachPage() {
                       {r.gaps.length > 0 && <> ({r.gaps.slice(0, 4).join(", ")}{r.gaps.length > 4 ? "…" : ""})</>}
                     </p>
                   )}
+                  {isEmail(o) && (o.status === "Draft" || o.status === "Queued") && (
+                    <div className="mt-4 rounded-xl border border-ink-100 bg-white p-3">
+                      <p className="text-xs font-semibold text-ink-400">Send it from your own email</p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {(
+                          [
+                            ["gmail", "Gmail"],
+                            ["outlook", "Outlook"],
+                            ["mailto", "Other email app"],
+                          ] as const
+                        ).map(([via, label], i) => (
+                          <button
+                            key={via}
+                            className={`${i === 0 ? "btn-primary" : "btn-ghost"} !px-3 !py-1.5 text-xs`}
+                            disabled={!r.ready || busyId === o.id}
+                            onClick={() => sendFrom(o, via)}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="mt-2 text-xs text-ink-400">
+                        {r.ready
+                          ? "It opens with everything filled in, from your own address. A hidden copy (Bcc) comes to FundPatnr so this moves to Sent by itself. A short opt-out line is added at the end."
+                          : "Fill the gaps above first."}
+                      </p>
+                    </div>
+                  )}
                   <div className="mt-4 flex flex-wrap gap-2">
                     <CopyButton text={`${o.subject}\n\n${o.body}`} label="Copy draft" />
-                    {o.status === "Sent / Applied" && (
-                      <button
-                        className="btn-mint !px-3 !py-1.5 text-xs"
-                        onClick={(e) => {
-                          patch(o.id, { status: "Reply / Meeting" });
-                          celebrate(`${o.targetName} replied. That's the one that matters. Answer within a day.`, e.currentTarget, true);
-                        }}
-                      >
-                        They replied
+                    {(o.status === "Sent / Applied" || o.status === "Queued") && (
+                      <button className="btn-mint !px-3 !py-1.5 text-xs" onClick={() => setReplyOpen(replyOpen === o.id ? null : o.id)}>
+                        Got a reply
                       </button>
                     )}
                     {o.status !== "Draft" && (
@@ -255,6 +376,20 @@ export default function OutreachPage() {
                       Remove
                     </button>
                   </div>
+                  {replyOpen === o.id && (
+                    <div className="anim-rise-sm mt-3 rounded-xl border border-ink-100 bg-white p-3">
+                      <label className="block">
+                        <span className="text-xs font-semibold text-ink-400">Paste their reply (optional) and I&apos;ll sort it</span>
+                        <textarea className="input mt-1 min-h-[120px] text-sm" value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="Thanks for reaching out…" />
+                      </label>
+                      <div className="mt-2 flex gap-2">
+                        <button className="btn-primary !px-3 !py-1.5 text-xs" disabled={busyId === o.id} onClick={() => logReply(o, "reply", replyText)}>
+                          {busyId === o.id ? "Saving…" : "Save reply"}
+                        </button>
+                        <button className="btn-ghost !px-3 !py-1.5 text-xs" onClick={() => setReplyOpen(null)}>Cancel</button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </li>
@@ -267,6 +402,17 @@ export default function OutreachPage() {
           Free lets you edit and copy every draft. <button className="font-medium text-ink underline underline-offset-4" onClick={() => openUpgrade("Sending from FundPatnr is part of Pro.")}>Upgrade</button> to send from here and track replies.
         </p>
       )}
+    </div>
+  );
+}
+
+function ReplyNote({ reply }: { reply: OutreachReply }) {
+  const tone = reply.label === "opt_out" || reply.label === "pass" ? "bg-ink-50 text-ink-600" : "bg-mint-50 text-mint-700";
+  return (
+    <div className="border-t border-ink-100 px-5 py-3 text-sm">
+      <span className={`chip ${tone}`}>{REPLY_LABEL[reply.label]}</span>
+      {reply.summary && <span className="ml-2 text-ink-600">{reply.summary}</span>}
+      {reply.nextStep && <p className="mt-1 text-xs text-ink-400">Next: {reply.nextStep}</p>}
     </div>
   );
 }

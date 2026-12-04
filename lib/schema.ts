@@ -345,4 +345,29 @@ create index if not exists deals_funder_idx on deals (funder_id, announced_on de
 create index if not exists facts_entity_idx on facts (entity_type, entity_id, field);
 create index if not exists sources_next_fetch_idx on sources (next_fetch_at);
 create index if not exists work_queue_ready_idx on work_queue (priority, run_after) where done_at is null;
+
+-- ---------------------------------------------------------------------------
+-- Outreach from the founder's own email, and reply tracking.
+-- Each email draft gets a hidden Bcc address (s-<token>@INBOUND_DOMAIN): when that
+-- copy arrives, the item moves to Sent. Each workspace gets one address to forward
+-- replies to (r-<token>@INBOUND_DOMAIN), and Claude sorts what arrives there.
+-- ---------------------------------------------------------------------------
+alter table outreach_items add column if not exists reply jsonb;
+create table if not exists mail_tokens (
+  token         text primary key,
+  workspace_id  uuid not null references workspaces(id) on delete cascade,
+  item_id       text,
+  kind          text not null check (kind in ('send', 'reply')),
+  created_at    timestamptz not null default now(),
+  unique nulls not distinct (workspace_id, item_id, kind)
+);
+-- One row per received email, so a webhook retried by Resend is handled once.
+create table if not exists inbound_emails (
+  email_id      text primary key,
+  workspace_id  uuid references workspaces(id) on delete cascade,
+  item_id       text,
+  kind          text,
+  outcome       text,
+  created_at    timestamptz not null default now()
+);
 `;

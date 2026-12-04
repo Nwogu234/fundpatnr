@@ -69,6 +69,17 @@ export interface Target {
 export type OutreachStatus = "Draft" | "Queued" | "Sent / Applied" | "Reply / Meeting";
 export type SendMode = "review" | "autopilot";
 
+/** How Claude (or the founder) sorted a reply from a backer. */
+export type ReplyLabel = "interested" | "meeting" | "question" | "not_now" | "pass" | "opt_out" | "auto_reply" | "other";
+
+export interface OutreachReply {
+  label: ReplyLabel;
+  summary: string;
+  nextStep: string;
+  receivedAt: string;
+  by: "ai" | "founder";
+}
+
 export interface OutreachItem {
   id: string;
   targetId: string;
@@ -85,6 +96,8 @@ export interface OutreachItem {
   createdAt: string;
   updatedAt: string;
   lastError?: string;
+  /** Set on the server when a reply is logged or forwarded; never written by the browser. */
+  reply?: OutreachReply;
 }
 
 export interface Slide {

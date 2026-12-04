@@ -237,3 +237,14 @@ export function draftForTarget(intake: Intake, briefing: Briefing | null, t: Tar
 export function unfilled(text: string): string[] {
   return Array.from(new Set(text.match(/\[[^\]]{2,80}\]/g) ?? []));
 }
+
+/**
+ * A plain opt-out line for cold emails. A backer who answers "no thanks" is
+ * sorted as an opt-out and never written to again from FundPatnr.
+ */
+export const OPT_OUT_LINE = "P.S. If this isn't a fit, just reply \"no thanks\" and I won't follow up.";
+
+export function withOptOut(body: string): string {
+  if (/no thanks/i.test(body)) return body;
+  return `${body.trimEnd()}\n\n${OPT_OUT_LINE}`;
+}

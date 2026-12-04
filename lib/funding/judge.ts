@@ -25,6 +25,10 @@ const SCREEN_BATCH = 60;
 const BATCH = 10;
 /** A judgement is reused for this long, unless the founder's profile changes. */
 const KEEP_DAYS = 30;
+/** Haiku screen scores at or below this aren't judged or shown. */
+const SCREEN_CUT = 3;
+/** Judged matches below this are hidden: Claude found nothing that links them to the founder. */
+const HIDE_BELOW = 20;
 /** Matches Claude hasn't judged yet show a low capped score and sit below everything it judged. */
 const UNJUDGED_CAP = 35;
 
@@ -240,10 +244,10 @@ export async function judgeAndRank(
     for (const [id, v] of found) screens.set(id, v);
   }
   // 2. Opus judges the best-screened ones it hasn't judged yet (rule order breaks ties, and
-  //    stands in when screening isn't available). Scores of 2 or less aren't worth judging.
+  //    stands in when screening isn't available). Low screen scores aren't worth judging.
   const order = new Map(ranked.map((t, i) => [t.id, i]));
   const todo = ranked
-    .filter((t) => !saved.has(t.id) && (screens.get(t.id) ?? 5) > 2)
+    .filter((t) => !saved.has(t.id) && (screens.get(t.id) ?? 5) > SCREEN_CUT)
     .sort((a, b) => (screens.get(b.id) ?? 5) - (screens.get(a.id) ?? 5) || order.get(a.id)! - order.get(b.id)!)
     .slice(0, SHORTLIST);
   const judgeMs = deadline - Date.now();
@@ -264,13 +268,21 @@ export async function judgeAndRank(
   let ruledOut = 0;
   const results: Target[] = [];
   for (const t of ranked) {
-    // Screened out by Haiku (2 or less): not shown at all.
-    if (!saved.has(t.id) && (screens.get(t.id) ?? 5) <= 2) { ruledOut++; continue; }
+    // Screened out by Haiku, or judged as no real link: not shown at all.
+    if (!saved.has(t.id) && (screens.get(t.id) ?? 5) <= SCREEN_CUT) { ruledOut++; continue; }
     const r = apply(t, saved.get(t.id));
-    if (r) results.push(r);
+    if (r && !(r.judged && (r.match ?? 0) < HIDE_BELOW)) results.push(r);
     else ruledOut++;
   }
   // Everything Claude judged, best first; then ones it hasn't reached yet.
   results.sort((a, b) => Number(!!b.judged) - Number(!!a.judged) || (b.match ?? 0) - (a.match ?? 0));
-  return { results, judged: results.filter((t) => t.judged).length, judgedNow, ruledOut, strong: results.filter((t) => t.judged && (t.match ?? 0) >= 65).length };
+  // The same scheme saved from several pages ("Start Up Loans" three times): keep the best one.
+  const seen = new Set<string>();
+  const unique = results.filter((t) => {
+    const key = `${t.kind}:${t.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/s\b/g, "").trim()}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return { results: unique, judged: unique.filter((t) => t.judged).length, judgedNow, ruledOut, strong: unique.filter((t) => t.judged && (t.match ?? 0) >= 65).length };
 }

@@ -78,7 +78,12 @@ function checks(p: EvalProfile, top: Target[], all: Target[]): Check[] {
   const scores = all.filter((t) => t.judged).slice(0, 20).map((t) => t.match ?? 0);
   const spread = scores.length ? Math.max(...scores) - Math.min(...scores) : 0;
   const commonest = Math.max(0, ...Object.values(scores.reduce<Record<number, number>>((m, s) => ((m[s] = (m[s] ?? 0) + 1), m), {})));
-  out.push({ name: "Scores spread out", pass: scores.length < 5 || (spread >= 20 && commonest <= scores.length / 2), detail: `top ${scores.length}: ${Math.min(...scores)} to ${Math.max(...scores)}, most common score used ${commonest} times` });
+  // Either the scores discriminate, or nothing in the database fits and every score honestly says so.
+  const allWeak = scores.length > 0 && Math.max(...scores) < 40;
+  out.push({ name: "Scores spread out (or all honestly weak)", pass: scores.length < 5 || allWeak || (spread >= 20 && commonest <= scores.length / 2), detail: `top ${scores.length}: ${Math.min(...scores)} to ${Math.max(...scores)}, most common score used ${commonest} times${allWeak ? "; nothing in the database fits yet" : ""}` });
+  const names = top.map((t) => t.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/s\b/g, "").trim());
+  const dupes = names.filter((n, i) => names.indexOf(n) !== i);
+  out.push({ name: "No duplicates in the top 10", pass: !dupes.length, detail: dupes.join(", ") || "ok" });
   const disagree = all.filter((t) => t.judged && (((t.match ?? 0) >= 65 && SAYS_WEAK.test(t.fitNotes?.[0] ?? "")) || ((t.match ?? 0) < 40 && SAYS_STRONG.test(t.fitNotes?.[0] ?? ""))));
   out.push({ name: "Score agrees with the reasons", pass: !disagree.length, detail: disagree.map((t) => `${t.name} ${t.match}%: ${t.fitNotes?.[0]}`).join(" | ") || "ok" });
   return out;

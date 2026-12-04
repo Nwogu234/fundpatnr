@@ -7,7 +7,7 @@ import { requireWorkspace, type WorkspaceAccess } from "@/lib/auth";
 import { FREE_MATCH_LIMIT } from "@/lib/limits";
 import { db, env, postJSON } from "@/lib/server";
 import { loadCandidates } from "@/lib/funding/candidates";
-import { ensurePlan, loadScout, runRound, stateOf } from "@/lib/funding/live-scout";
+import { ENOUGH_IN_DATABASE, ensurePlan, linkFromDatabase, loadScout, runRound, stateOf } from "@/lib/funding/live-scout";
 import type { BucketId, Channel, Intake, Stage, Target } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -151,13 +151,20 @@ export async function POST(req: NextRequest) {
   let scout: ScoutSummary | null = null;
   let tags: string[] = [];
   let ranRound = false;
+  let fromDatabase = 0;
 
   if (access.mode === "auth" && workspaceId) {
     try {
       const story = await storyOf(pool, workspaceId);
       let row = await ensurePlan(pool, workspaceId, intake, story, !!body.fresh && !body.more);
       tags = row.tags;
-      if (row.next_index < row.plan.length) {
+      // The shared database first: link every niche match already saved. Only search the web
+      // when there aren't enough, when the founder asks (Search again), or to carry on a search.
+      const inDatabase = await linkFromDatabase(pool, workspaceId, tags.length ? tags : detectSectors(intake.building).filter((t) => t !== "generalist"));
+      const needWeb = !!body.fresh || inDatabase < ENOUGH_IN_DATABASE || (!!body.more && row.next_index > 0);
+      if (!needWeb) {
+        fromDatabase = inDatabase;
+      } else if (row.next_index < row.plan.length) {
         const budget = Math.min(50_000, 100_000 - (Date.now() - started));
         const round = await runRound(pool, workspaceId, access.plan, budget);
         ranRound = round.ran > 0;
@@ -168,7 +175,7 @@ export async function POST(req: NextRequest) {
       }
       const st = stateOf(row)!;
       const { rows } = await pool.query<{ n: number }>(`select count(*)::int as n from scout_hits where workspace_id = $1`, [workspaceId]);
-      scout = { niche: st.niche, planned: st.planned, done: st.done, searches: st.searches, pages: st.pages, found: rows[0]?.n ?? 0, checked: 0, more: st.done < st.planned && !note };
+      scout = { niche: st.niche, planned: st.planned, done: st.done, searches: st.searches, pages: st.pages, found: rows[0]?.n ?? 0, checked: 0, more: !fromDatabase && st.done < st.planned && !note, fromDatabase };
     } catch (e) {
       console.error("founder search failed", e);
       note = "The live web search hit a problem this time. These are the matches already in the funding database.";
@@ -190,7 +197,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ source: "live", results: forPlan(access, notes), note, scout });
 }
 
-type ScoutSummary = { niche: string | null; planned: number; done: number; searches: number; pages: number; found: number; checked: number; more: boolean };
+type ScoutSummary = { niche: string | null; planned: number; done: number; searches: number; pages: number; found: number; checked: number; more: boolean; fromDatabase: number };
 
 /** The founder's own words from the pitch pack, to help Claude plan their search. */
 async function storyOf(pool: NonNullable<ReturnType<typeof db>>, workspaceId: string): Promise<string> {

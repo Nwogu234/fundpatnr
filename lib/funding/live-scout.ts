@@ -29,8 +29,8 @@ import { PREFER_OFFICIAL } from "./search/exa";
 import { routedSearch } from "./search/router";
 import type { SearchHit } from "./search/types";
 
-/** A cached search is reused for this long. */
-const CACHE_DAYS = 7;
+/** Every search result is saved; one is reused for this long before searching again. */
+const CACHE_DAYS = 30;
 /** Searches per round, and pages read per search. */
 const SEARCHES_PER_ROUND = 4;
 const PAGES_PER_SEARCH = 3;
@@ -165,13 +165,13 @@ function ruleSearches(intake: Intake): PlannedSearch[] {
 
 /* ---------------------------------------------------------------- search */
 
-export async function cachedSearch(q: Queryable, req: { query: string; objective: string }): Promise<{ hits: SearchHit[]; error?: string; cached?: boolean }> {
+export async function cachedSearch(q: Queryable, req: { query: string; objective: string }, share = 1): Promise<{ hits: SearchHit[]; error?: string; cached?: boolean }> {
   const hit = await q.query<{ hits: SearchHit[] }>(
     `select hits from search_cache where query = $1 and created_at > now() - make_interval(days => $2)`,
     [req.query, CACHE_DAYS],
   );
   if (hit.rows[0]) return { hits: hit.rows[0].hits, cached: true };
-  const { hits, provider, errors } = await routedSearch(q, req);
+  const { hits, provider, errors } = await routedSearch(q, req, share);
   if (!provider) return { hits: [], error: errors.join("; ") || "no search allowance left today" };
   await q.query(
     `insert into search_cache (query, provider, hits) values ($1, $2, $3)
@@ -306,4 +306,52 @@ export async function runRound(q: Queryable, workspaceId: string, plan: "free" |
     [workspaceId, ran, read, linked],
   );
   return { ran, pages: read, linked };
+}
+
+/* ------------------------------------------------------------ database first */
+
+/** With this many niche matches already in the database, opening Who fits doesn't search the web. */
+export const ENOUGH_IN_DATABASE = 15;
+
+/** Search patterns for a founder's niche words: "drones" also finds "drone delivery". */
+function patterns(tags: string[]): string[] {
+  return [...new Set(tags
+    .map((t) => t.toLowerCase().replace(/[^a-z0-9 -]/g, "").trim())
+    .filter((t) => t.length >= 3)
+    .map((t) => `%${t.replace(/(ies|s)$/, (m) => (m === "ies" ? "y" : "")).replace(/[- ]+/g, "%")}%`))];
+}
+
+/**
+ * Links everything already in the funding database that matches the founder's niche
+ * (by sector, summary or title) to the founder, before any web search. Returns how many
+ * niche matches the founder now has in total.
+ */
+export async function linkFromDatabase(q: Queryable, workspaceId: string, tags: string[]): Promise<number> {
+  const pats = patterns(tags);
+  if (pats.length) {
+    await q.query(
+      `insert into scout_hits (workspace_id, entity_type, entity_id, reasons, urls)
+       select $1, t.type, t.id, array[t.reason], case when t.url is null then '{}'::text[] else array[t.url] end from (
+         select 'funder' as type, f.id::text as id, f.website as url,
+                case when exists (select 1 from deals d where d.funder_id = f.id)
+                     then 'Has backed ' || coalesce((select string_agg(company_name, ', ') from (select company_name from deals where funder_id = f.id order by announced_on desc nulls last limit 2) d2), 'companies') || ' (already in our database)'
+                     else 'Funds ' || coalesce((select s from unnest(f.sectors) s where s ilike any($2::text[]) limit 1), 'your niche') || ' (already in our database)' end as reason
+           from funders f
+          where f.status = 'active' and f.last_verified_at is not null
+            and (exists (select 1 from unnest(f.sectors) s where s ilike any($2::text[])) or f.summary ilike any($2::text[])
+                 or exists (select 1 from deals d where d.funder_id = f.id and d.sector ilike any($2::text[])))
+         union all
+         select 'programme', p.id::text, p.url,
+                'Funds ' || coalesce((select s from unnest(p.sectors) s where s ilike any($2::text[]) limit 1), 'your niche') || ' (already in our database)'
+           from programmes p
+          where p.status in ('open', 'upcoming') and (p.deadline is null or p.deadline >= current_date)
+            and (exists (select 1 from unnest(p.sectors) s where s ilike any($2::text[])) or p.summary ilike any($2::text[]) or p.title ilike any($2::text[]))
+         limit 200
+       ) t
+       on conflict (workspace_id, entity_type, entity_id) do nothing`,
+      [workspaceId, pats],
+    );
+  }
+  const { rows } = await q.query<{ n: number }>(`select count(*)::int as n from scout_hits where workspace_id = $1`, [workspaceId]);
+  return rows[0]?.n ?? 0;
 }

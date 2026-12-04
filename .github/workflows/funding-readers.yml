@@ -8,7 +8,7 @@ name: Funding engine
 on:
   schedule:
     - cron: "17 2 * * *"      # open-data readers, once a night
-    - cron: "*/30 0-6 * * *"  # gardener, every 30 minutes overnight (UTC)
+    - cron: "*/30 * * * *"    # gardener, every 30 minutes, all day: keeps filling the funding database
   workflow_dispatch:
     inputs:
       task:

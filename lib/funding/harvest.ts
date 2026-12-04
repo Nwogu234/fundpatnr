@@ -14,6 +14,8 @@ import { readPage } from "./reader";
 
 /** Claude page reads per day, shared by the gardener and founder searches. About $0.002 each. */
 export const EXTRACT_DAILY_CAP = 400;
+/** Background filling stops here, so founders searching live always have reads left. */
+const BACKGROUND_EXTRACT_CAP = 300;
 
 export type HarvestContext = { workspaceId: string; lane: string };
 export type HarvestResult = { read: boolean; offers: number; deals: number; linked: number };
@@ -117,7 +119,7 @@ export async function harvestPage(q: Queryable, url: string, ctx?: HarvestContex
     const linked = ctx ? await linkKnownPage(q, sourceId, url, ctx) : 0;
     return { read: true, offers: 0, deals: 0, linked };
   }
-  if (!(await takeProviderCall(q, "claude_extract", EXTRACT_DAILY_CAP))) throw new Error("daily Claude cap reached");
+  if (!(await takeProviderCall(q, "claude_extract", ctx ? EXTRACT_DAILY_CAP : BACKGROUND_EXTRACT_CAP))) throw new Error("daily Claude cap reached");
   const found = await extractPage(url, page.text);
   if (!found) throw new Error("extraction failed");
 

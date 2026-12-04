@@ -107,6 +107,16 @@ export interface Slide {
   question?: string;
   limit?: number;
   by?: "ai" | "rules";
+  /** Deck slides: the one sentence the slide proves, and an optional big number. The body holds the points, one per line. */
+  headline?: string;
+  stat?: { value: string; label: string };
+}
+
+/** The one-page investor summary: the whole business on a page, sent with a first email. */
+export interface InvestorSummary {
+  tagline: string;
+  sections: Slide[];
+  by?: "ai" | "rules";
 }
 
 /** What the founder tells Claude beyond the four plan answers, so the pitch can be specific. */
@@ -143,6 +153,7 @@ export interface Workspace {
   slides: Slide[] | null;
   grantAnswers: Slide[] | null;
   pitchFacts?: PitchFacts;
+  summary?: InvestorSummary | null;
   grantBrief?: GrantBrief;
   /** What would make Claude's last draft stronger, in the founder's terms. */
   packGaps?: { deck?: string[]; grant?: string[] };

@@ -2,15 +2,38 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { PartnerNote, Thinking, usePartner } from "@/components/partner";
 import { CopyButton, EmptyState, Loading, PageHeader } from "@/components/ui";
 import { TAGLINE } from "@/components/Logo";
+import { downloadPptx, SlideView, SummaryPage } from "@/components/pitch-docs";
 import { FREE_EXPORT_LIMIT, useWorkspace } from "@/lib/store";
-import { buildGrantAnswers, buildPitchSlides, TEMPLATES, unfilled } from "@/lib/templates";
-import type { GrantBrief, PitchFacts, Slide } from "@/lib/types";
+import { buildGrantAnswers, buildPitchSlides, buildSummary, TEMPLATES, unfilled } from "@/lib/templates";
+import type { GrantBrief, InvestorSummary, PitchFacts, Slide } from "@/lib/types";
 
-type Tab = "story" | "deck" | "grant" | "vault";
+type Tab = "story" | "summary" | "deck" | "grant" | "vault";
 type PackKey = "slides" | "grantAnswers";
+type Printable = "deck" | "summary" | "grant";
+
+/** What each document is for, in plain words, for founders who are new to raising money. */
+const DOC_INFO: Record<Exclude<Tab, "story">, { what: string; when: string }> = {
+  summary: {
+    what: "Your whole business on one page, sometimes called a one-pager or investor memo.",
+    when: "Attach it to your first email. Many angels decide from this page alone whether to take a call.",
+  },
+  deck: {
+    what: "About 10 slides that tell the same story more visually: problem, solution, proof, market, team and the ask.",
+    when: "Send it when an investor asks for more, and share your screen with it on the call.",
+  },
+  grant: {
+    what: "Written answers to a grant's application form. Grants don't use decks: assessors score each answer against its question.",
+    when: "Paste them into the funder's form before the deadline.",
+  },
+  vault: {
+    what: "Short first emails, LinkedIn notes and follow-ups.",
+    when: "Use them to start the conversation. Outreach drafts these for each backer for you.",
+  },
+};
 
 const EMPTY_FACTS: PitchFacts = { problem: "", solution: "", traction: "", team: "", market: "", model: "", competition: "", whyNow: "", milestone: "", notes: "" };
 const EMPTY_BRIEF: GrantBrief = { programme: "", about: "", questions: "" };
@@ -40,21 +63,23 @@ export default function PitchPage() {
   const { ws, update, ready, isPro, consumeExport, config } = useWorkspace();
   const { say, celebrate } = usePartner();
   const [tab, setTab] = useState<Tab | null>(null);
-  const [printing, setPrinting] = useState<null | "deck" | "grant">(null);
+  const [printing, setPrinting] = useState<null | Printable>(null);
+  const [openSlide, setOpenSlide] = useState<number | null>(null);
   const [writing, setWriting] = useState<null | "deck" | "grant">(null);
   const [rewriting, setRewriting] = useState<string | null>(null);
 
   // Build editable packs from the intake on first visit.
   useEffect(() => {
     if (!ready || !ws.briefing) return;
-    if (!ws.slides || !ws.grantAnswers) {
+    if (!ws.slides || !ws.grantAnswers || !ws.summary) {
       update((w) => ({
         ...w,
         slides: w.slides ?? buildPitchSlides(w.intake, w.briefing),
         grantAnswers: w.grantAnswers ?? buildGrantAnswers(w.intake),
+        summary: w.summary ?? buildSummary(w.intake),
       }));
     }
-  }, [ready, ws.briefing, ws.slides, ws.grantAnswers, update]);
+  }, [ready, ws.briefing, ws.slides, ws.grantAnswers, ws.summary, update]);
 
   useEffect(() => {
     if (!printing) return;
@@ -81,9 +106,12 @@ export default function PitchPage() {
   const facts = ws.pitchFacts ?? EMPTY_FACTS;
   const brief = ws.grantBrief ?? EMPTY_BRIEF;
   // Until Claude has written a deck, a founder starts on their story.
-  const activeTab: Tab = tab ?? (ai && !ws.slides?.some((x) => x.by === "ai") ? "story" : "deck");
+  const activeTab: Tab = tab ?? (ai && !ws.slides?.some((x) => x.by === "ai") ? "story" : "summary");
   const slides = ws.slides ?? [];
   const grant = ws.grantAnswers ?? [];
+  const summary: InvestorSummary = ws.summary ?? buildSummary(ws.intake);
+  const founderLine = [ws.intake.founderName.trim() || "[Your name]", ws.intake.location.trim()].filter(Boolean).join(" · ");
+  const deckWritten = slides.some((x) => x.by === "ai");
   const company = ws.intake.companyName || "Your company";
   const exportsLeft = Math.max(0, FREE_EXPORT_LIMIT - ws.exportsUsed);
 
@@ -113,15 +141,16 @@ export default function PitchPage() {
   };
 
   const writeDeck = async () => {
-    if (slides.some((x) => x.by === "ai") && !confirm("Write a fresh deck? Your edits on the current one will be replaced.")) return;
-    setTab("deck");
+    if (deckWritten && !confirm("Write a fresh summary and deck? Your edits on the current ones will be replaced.")) return;
+    if (activeTab !== "deck") setTab("summary");
     setWriting("deck");
     const data = await post({ kind: "deck" });
     setWriting(null);
     if (!data || !Array.isArray(data.slides)) return;
     const gaps = Array.isArray(data.gaps) ? (data.gaps as string[]) : [];
-    update((w) => ({ ...w, slides: data.slides as Slide[], packGaps: { ...w.packGaps, deck: gaps } }));
-    celebrate("Your deck is written. Read it out loud once: anything you wouldn't say to an investor, change.", null, false);
+    const sum = data.summary as InvestorSummary | undefined;
+    update((w) => ({ ...w, slides: data.slides as Slide[], summary: sum?.sections?.length ? sum : w.summary, packGaps: { ...w.packGaps, deck: gaps } }));
+    celebrate("Your summary and deck are written. Read them out loud once: anything you wouldn't say to an investor, change.", null, false);
   };
 
   const writeGrant = async () => {
@@ -135,14 +164,45 @@ export default function PitchPage() {
     celebrate("Your answers are written. Check each one answers the question asked, then fill any brackets.", null, false);
   };
 
-  const rewrite = async (key: PackKey, idx: number, instruction: string) => {
-    const section = (ws[key] ?? [])[idx];
+  const rewrite = async (key: PackKey | "summary", idx: number, instruction: string) => {
+    const section = key === "summary" ? summary.sections[idx] : (ws[key] ?? [])[idx];
     if (!section) return;
     setRewriting(`${key}-${idx}`);
-    const data = await post({ kind: "rewrite", target: key === "slides" ? "deck" : "grant", section, instruction, brief });
+    const target = key === "slides" ? "deck" : key === "summary" ? "summary" : "grant";
+    const data = await post({ kind: "rewrite", target, section, instruction, brief });
     setRewriting(null);
-    if (!data || typeof data.body !== "string") return;
-    update((w) => ({ ...w, [key]: (w[key] ?? []).map((x, k) => (k === idx ? { ...x, body: data.body as string, by: "ai" } : x)) }));
+    if (!data) return;
+    if (key === "slides") {
+      const slide = data.slide as Slide | undefined;
+      if (slide?.headline) update((w) => ({ ...w, slides: (w.slides ?? []).map((x, k) => (k === idx ? { ...slide, title: x.title } : x)) }));
+      return;
+    }
+    if (typeof data.body !== "string") return;
+    const body = data.body;
+    if (key === "summary") {
+      update((w) => {
+        const cur = w.summary ?? buildSummary(w.intake);
+        return { ...w, summary: { ...cur, sections: cur.sections.map((x, k) => (k === idx ? { ...x, body, by: "ai" } : x)) } };
+      });
+      return;
+    }
+    update((w) => ({ ...w, [key]: (w[key] ?? []).map((x, k) => (k === idx ? { ...x, body, by: "ai" } : x)) }));
+  };
+
+  const editSummary = (patch: Partial<InvestorSummary>) => update((w) => ({ ...w, summary: { ...(w.summary ?? buildSummary(w.intake)), ...patch } }));
+  const editSummarySection = (idx: number, field: keyof Slide, value: string) =>
+    editSummary({ sections: summary.sections.map((x, k) => (k === idx ? { ...x, [field]: value } : x)) });
+  const editDeckSlide = (idx: number, patch: Partial<Slide>) =>
+    update((w) => ({ ...w, slides: (w.slides ?? []).map((x, k) => (k === idx ? { ...x, ...patch } : x)) }));
+
+  const pptx = async () => {
+    if (!consumeExport()) return;
+    try {
+      await downloadPptx(slides, company, founderLine);
+      say("Downloaded. It opens in PowerPoint, Keynote, Google Slides and Canva, so you can add your logo and photos.");
+    } catch {
+      say("I couldn't build the PowerPoint file. Save PDF still works.");
+    }
   };
 
   const setFact = (k: keyof PitchFacts, v: string) => update((w) => ({ ...w, pitchFacts: { ...EMPTY_FACTS, ...w.pitchFacts, [k]: v } }));
@@ -151,10 +211,15 @@ export default function PitchPage() {
 
   const regenerate = (key: PackKey) => {
     if (!confirm("Rebuild from your answers? Your edits on this tab will be replaced.")) return;
-    update((w) => ({ ...w, [key]: key === "slides" ? buildPitchSlides(w.intake, w.briefing) : buildGrantAnswers(w.intake), packGaps: { ...w.packGaps, [key === "slides" ? "deck" : "grant"]: [] } }));
+    update((w) => ({
+      ...w,
+      [key]: key === "slides" ? buildPitchSlides(w.intake, w.briefing) : buildGrantAnswers(w.intake),
+      ...(key === "slides" ? { summary: buildSummary(w.intake) } : {}),
+      packGaps: { ...w.packGaps, [key === "slides" ? "deck" : "grant"]: [] },
+    }));
   };
 
-  const printPack = (which: "deck" | "grant") => {
+  const printPack = (which: Printable) => {
     if (consumeExport()) {
       say("Opening the print dialog. Choose \u201cSave as PDF\u201d to keep a copy.");
       setPrinting(which);
@@ -177,7 +242,7 @@ export default function PitchPage() {
     <div>
       <PageHeader eyebrow="Pitch pack" title="Write it once. Use it everywhere." note={note}>
         {ai ? (
-          <>Tell me your story once and I&apos;ll write your deck and grant answers from it. Anything I don&apos;t know stays in a <mark className="rounded bg-mint-50 px-1 text-mint-700">[bracket]</mark> for you to fill, so nothing is made up.</>
+          <>Tell me your story once and I&apos;ll write your one-page summary, pitch deck and grant answers from it. Anything I don&apos;t know stays in a <mark className="rounded bg-mint-50 px-1 text-mint-700">[bracket]</mark> for you to fill, so nothing is made up.</>
         ) : (
           <>Everything below already has your details in it. Replace each <mark className="rounded bg-mint-50 px-1 text-mint-700">[bracket]</mark> with a real number or name, then copy it or save a PDF.</>
         )}
@@ -192,9 +257,10 @@ export default function PitchPage() {
         {(
           [
             ["story", "Your story"],
-            ["deck", "10-slide deck"],
+            ["summary", "One-page summary"],
+            ["deck", "Pitch deck"],
             ["grant", "Grant answers"],
-            ["vault", "Emails and memo"],
+            ["vault", "Emails"],
           ] as [Tab, string][]
         ).map(([id, label]) => (
           <button
@@ -207,8 +273,28 @@ export default function PitchPage() {
         ))}
       </div>
 
+      {activeTab !== "story" && (
+        <div className="no-print mb-5 flex gap-3 rounded-xl border border-ink-100 bg-white px-4 py-3 text-sm">
+          <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-mint-50 text-[11px] font-semibold text-mint-700" aria-hidden>i</span>
+          <p className="text-ink-600">
+            <span className="font-medium text-ink">What it&apos;s for: </span>
+            {DOC_INFO[activeTab].what} {DOC_INFO[activeTab].when}
+          </p>
+        </div>
+      )}
+
       {activeTab === "story" && (
         <div className="anim-rise-sm max-w-3xl">
+          <div className="card mb-6 p-5">
+            <h3 className="font-display text-lg font-semibold">What investors expect from you</h3>
+            <ol className="mt-3 space-y-2.5 text-sm text-ink-600">
+              <li><span className="font-medium text-ink">1. A one-page summary.</span> Your business on a page, attached to your first email.</li>
+              <li><span className="font-medium text-ink">2. A pitch deck.</span> About 10 slides with the same story, for when they ask for more and for the call.</li>
+              <li><span className="font-medium text-ink">3. Later, only if they&apos;re keen:</span> a simple money plan for the next 12 to 18 months, and your company papers (who owns what). You don&apos;t need these to start.</li>
+            </ol>
+            <p className="mt-3 text-sm text-ink-600">Grants are different: no deck, just written answers to the funder&apos;s questions.</p>
+            <p className="mt-3 text-sm font-medium text-ink">Everything starts with your story below. I write all of it from here.</p>
+          </div>
           <p className="mb-5 text-sm text-ink-600">
             {ai
               ? "The more real detail you give me, the fewer brackets you'll have to fill. Skip anything you don't know yet. It saves as you type."
@@ -225,7 +311,7 @@ export default function PitchPage() {
           </div>
           {ai && (
             <div className="mt-6 flex flex-wrap gap-2">
-              <button className="btn-primary" onClick={writeDeck} disabled={!!writing}>Write my deck</button>
+              <button className="btn-primary" onClick={writeDeck} disabled={!!writing}>Write my summary and deck</button>
               <button className="btn-ghost" onClick={() => setTab("grant")}>Write grant answers</button>
             </div>
           )}
@@ -255,41 +341,88 @@ export default function PitchPage() {
         </div>
       )}
 
-      {activeTab === "deck" && writing === "deck" && (
+      {(activeTab === "deck" || activeTab === "summary") && writing === "deck" && (
         <div className="card">
-          <Thinking lines={DECK_LINES} interval={4000} compact />
-          <p className="-mt-4 pb-8 text-center text-xs text-ink-400">This takes about a minute.</p>
+          <Thinking lines={DECK_LINES} interval={5000} compact />
+          <p className="-mt-4 pb-8 text-center text-xs text-ink-400">I&apos;m writing your summary and deck together. This takes about a minute.</p>
+        </div>
+      )}
+
+      {activeTab === "summary" && writing !== "deck" && (
+        <div className="anim-rise-sm">
+          <DocActions
+            note={ai && !deckWritten ? "This is the starter version. Fill in Your story, then let me write the real thing." : "Click any section below the page to edit it."}
+          >
+            {ai && (
+              <button className="btn-mint !py-1.5 text-xs" onClick={writeDeck} disabled={!!writing}>
+                {deckWritten ? "Write it again" : "Write it with Claude"}
+              </button>
+            )}
+            <CopyButton
+              text={`${company}\n${summary.tagline}\n\n` + summary.sections.map((x) => `${x.title}\n${x.body}`).join("\n\n")}
+              label="Copy text"
+              onBeforeCopy={copied(summary.sections.reduce((n, x) => n + unfilled(x.body).length, unfilled(summary.tagline).length))}
+            />
+            <button className="btn-primary !py-1.5 text-xs" onClick={() => printPack("summary")}>Save PDF</button>
+          </DocActions>
+          <Gaps gaps={ws.packGaps?.deck} onClick={() => setTab("story")} />
+          <div className="rounded-2xl bg-ink-50 p-3 sm:p-6">
+            <div className="overflow-hidden rounded-lg shadow-lift">
+              <SummaryPage company={company} summary={summary} intake={ws.intake} />
+            </div>
+          </div>
+          <h3 className="mt-8 font-display text-lg font-semibold">Edit the text</h3>
+          <label className="mt-3 block">
+            <span className="label">One-line description</span>
+            <input className="input mt-1.5 text-sm" value={summary.tagline} maxLength={200} onChange={(e) => editSummary({ tagline: e.target.value })} />
+          </label>
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            {summary.sections.map((x, i) => (
+              <SectionCard key={i} s={x} i={i} onEdit={editSummarySection} onRewrite={ai ? (k, ins) => rewrite("summary", k, ins) : undefined} busy={rewriting === `summary-${i}`} />
+            ))}
+          </div>
         </div>
       )}
 
       {activeTab === "deck" && writing !== "deck" && (
-        <PackEditor
-          items={slides}
-          numbered
-          gaps={ws.packGaps?.deck}
-          onGapsClick={() => setTab("story")}
-          onEdit={(i, f, v) => editSlide("slides", i, f, v)}
-          onRewrite={ai ? (i, ins) => rewrite("slides", i, ins) : undefined}
-          rewritingIdx={rewriting?.startsWith("slides-") ? Number(rewriting.split("-")[1]) : null}
-          intro={
-            ai && !slides.some((x) => x.by === "ai")
-              ? "This is the starter outline. Fill in Your story, then let me write the real thing."
-              : undefined
-          }
-          actions={
-            <>
-              {ai ? (
-                <button className="btn-mint !py-1.5 text-xs" onClick={writeDeck} disabled={!!writing}>
-                  {slides.some((x) => x.by === "ai") ? "Write it again" : "Write it with Claude"}
+        <div className="anim-rise-sm">
+          <DocActions
+            note={ai && !deckWritten ? "This is the starter outline. Fill in Your story, then let me write the real thing." : "Click a slide to edit it. Add your logo and photos after downloading."}
+          >
+            {ai ? (
+              <button className="btn-mint !py-1.5 text-xs" onClick={writeDeck} disabled={!!writing}>
+                {deckWritten ? "Write it again" : "Write it with Claude"}
+              </button>
+            ) : (
+              <button className="btn-ghost" onClick={() => regenerate("slides")}>Rebuild</button>
+            )}
+            <button className="btn-ghost !px-3 !py-1.5 text-xs" onClick={pptx}>Download PowerPoint</button>
+            <button className="btn-primary !py-1.5 text-xs" onClick={() => printPack("deck")}>Save PDF</button>
+          </DocActions>
+          <Gaps gaps={ws.packGaps?.deck} onClick={() => setTab("story")} />
+          <div className="grid gap-5 lg:grid-cols-2">
+            {slides.map((sl, i) => (
+              <div key={i} className={`rounded-2xl transition ${openSlide === i ? "lg:col-span-2" : ""}`}>
+                <button
+                  className={`block w-full rounded-[1.2cqw] text-left shadow-card ring-offset-2 transition hover:shadow-lift focus:outline-none focus-visible:ring-2 focus-visible:ring-ink ${openSlide === i ? "ring-2 ring-mint" : ""} ${rewriting === `slides-${i}` ? "opacity-50" : ""}`}
+                  onClick={() => setOpenSlide(openSlide === i ? null : i)}
+                  aria-label={`Edit slide ${i + 1}`}
+                >
+                  <SlideView slide={sl} index={i} total={slides.length} company={company} founderLine={founderLine} />
                 </button>
-              ) : (
-                <button className="btn-ghost" onClick={() => regenerate("slides")}>Rebuild</button>
-              )}
-              <CopyButton text={asText(slides, "10-slide deck")} label="Copy all" onBeforeCopy={copied(slides.reduce((n, x) => n + unfilled(x.body).length, 0))} />
-              <button className="btn-primary !py-1.5 text-xs" onClick={() => printPack("deck")}>Save PDF</button>
-            </>
-          }
-        />
+                {openSlide === i && (
+                  <SlideEditor
+                    slide={sl}
+                    onChange={(patch) => editDeckSlide(i, patch)}
+                    onRewrite={ai ? (ins) => rewrite("slides", i, ins) : undefined}
+                    busy={rewriting === `slides-${i}`}
+                    onClose={() => setOpenSlide(null)}
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
       )}
 
       {activeTab === "grant" && ai && (
@@ -369,10 +502,159 @@ export default function PitchPage() {
         />
       )}
 
-      {printing && (
+      {(printing === "deck" || printing === "summary") &&
+        createPortal(
+          // Printed outside the app's layout so the hidden page underneath adds no blank pages.
+          <div className="print-portal print-only print-area bg-white">
+            <style>{`@media print {
+  html, body { background: #fff !important; }
+  body > :not(.print-portal) { display: none !important; }
+  .print-portal { position: static !important; }
+  .print-slide:last-child { break-after: auto; page-break-after: auto; }
+  .deck-slide { border-radius: 0 !important; }
+  @page { ${printing === "deck" ? "size: 13.333in 7.5in; margin: 0;" : "size: A4; margin: 8mm;"} }
+}`}</style>
+            {printing === "deck" ? (
+              slides.map((sl, i) => (
+                <div key={i} className="print-slide" style={{ width: "13.333in", height: "7.5in", overflow: "hidden" }}>
+                  <SlideView slide={sl} index={i} total={slides.length} company={company} founderLine={founderLine} />
+                </div>
+              ))
+            ) : (
+              <SummaryPage company={company} summary={summary} intake={ws.intake} />
+            )}
+          </div>,
+          document.body,
+        )}
+      {printing === "grant" && (
         <div className="print-only print-area bg-white p-0 text-ink">
-          <PrintPack company={company} title={printing === "deck" ? "Pitch Pack" : "Grant Application Answers"} items={printing === "deck" ? slides : grant} perPage={printing === "deck"} />
+          <PrintPack company={company} title="Grant Application Answers" items={grant} perPage={false} />
         </div>
+      )}
+    </div>
+  );
+}
+
+function DocActions({ note, children }: { note: string; children: React.ReactNode }) {
+  return (
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+      <p className="max-w-xl text-sm text-ink-600">{note}</p>
+      <div className="flex flex-wrap items-center gap-2">{children}</div>
+    </div>
+  );
+}
+
+function Gaps({ gaps, onClick }: { gaps?: string[]; onClick?: () => void }) {
+  if (!gaps?.length) return null;
+  return (
+    <PartnerNote className="mb-5" animate={false}>
+      <span className="font-medium">To make this stronger, tell me:</span>
+      <ul className="mt-1.5 list-disc space-y-1 pl-5">
+        {gaps.map((g, i) => (
+          <li key={i}>{g}</li>
+        ))}
+      </ul>
+      {onClick && (
+        <button className="btn-link mt-2" onClick={onClick}>
+          Add it to Your story
+        </button>
+      )}
+    </PartnerNote>
+  );
+}
+
+function RewriteBox({ onGo }: { onGo: (instruction: string) => void }) {
+  const [ask, setAsk] = useState("");
+  return (
+    <div className="anim-rise-sm mt-3 rounded-xl bg-paper p-3">
+      <div className="flex flex-wrap gap-1.5">
+        {QUICK_REWRITES.map((q) => (
+          <button key={q} className="chip border border-ink-200 bg-white text-ink-600 hover:border-ink-300" onClick={() => onGo(q)}>
+            {q}
+          </button>
+        ))}
+      </div>
+      <form
+        className="mt-2 flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onGo(ask);
+          setAsk("");
+        }}
+      >
+        <input className="input !py-2 text-sm" placeholder="Or say what to change, e.g. mention our NHS pilot" value={ask} maxLength={300} onChange={(e) => setAsk(e.target.value)} />
+        <button className="btn-primary !py-1.5 text-xs" type="submit">Go</button>
+      </form>
+    </div>
+  );
+}
+
+function SlideEditor({
+  slide,
+  onChange,
+  onRewrite,
+  busy,
+  onClose,
+}: {
+  slide: Slide;
+  onChange: (patch: Partial<Slide>) => void;
+  onRewrite?: (instruction: string) => void;
+  busy: boolean;
+  onClose: () => void;
+}) {
+  const [rewriteOpen, setRewriteOpen] = useState(false);
+  const gaps = unfilled(`${slide.headline ?? ""}\n${slide.body}\n${slide.stat?.value ?? ""}`).length;
+  return (
+    <div className="card anim-rise-sm mt-3 p-5">
+      <div className="grid gap-4 md:grid-cols-[1fr_16rem]">
+        <div>
+          <label className="block">
+            <span className="label">Headline: the one point this slide makes</span>
+            <input className="input mt-1.5 text-sm" value={slide.headline ?? ""} disabled={busy} maxLength={200} onChange={(e) => onChange({ headline: e.target.value })} />
+          </label>
+          <label className="mt-3 block">
+            <span className="label">Points, one per line</span>
+            <textarea className="input mt-1.5 text-sm leading-relaxed" rows={4} value={slide.body} disabled={busy} onChange={(e) => onChange({ body: e.target.value })} />
+          </label>
+        </div>
+        <div>
+          <span className="label">Big number (optional)</span>
+          <input
+            className="input mt-1.5 text-sm"
+            placeholder="e.g. 340"
+            value={slide.stat?.value ?? ""}
+            maxLength={16}
+            disabled={busy}
+            onChange={(e) => onChange({ stat: e.target.value ? { value: e.target.value, label: slide.stat?.label ?? "" } : undefined })}
+          />
+          <input
+            className="input mt-2 text-sm"
+            placeholder="What it measures"
+            value={slide.stat?.label ?? ""}
+            maxLength={60}
+            disabled={busy || !slide.stat}
+            onChange={(e) => slide.stat && onChange({ stat: { ...slide.stat, label: e.target.value } })}
+          />
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+        {gaps > 0 ? <span className="text-ink-400">{gaps} gap{gaps > 1 ? "s" : ""} to fill</span> : <span className="font-medium text-mint-700">✓ Done</span>}
+        <span className="flex gap-4">
+          {onRewrite && (
+            <button className="font-medium text-ink-600 hover:text-ink" onClick={() => setRewriteOpen((o) => !o)} disabled={busy}>
+              {busy ? "Rewriting…" : "Rewrite with Claude"}
+            </button>
+          )}
+          <button className="font-medium text-ink-600 hover:text-ink" onClick={onClose}>Done</button>
+        </span>
+      </div>
+      {rewriteOpen && onRewrite && (
+        <RewriteBox
+          onGo={(ins) => {
+            onRewrite(ins);
+            setRewriteOpen(false);
+          }}
+        />
       )}
     </div>
   );

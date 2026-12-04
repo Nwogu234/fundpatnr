@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { aiGate, logAi } from "@/lib/ai-gate";
 import { requireWorkspace } from "@/lib/auth";
-import { aiDeck, aiGrant, aiRewrite, FACT_LABELS } from "@/lib/pitch-ai";
+import { aiGrant, aiPack, aiRewrite, aiRewriteSlide, FACT_LABELS } from "@/lib/pitch-ai";
 import type { Briefing, GrantBrief, Intake, PitchFacts, Slide } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -24,9 +24,9 @@ function readBrief(v: unknown): GrantBrief {
 
 /**
  * Claude writes the pitch pack.
- *   { kind: "deck" }                                  the 10-slide deck
+ *   { kind: "deck" }                                  the 10-slide deck and the one-page summary
  *   { kind: "grant", brief }                          answers to a grant form (or the standard questions)
- *   { kind: "rewrite", target: "deck"|"grant", section, instruction }   one slide or answer
+ *   { kind: "rewrite", target: "deck"|"summary"|"grant", section, instruction }   one slide, section or answer
  */
 export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => null)) as {
@@ -52,10 +52,10 @@ export async function POST(req: NextRequest) {
   const intake = body.intake;
 
   if (body.kind === "deck") {
-    const out = await aiDeck(intake, body.briefing ?? null, facts);
+    const out = await aiPack(intake, body.briefing ?? null, facts);
     await logAi(access, "pitch_deck", !!out);
     if (!out) return NextResponse.json({ ai: false, error: "Claude couldn't write the deck this time. Try again in a minute." }, { status: 502 });
-    return NextResponse.json({ ai: true, slides: out.slides, gaps: out.gaps });
+    return NextResponse.json({ ai: true, slides: out.slides, summary: out.summary, gaps: out.gaps });
   }
 
   if (body.kind === "grant") {
@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
   }
 
   const s = body.section;
-  if (!s || typeof s.title !== "string" || typeof s.body !== "string" || (body.target !== "deck" && body.target !== "grant")) {
+  if (!s || typeof s.title !== "string" || typeof s.body !== "string" || !["deck", "summary", "grant"].includes(body.target ?? "")) {
     return NextResponse.json({ error: "Which section?" }, { status: 400 });
   }
   const section: Slide = {
@@ -74,8 +74,17 @@ export async function POST(req: NextRequest) {
     body: str(s.body, 8000),
     ...(typeof s.question === "string" ? { question: str(s.question, 1500) } : {}),
     ...(typeof s.limit === "number" && s.limit > 0 && s.limit < 5000 ? { limit: Math.round(s.limit) } : {}),
+    ...(typeof s.headline === "string" ? { headline: str(s.headline, 300) } : {}),
+    ...(s.stat && typeof s.stat.value === "string" && typeof s.stat.label === "string" ? { stat: { value: str(s.stat.value, 40), label: str(s.stat.label, 100) } } : {}),
   };
-  const text = await aiRewrite(intake, facts, body.target, section, str(body.instruction, 300), readBrief(body.brief));
+  const instruction = str(body.instruction, 300);
+  if (body.target === "deck") {
+    const slide = await aiRewriteSlide(intake, facts, section, instruction);
+    await logAi(access, "pitch_rewrite", !!slide);
+    if (!slide) return NextResponse.json({ ai: false, error: "Claude couldn't rewrite that slide. Try again, or edit it by hand." }, { status: 502 });
+    return NextResponse.json({ ai: true, slide });
+  }
+  const text = await aiRewrite(intake, facts, body.target as "summary" | "grant", section, instruction, readBrief(body.brief));
   await logAi(access, "pitch_rewrite", !!text);
   if (!text) return NextResponse.json({ ai: false, error: "Claude couldn't rewrite that section. Try again, or edit it by hand." }, { status: 502 });
   return NextResponse.json({ ai: true, body: text });

@@ -11,7 +11,7 @@ export const maxDuration = 300;
  * The scout engine's heartbeat, called by a free GitHub Actions schedule so
  * the API keys only ever live in Vercel.
  *   ?task=readers  run the open-data readers (once a day)
- *   ?task=garden   work the queue for about four minutes
+ *   ?task=garden   work the queue for about three minutes (one job at a time, inside the 300-second limit)
  * Needs `Authorization: Bearer CRON_SECRET`.
  */
 export async function GET(req: NextRequest) {
@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: failed === 0, log: lines });
   }
   if (task === "garden") {
-    const result = await garden(pool, { worker: `vercel-${Date.now()}`, minutes: 4, log });
+    const result = await garden(pool, { worker: `vercel-${Date.now()}`, minutes: 3, log });
     return NextResponse.json({ ok: true, ...result, log: lines });
   }
   return NextResponse.json({ error: "Unknown task" }, { status: 400 });

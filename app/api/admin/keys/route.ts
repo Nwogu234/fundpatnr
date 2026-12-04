@@ -22,7 +22,7 @@ const CHECKS: { key: string; run: () => Promise<string> }[] = [
 ];
 
 /**
- * Tests the scout engine's API keys. Open on preview deployments, which sit
+ * Tests the scout engine's API keys (one small real call each). Open on preview deployments, which sit
  * behind Vercel's login for this project, and needs
  * `Authorization: Bearer CRON_SECRET` in production. It does not touch the
  * database, because previews share the live one.

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { aiConfigured } from "@/lib/ai";
 import { env, signInReady } from "@/lib/server";
 import type { AppConfig } from "@/lib/types";
 
@@ -11,6 +12,7 @@ export function GET() {
     accounts: !!env.databaseUrl,
     signInReady: signInReady(),
     checkout: !!env.stripeCheckout,
+    ai: !!env.databaseUrl && aiConfigured(),
   };
   return NextResponse.json(cfg);
 }

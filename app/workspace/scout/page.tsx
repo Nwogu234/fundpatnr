@@ -121,6 +121,31 @@ export default function ScoutPage() {
       updatedAt: now,
     };
     update((w) => ({ ...w, outreach: [...w.outreach, item] }));
+    // Claude rewrites emails and LinkedIn notes; applications keep the structured template.
+    if (config.ai && t.kind !== "grant" && t.channel !== "Application Portal") void aiRewrite(item, t);
+  }
+
+  async function aiRewrite(item: OutreachItem, t: Target) {
+    try {
+      const r = await fetch("/api/ai/draft", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ intake: ws.intake, briefing: ws.briefing, target: t }),
+      });
+      if (!r.ok) return;
+      const d = (await r.json()) as { subject?: string; body?: string };
+      if (!d.subject || !d.body) return;
+      const now = new Date().toISOString();
+      // Only replace the template if the founder hasn't started editing it.
+      update((w) => ({
+        ...w,
+        outreach: w.outreach.map((o) =>
+          o.id === item.id && o.updatedAt === item.updatedAt ? { ...o, subject: d.subject!, body: d.body!, updatedAt: now } : o,
+        ),
+      }));
+    } catch {
+      /* keep the template draft */
+    }
   }
 
   const topNames = ranked.slice(0, 3).length;
@@ -267,8 +292,9 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock }: { t: Target; i
 
         {t.fitNotes && t.fitNotes.length > 0 && (
           <ul className="mt-3 space-y-1 text-xs text-ink-600">
+            {t.notesBy === "ai" && <li className="text-[11px] font-medium text-ink-400">Claude&apos;s read</li>}
             {t.fitNotes.map((n) => (
-              <li key={n} className="flex gap-1.5"><span className="text-mint">✓</span>{n}</li>
+              <li key={n} className="flex gap-1.5"><span className="text-mint">{t.notesBy === "ai" ? "•" : "✓"}</span>{n}</li>
             ))}
           </ul>
         )}

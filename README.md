@@ -63,6 +63,7 @@ All are optional. See `.env.example`.
 | `AUTH_SECRET` | Auth.js secret (`openssl rand -base64 32`). | With a database but no secret, `/workspace` says sign-in isn't set up and the API returns 503. |
 | `AUTH_RESEND_KEY` | Resend API key used to send the sign-in email. | Same as above. |
 | `EMAIL_FROM` | Sender for the sign-in email, on a domain verified in Resend, e.g. `FundPatnr <login@yourdomain.com>`. | Same as above. |
+| `ANTHROPIC_API_KEY` | Claude (`claude-opus-5-5`) writes the funding plan, the "why they fit" notes for the top 6 matches, and first emails / LinkedIn notes. Only for signed-in founders, capped at 15 calls an hour on Free and 60 on Pro (`ai_runs` table). Scores, ranking and the checklist stay rule-based. | The built-in rules write everything. Any Claude error or timeout also falls back to the rules. |
 | `SCOUT_WEBHOOK_URL` | Live web scouting via Firecrawl / Perplexity / Make / n8n. | Built-in illustrative dataset, ranked by the matching engine. |
 | `OUTREACH_WEBHOOK_URL` | Dispatches emails and applications to Instantly / Resend / a Playwright auto-apply worker. | Dispatch is simulated and items are marked sent. |
 | `OUTREACH_WEBHOOK_SECRET` | Sent as `x-fundpatnr-secret` on dispatch; required on status callbacks. | Status callback route is disabled. |

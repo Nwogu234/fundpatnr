@@ -93,9 +93,19 @@ create table if not exists outreach_items (
   updated_at    timestamptz default now()
 );
 
+-- One row per Claude call, for the hourly limit.
+create table if not exists ai_runs (
+  id            bigint generated always as identity primary key,
+  workspace_id  uuid not null references workspaces(id) on delete cascade,
+  kind          text not null,
+  ok            boolean not null default true,
+  created_at    timestamptz not null default now()
+);
+
 create index if not exists sessions_user_idx on sessions ("userId");
 create index if not exists accounts_user_idx on accounts ("userId");
 create index if not exists scout_runs_rate_idx on scout_runs (workspace_id, source, created_at desc);
 create index if not exists outreach_events_workspace_idx on outreach_events (workspace_id, created_at desc);
 create index if not exists outreach_items_workspace_idx on outreach_items (workspace_id, created_at);
+create index if not exists ai_runs_rate_idx on ai_runs (workspace_id, created_at desc);
 `;

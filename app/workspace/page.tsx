@@ -7,7 +7,7 @@ import { PartnerNote, Thinking, usePartner } from "@/components/partner";
 import { Loading, PageHeader } from "@/components/ui";
 import { BUCKETS, buildBriefing, formatGBP, lcFirst, STATUS_LABEL, STAGE_SHORT } from "@/lib/briefing";
 import { useWorkspace } from "@/lib/store";
-import type { ChecklistItem, CompanyStatus, Intake, Stage } from "@/lib/types";
+import type { Briefing, ChecklistItem, CompanyStatus, Intake, Stage } from "@/lib/types";
 
 const STAGES: { id: Stage; label: string; hint: string }[] = [
   { id: "idea", label: "Idea", hint: "Nothing built yet" },
@@ -61,6 +61,17 @@ function spendTake(text: string, ask: number): ReactNode {
   return <>Specific, with numbers. That's what makes an ask easy to say yes to. {askLine}</>;
 }
 
+async function aiPlan(intake: Intake): Promise<Briefing | null> {
+  try {
+    const r = await fetch("/api/ai/briefing", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ intake }) });
+    if (!r.ok) return null;
+    const data = (await r.json()) as { briefing?: Briefing };
+    return data.briefing ?? null;
+  } catch {
+    return null;
+  }
+}
+
 const PLAN_LINES = [
   "Reading what you're building…",
   "Weighing angels, grants and funds for your stage…",
@@ -69,7 +80,7 @@ const PLAN_LINES = [
 ];
 
 export default function GroundYourFeetPage() {
-  const { ws, update, ready } = useWorkspace();
+  const { ws, update, ready, config } = useWorkspace();
   const { celebrate } = usePartner();
   const [editing, setEditing] = useState(false);
   const [building, setBuilding] = useState(false);
@@ -85,16 +96,19 @@ export default function GroundYourFeetPage() {
   return showIntake ? (
     <IntakeWizard
       initial={ws.intake}
-      onDone={(intake) => {
+      onDone={async (intake) => {
         setBuilding(true);
         window.scrollTo({ top: 0, behavior: "smooth" });
-        setTimeout(() => {
-          // New answers mean a new profile: clear old matches so Who fits re-scouts against it.
-          update((w) => ({ ...w, intake, briefing: buildBriefing(intake), checklistOverrides: {}, slides: null, grantAnswers: null, targets: [], scoutedAt: null, scoutSource: null }));
-          setEditing(false);
-          setBuilding(false);
-          celebrate("Your plan is ready. Here's my honest read.", null, true);
-        }, PLAN_LINES.length * 650 + 300);
+        const minWait = new Promise((r) => setTimeout(r, PLAN_LINES.length * 650 + 300));
+        // Claude writes the plan when it's switched on; the built-in rules are the backup.
+        let briefing = null as Awaited<ReturnType<typeof aiPlan>>;
+        if (config.ai) briefing = await aiPlan(intake);
+        await minWait;
+        // New answers mean a new profile: clear old matches so Who fits re-scouts against it.
+        update((w) => ({ ...w, intake, briefing: briefing ?? buildBriefing(intake), checklistOverrides: {}, slides: null, grantAnswers: null, targets: [], scoutedAt: null, scoutSource: null }));
+        setEditing(false);
+        setBuilding(false);
+        celebrate("Your plan is ready. Here's my honest read.", null, true);
       }}
       onCancel={ws.briefing ? () => setEditing(false) : undefined}
     />
@@ -330,7 +344,10 @@ function BriefingView({ onEdit }: { onEdit: () => void }) {
       <div className="grid gap-6 lg:grid-cols-3">
         <section className="card anim-rise overflow-hidden lg:col-span-2">
           <div className="bg-ink px-6 py-8 text-white sm:px-8">
-            <p className="text-[13px] font-medium text-mint">Your best route right now</p>
+            <p className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-mint">
+              Your best route right now
+              {b.source === "ai" && <span className="chip bg-white/10 text-ink-200">Written with Claude</span>}
+            </p>
             <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight sm:text-[36px]">{primary.name}</h2>
             <p className="mt-1.5 text-ink-300">{primary.plainName}</p>
           </div>

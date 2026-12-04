@@ -37,6 +37,7 @@ export interface Briefing {
   nextSteps: string[];
   checklist: ChecklistItem[];
   sectorTags: string[];
+  source?: "ai" | "rules"; // who wrote the plan
 }
 
 export type TargetKind = "angel" | "micro_vc" | "grant";
@@ -61,6 +62,7 @@ export interface Target {
   // filled in by matching
   match?: number;
   fitNotes?: string[];
+  notesBy?: "ai" | "rules";
   source?: "demo" | "live";
 }
 
@@ -114,4 +116,5 @@ export interface AppConfig {
   /** Sign-in has everything it needs (secret + email sender). */
   signInReady: boolean;
   checkout: boolean;
+  ai: boolean; // Claude is configured and accounts are on
 }

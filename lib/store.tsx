@@ -90,7 +90,7 @@ function mergeOutreach(local: Workspace["outreach"], remote: Workspace["outreach
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [ws, setWs] = useState<Workspace>(() => newWorkspace());
   const [ready, setReady] = useState(false);
-  const [config, setConfig] = useState<AppConfig>({ scoutLive: false, outreachLive: false, accounts: false, signInReady: false, checkout: false });
+  const [config, setConfig] = useState<AppConfig>({ scoutLive: false, outreachLive: false, accounts: false, signInReady: false, checkout: false, ai: false });
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [upgradeReason, setUpgradeReason] = useState("");
   const [auth, setAuth] = useState<AuthState>("checking");

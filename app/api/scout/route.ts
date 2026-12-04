@@ -2,12 +2,15 @@ import { NextResponse, type NextRequest } from "next/server";
 import { detectSectors } from "@/lib/briefing";
 import { rankTargets, scoreTarget } from "@/lib/matching";
 import { SEED_TARGETS } from "@/lib/seed";
-import { requireWorkspace } from "@/lib/auth";
+import { aiMatchReasons } from "@/lib/ai";
+import { aiGate, logAi } from "@/lib/ai-gate";
+import { requireWorkspace, type WorkspaceAccess } from "@/lib/auth";
 import { db, env, postJSON } from "@/lib/server";
 import type { BucketId, Channel, Intake, Stage, Target } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const maxDuration = 90;
 
 interface Body {
   workspaceId?: string;
@@ -123,7 +126,7 @@ export async function POST(req: NextRequest) {
           .sort((a, b) => (b.match ?? 0) - (a.match ?? 0));
         await logScout(workspaceId, "live", results.length);
         logged = true;
-        return NextResponse.json({ source: "live", results, note: null });
+        return NextResponse.json({ source: "live", results: await withReasons(access, intake, results), note: null });
       }
       note = `Live scout returned no usable results (HTTP ${res.status}). Showing built-in matches instead.`;
     } catch (e) {
@@ -142,7 +145,19 @@ export async function POST(req: NextRequest) {
       .sort((a, b) => (b.match ?? 0) - (a.match ?? 0));
   }
   if (!env.scoutWebhook) await logScout(workspaceId, "demo", results.length);
-  return NextResponse.json({ source: "demo", results, note });
+  return NextResponse.json({ source: "demo", results: await withReasons(access, intake, results), note });
+}
+
+const AI_REASON_COUNT = 6;
+
+/** When Claude is on, it rewrites the fit notes for the top matches. Scores and order stay rule-based. */
+async function withReasons(access: WorkspaceAccess, intake: Intake, results: Target[]): Promise<Target[]> {
+  if (access.mode !== "auth" || (await aiGate(access))) return results;
+  const top = results.slice(0, AI_REASON_COUNT);
+  const reasons = await aiMatchReasons(intake, top);
+  await logAi(access, "matches", !!reasons);
+  if (!reasons) return results;
+  return results.map((t) => (reasons.has(t.id) ? { ...t, fitNotes: reasons.get(t.id), notesBy: "ai" as const } : t));
 }
 
 async function logScout(workspaceId: string | undefined, source: string, count: number) {

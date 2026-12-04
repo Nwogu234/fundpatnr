@@ -140,7 +140,7 @@ function buildWhy(primary: BucketId, intake: Intake, sectors: string[]): string[
   return why;
 }
 
-function buildChecklist(intake: Intake, primary: BucketId): ChecklistItem[] {
+export function buildChecklist(intake: Intake, primary: BucketId): ChecklistItem[] {
   const text = intake.building.toLowerCase();
   const items: ChecklistItem[] = [
     {
@@ -234,5 +234,6 @@ export function buildBriefing(intake: Intake): Briefing {
     nextSteps,
     checklist: buildChecklist(intake, primary),
     sectorTags: sectors,
+    source: "rules",
   };
 }

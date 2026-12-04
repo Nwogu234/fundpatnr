@@ -9,32 +9,21 @@ import { SignIn } from "@/components/SignIn";
 import { Loading } from "@/components/ui";
 import { UpgradeModal } from "@/components/UpgradeModal";
 import { useWorkspace, WorkspaceProvider } from "@/lib/store";
-import { unfilled } from "@/lib/templates";
-import type { Workspace } from "@/lib/types";
 
+/** Separate tools around one profile, not a numbered journey: no steps, no "finish line". */
 const NAV = [
-  { href: "/workspace", label: "Your plan" },
+  { href: "/workspace", label: "Home" },
+  { href: "/workspace/plan", label: "Funding plan" },
   { href: "/workspace/scout", label: "Who fits" },
   { href: "/workspace/pitch", label: "Pitch pack" },
   { href: "/workspace/outreach", label: "Outreach" },
+  { href: "/workspace/profile", label: "Profile" },
 ];
-
-/** Which legs of the journey are done. Drives the climb line in the nav. */
-function journey(ws: Workspace) {
-  return [
-    !!ws.briefing,
-    ws.outreach.length > 0,
-    ws.outreach.some((o) => o.body.trim().length >= 40 && unfilled(`${o.subject}\n${o.body}`).length === 0),
-    ws.outreach.some((o) => o.status === "Sent / Applied" || o.status === "Reply / Meeting"),
-  ];
-}
 
 function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const { isPro, openUpgrade, ws, config, ready, auth, email, signOut } = useWorkspace();
   const queued = ws.outreach.length;
-  const done = journey(ws);
-  const doneCount = done.filter(Boolean).length;
 
   // Bump the outreach badge whenever something new lands in it.
   const [bump, setBump] = useState(0);
@@ -73,41 +62,24 @@ function Shell({ children }: { children: ReactNode }) {
             )}
           </div>
         </div>
-        <nav className="relative mx-auto max-w-6xl px-5 sm:px-8" aria-label="Your journey">
-          <div className="flex gap-1 overflow-x-auto">
-            {NAV.map((n, k) => {
+        <nav className="mx-auto max-w-6xl px-5 sm:px-8" aria-label="Workspace">
+          <div className="-mb-px flex gap-1 overflow-x-auto">
+            {NAV.map((n) => {
               const active = n.href === "/workspace" ? path === "/workspace" : path.startsWith(n.href);
-              const complete = ready && done[k];
               return (
                 <Link
                   key={n.href}
                   href={n.href}
                   aria-current={active ? "page" : undefined}
-                  className={`group flex shrink-0 items-center gap-2 px-3 py-3 text-sm transition-colors ${active ? "font-medium text-ink" : "text-ink-400 hover:text-ink"}`}
+                  className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-sm transition-colors ${active ? "border-ink font-medium text-ink" : "border-transparent text-ink-400 hover:text-ink"}`}
                 >
-                  <span
-                    className={`grid h-5 w-5 place-items-center rounded-full text-[11px] font-bold transition-all duration-300 ${
-                      complete ? "bg-mint text-white" : active ? "bg-ink text-white" : "bg-ink-100 text-ink-400 group-hover:bg-ink-200"
-                    }`}
-                  >
-                    {complete ? (
-                      <svg key="t" viewBox="0 0 20 20" className="anim-pop h-3 w-3" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m4.5 10.5 3.5 3.5 7.5-8" /></svg>
-                    ) : (
-                      k + 1
-                    )}
-                  </span>
                   {n.label}
                   {n.href === "/workspace/outreach" && queued > 0 && (
                     <span key={bump} className={`chip bg-ink text-white ${bump ? "anim-bump" : ""}`}>{queued}</span>
                   )}
-                  <span className="sr-only">{complete ? "(done)" : ""}</span>
                 </Link>
               );
             })}
-          </div>
-          {/* The climb: a thin line under the nav that fills as the journey progresses. */}
-          <div className="absolute inset-x-5 bottom-0 h-[2px] bg-ink-100 sm:inset-x-8" aria-hidden>
-            <div className="h-full origin-left rounded-full bg-mint transition-transform duration-700" style={{ transform: `scaleX(${ready ? doneCount / 4 : 0})`, transitionTimingFunction: "var(--ease-climb)" }} />
           </div>
         </nav>
       </header>

@@ -111,8 +111,8 @@ export default function PitchPage() {
     return (
       <EmptyState
         title="I'll write these with you"
-        body="Answer the four plan questions first. Then every email, slide and grant answer arrives with your details already in it, and only the gaps left for you."
-        action={<Link href="/workspace" className="btn-primary">Answer 4 questions</Link>}
+        body="Set up your profile first. It takes a couple of minutes. Then every email, slide and grant answer arrives with your details already in it, and only the gaps left for you."
+        action={<Link href="/workspace" className="btn-primary">Set up your profile</Link>}
       />
     );
 

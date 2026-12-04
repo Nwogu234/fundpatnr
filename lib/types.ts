@@ -83,6 +83,12 @@ export interface Target {
   sourceUrl?: string;
   /** When FundPatnr last checked that page. */
   checkedAt?: string;
+  /** Why this one fits this founder specifically, from their own search. */
+  why?: string[];
+  /** Deals that back up the fit: "SkyX · seed · 2025", with the article. */
+  evidence?: { label: string; url?: string }[];
+  /** Found by this founder's own deep search. */
+  foundForYou?: boolean;
 }
 
 export type OutreachStatus = "Draft" | "Queued" | "Sent / Applied" | "Reply / Meeting";

@@ -389,3 +389,27 @@ create table if not exists live_searches (
   created_at    timestamptz not null default now()
 );
 create index if not exists live_searches_ws_idx on live_searches (workspace_id, created_at desc);
+-- A founder's own deep search: the plan Claude wrote for them and how far it has got.
+create table if not exists founder_scouts (
+  workspace_id  uuid primary key references workspaces(id) on delete cascade,
+  profile_key   text not null,
+  niche         text,
+  tags          text[] not null default '{}',
+  plan          jsonb not null default '[]',
+  next_index    int not null default 0,
+  searches      int not null default 0,
+  pages         int not null default 0,
+  found         int not null default 0,
+  planned_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+-- Funders and programmes found by a founder's own search, with why they fit that founder.
+create table if not exists scout_hits (
+  workspace_id  uuid not null references workspaces(id) on delete cascade,
+  entity_type   text not null check (entity_type in ('funder', 'programme')),
+  entity_id     text not null,
+  reasons       text[] not null default '{}',
+  urls          text[] not null default '{}',
+  created_at    timestamptz not null default now(),
+  primary key (workspace_id, entity_type, entity_id)
+);

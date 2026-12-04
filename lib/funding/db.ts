@@ -3,6 +3,7 @@
  * the nightly workers (run outside Next.js) and the app can both use them.
  */
 import { createHash } from "node:crypto";
+import { FALLBACK_PER_USD } from "./fx";
 
 export interface Queryable {
   query<R = Record<string, unknown>>(text: string, values?: unknown[]): Promise<{ rows: R[]; rowCount: number | null }>;
@@ -128,14 +129,14 @@ export async function isSuppressed(q: Queryable, email: string): Promise<boolean
   return (r.rowCount ?? 0) > 0;
 }
 
-/** Converts an amount to USD and GBP using fx_rates. Missing rates give nulls. */
+/** Converts an amount to USD and GBP using fx_rates, then rough fallback rates. Unknown currencies give nulls. */
 export async function toUsdGbp(q: Queryable, amount: number | null, currency: string | null): Promise<{ usd: number | null; gbp: number | null }> {
   if (amount == null || !currency) return { usd: null, gbp: null };
   const r = await q.query<{ currency: string; per_usd: string }>(
     `select currency, per_usd from fx_rates where currency in ($1, 'GBP')`,
     [currency.toUpperCase()],
   );
-  const rate = (c: string) => (c === "USD" ? 1 : Number(r.rows.find((x) => x.currency === c)?.per_usd ?? NaN));
+  const rate = (c: string) => (c === "USD" ? 1 : Number(r.rows.find((x) => x.currency === c)?.per_usd ?? FALLBACK_PER_USD[c] ?? NaN));
   const usd = amount / rate(currency.toUpperCase());
   const gbp = usd * rate("GBP");
   return { usd: Number.isFinite(usd) ? Math.round(usd) : null, gbp: Number.isFinite(gbp) ? Math.round(gbp) : null };

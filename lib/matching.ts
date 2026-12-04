@@ -12,10 +12,13 @@ const KIND_FOR_BUCKET: Record<BucketId, Target["kind"][]> = {
 };
 
 /** Deterministic, explainable fit score (0–99) for a target vs a founder profile. */
-export function scoreTarget(t: Target, intake: Intake, primary?: BucketId, secondary?: BucketId): Target {
-  const sectors = detectSectors(intake.building);
+export function scoreTarget(t: Target, intake: Intake, primary?: BucketId, secondary?: BucketId, nicheTags: string[] = []): Target {
+  const sectors = [...detectSectors(intake.building), ...nicheTags];
   const notes: string[] = [];
   let score = 30;
+
+  // Found by the founder's own search, with a specific reason (e.g. backed a company like theirs).
+  if (t.foundForYou) score += t.evidence?.length ? 20 : 12;
 
   if (intake.stage && t.stages.includes(intake.stage)) {
     score += 22;
@@ -25,7 +28,7 @@ export function scoreTarget(t: Target, intake: Intake, primary?: BucketId, secon
     notes.push(`Usually prefers a different stage than yours (${STAGE_SHORT[intake.stage]})`);
   }
 
-  const overlap = t.sectors.filter((s) => sectors.includes(s));
+  const overlap = [...new Set(t.sectors.filter((s) => sectors.some((x) => x === s || (x.length > 3 && s.includes(x)) || (s.length > 3 && x.includes(s)))))];
   if (overlap.length) {
     score += 12 + overlap.length * 4;
     notes.push(`Focus overlaps with yours (${overlap.join(", ").replace(/_/g, " ")})`);
@@ -46,8 +49,8 @@ export function scoreTarget(t: Target, intake: Intake, primary?: BucketId, secon
   }
 
   const ask = intake.ask || 50000;
-  if (t.kind === "grant" && t.chequeMin === 0) {
-    // pathway rather than cash
+  if (t.chequeMax === 0) {
+    // amount not published: no credit, no penalty
   } else if (ask >= t.chequeMin * 0.6 && ask <= t.chequeMax * 2.5) {
     score += ask >= t.chequeMin && ask <= t.chequeMax ? 11 : 6;
     notes.push(`Typical cheque (${formatGBP(t.chequeMin)}–${formatGBP(t.chequeMax)}) suits your ${formatGBP(ask)} ask`);
@@ -63,8 +66,8 @@ export function scoreTarget(t: Target, intake: Intake, primary?: BucketId, secon
   return { ...t, match, fitNotes: notes.slice(0, 3) };
 }
 
-export function rankTargets(targets: Target[], intake: Intake, primary?: BucketId, secondary?: BucketId): Target[] {
+export function rankTargets(targets: Target[], intake: Intake, primary?: BucketId, secondary?: BucketId, nicheTags: string[] = []): Target[] {
   return targets
-    .map((t) => scoreTarget(t, intake, primary, secondary))
+    .map((t) => scoreTarget(t, intake, primary, secondary, nicheTags))
     .sort((a, b) => (b.match ?? 0) - (a.match ?? 0));
 }

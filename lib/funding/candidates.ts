@@ -44,65 +44,87 @@ const STAGE_MAP: Record<string, Target["stages"]> = {
   idea: ["idea"], pre_seed: ["idea", "prototype"], seed: ["prototype", "live"], series_a: ["revenue"], growth: ["revenue"],
 };
 
+type DealRow = { company: string; round: string | null; on: string | null; what: string | null; url: string | null };
 type Row = {
   id: string; type: "programme" | "funder"; name: string; org: string | null; category: string; summary: string | null;
   sectors: string[]; stages: string[]; min_gbp: string | null; max_gbp: string | null; deadline: string | null;
   rolling: boolean | null; url: string | null; last_verified_at: string | null; route_kind: string | null; route_value: string | null; invests_in: string[];
+  deals: DealRow[] | null; reasons: string[] | null; hit_urls: string[] | null;
 };
 
 function toTarget(r: Row): Target {
   const stages = [...new Set(r.stages.flatMap((s) => STAGE_MAP[s] ?? []))];
   const contact = r.route_value ?? r.url ?? "";
-  const channel: Channel = r.route_kind === "generic_email" || r.route_kind === "work_email" ? "Direct Cold Email" : "Application Portal";
+  const channel: Channel = r.route_kind === "generic_email" || r.route_kind === "work_email" ? "Direct Cold Email" : contact || (KIND[r.category] ?? "grant") === "grant" ? "Application Portal" : "Warm Intro / LinkedIn";
   const timing = r.deadline ? `Closes ${new Date(r.deadline).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}` : r.rolling ? "Open all year" : "";
+  const min = Math.round(Number(r.min_gbp ?? 0));
+  const max = Math.round(Number(r.max_gbp ?? r.min_gbp ?? 0));
+  const deals = (r.deals ?? []).filter((d) => d.company);
+  const sourceUrl = r.url ?? r.hit_urls?.[0] ?? deals.find((d) => d.url)?.url ?? undefined;
   return {
     id: `${r.type}-${r.id}`,
     kind: KIND[r.category] ?? "grant",
     name: r.name,
     org: r.org ?? "",
-    chequeMin: Math.round(Number(r.min_gbp ?? 0)),
-    chequeMax: Math.round(Number(r.max_gbp ?? r.min_gbp ?? 0)) || 250000,
+    chequeMin: min,
+    chequeMax: Math.max(max, min),
     stages: stages.length ? stages : STAGES_ALL,
     sectors: r.sectors.length ? r.sectors : ["generalist"],
     requiresUkLtd: false,
     seis: r.category === "tax_relief_fund",
     channel,
     contact,
-    thesis: r.summary ?? "",
+    thesis: r.summary ?? (deals.length ? `Has backed ${deals.map((d) => d.company).join(", ")}.` : ""),
     timing,
     illustrative: false,
     source: "live",
-    ...(r.url ? { sourceUrl: r.url } : {}),
+    ...(sourceUrl ? { sourceUrl } : {}),
     ...(r.last_verified_at ? { checkedAt: new Date(r.last_verified_at).toISOString() } : {}),
+    ...(r.reasons?.length ? { why: [...new Set(r.reasons)].slice(0, 3), foundForYou: true } : {}),
+    ...(deals.length ? { evidence: deals.map((d) => ({ label: [d.company, d.round, d.on?.slice(0, 4)].filter(Boolean).join(" · "), ...(d.url ? { url: d.url } : {}) })) } : {}),
   };
 }
 
-/** Up to 200 open programmes and active funders that accept founders from these places. */
-export async function loadCandidates(q: Queryable, intake: Intake): Promise<Target[]> {
+const DEALS_SQL = (fid: string) => `(select json_agg(json_build_object('company', d.company_name, 'round', d.round, 'on', d.announced_on::text, 'what', d.sector, 'url', s.url))
+   from (select * from deals where funder_id = ${fid} order by announced_on desc nulls last, created_at desc limit 3) d
+   left join sources s on s.id = d.source_id)`;
+
+/**
+ * Up to 300 open programmes and active funders that accept founders from these places,
+ * plus everything the founder's own search found, with why each fits them. Found-for-you
+ * records come first.
+ */
+export async function loadCandidates(q: Queryable, intake: Intake, workspaceId?: string): Promise<Target[]> {
   const places = placesFor(intake);
   const { rows } = await q.query<Row>(
-    `select * from (
+    `with hits as (select entity_type, entity_id, reasons, urls from scout_hits where workspace_id = $2::uuid)
+     select x.*, h.reasons, h.urls as hit_urls from (
        select p.id::text, 'programme' as type, p.title as name, f.name as org, p.category, p.summary, p.sectors, p.stages,
               p.amount_min_gbp as min_gbp, p.amount_max_gbp as max_gbp, p.deadline::text, p.rolling, p.url,
-              r.kind as route_kind, r.value as route_value, p.invests_in, p.trust_score, p.last_verified_at
+              r.kind as route_kind, r.value as route_value, p.invests_in, p.trust_score, p.last_verified_at,
+              ${DEALS_SQL("p.funder_id")} as deals
        from programmes p
        left join funders f on f.id = p.funder_id
        left join lateral (select kind, value from contact_routes where funder_id = p.funder_id order by verified_at desc nulls last limit 1) r on true
        where p.status in ('open', 'upcoming') and (p.deadline is null or p.deadline >= current_date)
-         and (cardinality(p.invests_in) = 0 or p.invests_in && $1::text[])
+         and (cardinality(p.invests_in) = 0 or p.invests_in && $1::text[]
+              or exists (select 1 from hits where entity_type = 'programme' and entity_id = p.id::text))
        union all
        select f.id::text, 'funder', f.name, null, f.category, f.summary, f.sectors, f.stages,
               f.cheque_min_gbp, f.cheque_max_gbp, null, true, f.website,
-              r.kind, r.value, f.invests_in, f.trust_score, f.last_verified_at
+              r.kind, r.value, f.invests_in, f.trust_score, f.last_verified_at,
+              ${DEALS_SQL("f.id")}
        from funders f
        left join lateral (select kind, value from contact_routes where funder_id = f.id order by verified_at desc nulls last limit 1) r on true
        where f.status = 'active' and f.last_verified_at is not null
-         and not exists (select 1 from programmes p2 where p2.funder_id = f.id)
-         and (cardinality(f.invests_in) = 0 or f.invests_in && $1::text[])
+         and (exists (select 1 from hits where entity_type = 'funder' and entity_id = f.id::text)
+              or (not exists (select 1 from programmes p2 where p2.funder_id = f.id)
+                  and (cardinality(f.invests_in) = 0 or f.invests_in && $1::text[])))
      ) x
-     order by trust_score desc, last_verified_at desc nulls last
-     limit 200`,
-    [places],
+     left join hits h on h.entity_type = x.type and h.entity_id = x.id
+     order by (h.entity_id is not null) desc, x.trust_score desc, x.last_verified_at desc nulls last
+     limit 300`,
+    [places, workspaceId ?? null],
   );
   return rows.map(toTarget);
 }

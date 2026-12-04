@@ -1,109 +1,176 @@
 /**
- * Live search for one founder, run when they open Who fits or press Search again.
+ * A founder's own deep search, run when they open Who fits or press Search again.
  *
- *   1. Three searches written from the founder's profile (where they are, what they
- *      build, how far along), sent through the search router. Results are cached by
- *      query for a week, so founders with the same profile share one paid search.
- *   2. The best new pages are read (our own fetch, then Jina, then Firecrawl) and
- *      Claude Haiku pulls out the offers with the exact words that back them up.
- *   3. Every offer is saved to the funding database with its source page, so the
- *      next founder (and the nightly gardener) builds on it.
+ *   1. Claude reads the founder's story and plans 20 to 28 searches across many kinds of
+ *      money: investors who already backed companies like theirs (found through deal
+ *      news), funds and angels with a thesis in their niche, corporate venture arms,
+ *      sector and government grants, industry bodies, competitions, accelerators,
+ *      regional money and overlooked sources.
+ *   2. The search runs in rounds of a few searches each, so results appear within a
+ *      minute and keep growing while the founder is on the page. Whatever is left when
+ *      they leave, the nightly gardener finishes.
+ *   3. Every page is read once (Claude Haiku), everything on it is saved to the funding
+ *      database, and each funder or programme is linked to the founder with the reason
+ *      it fits them and the page that says so.
  *
- * Each step has a time budget, so the founder sees results in under a minute.
+ * Search results are cached by query for a week, so founders in the same niche share
+ * one paid search. Each founder has a daily search allowance.
  */
 import { createHash } from "node:crypto";
+import { z } from "zod";
+import { ask } from "../ai";
 import { detectSectors } from "../briefing";
 import type { Intake } from "../types";
 import { placesFor } from "./candidates";
 import type { Queryable } from "./db";
-import { takeProviderCall, upsertSource } from "./db";
-import { EXTRACT_MODEL, extractOffers } from "./extract";
-import { saveOffer } from "./ingest";
-import { readPage } from "./reader";
+import { takeProviderCall } from "./db";
+import { harvestPage } from "./harvest";
 import { PREFER_OFFICIAL } from "./search/exa";
 import { routedSearch } from "./search/router";
 import type { SearchHit } from "./search/types";
 
-/** Same daily Claude cap the gardener uses; live searches share it. */
-const EXTRACT_DAILY_CAP = 400;
-/** Pages read per live search. */
-const PAGES_PER_SEARCH = 8;
 /** A cached search is reused for this long. */
 const CACHE_DAYS = 7;
-/** A page read in the last few days is already in the database. */
-const REREAD_DAYS = 5;
+/** Searches per round, and pages read per search. */
+const SEARCHES_PER_ROUND = 4;
+const PAGES_PER_SEARCH = 3;
+/** Each founder's searches per day. The shared free allowance (about 120 a day) caps this too. */
+export const FOUNDER_DAILY_SEARCHES = { free: 30, pro: 90 } as const;
 /** Sites that rarely state terms a founder can act on. */
 const SKIP_HOSTS = /(^|\.)(linkedin\.com|facebook\.com|x\.com|twitter\.com|instagram\.com|youtube\.com|tiktok\.com|reddit\.com|quora\.com|pinterest\.com|wikipedia\.org)$/i;
+
+export const LANES = {
+  deal_news: "Backed a company like yours",
+  thesis_investors: "Invests in your space",
+  corporate_venture: "Corporate venture arm in your industry",
+  sector_grants: "Grant for your sector",
+  government_innovation: "Government innovation funding",
+  industry_bodies: "Industry body or association",
+  competitions: "Competition or prize",
+  accelerators: "Accelerator for your space",
+  regional: "Money for founders where you are",
+  overlooked: "Overlooked money most founders miss",
+} as const;
+export type Lane = keyof typeof LANES;
+const LANE_IDS = Object.keys(LANES) as [Lane, ...Lane[]];
+
+export type PlannedSearch = { lane: Lane; query: string; objective: string };
+export type ScoutState = {
+  niche: string | null;
+  tags: string[];
+  planned: number;
+  done: number;
+  searches: number;
+  pages: number;
+  found: number;
+};
 
 const COUNTRY_NAMES: Record<string, string> = {
   GB: "the United Kingdom", US: "the United States", NG: "Nigeria", SA: "Saudi Arabia", KE: "Kenya", ZA: "South Africa",
   GH: "Ghana", EG: "Egypt", AE: "the UAE", IN: "India", CA: "Canada", IE: "Ireland", DE: "Germany", FR: "France",
 };
-
 const STAGE_WORDS: Record<string, string> = { idea: "idea-stage", prototype: "pre-seed", live: "pre-seed", revenue: "seed" };
 
-export type LiveSearchResult = {
-  ran: boolean;
-  queries: string[];
-  pagesRead: number;
-  offersFound: number;
-  /** Plain-English reason when nothing could be searched or read. */
-  problem?: string;
-};
-
-/** Where the founder is, in words a search engine understands. */
 function placeWords(intake: Intake): string {
   const codes = placesFor(intake).filter((c) => COUNTRY_NAMES[c]);
   if (codes.length) return COUNTRY_NAMES[codes[0]];
-  const typed = (intake.location ?? "").trim().slice(0, 60);
-  return typed || "any country";
+  return (intake.location ?? "").trim().slice(0, 60) || "any country";
 }
 
-function sectorWords(intake: Intake): string {
-  const tags = detectSectors(intake.building ?? "").filter((t) => t !== "generalist");
-  return tags.length ? tags.slice(0, 2).join(" ") : "early-stage";
-}
-
-/** A key for "the same founder profile", so repeat visits reuse the last search. */
+/** A key for "the same founder profile", so a changed story gets a new plan. */
 export function profileKey(intake: Intake): string {
-  const raw = [placesFor(intake).sort().join(","), sectorWords(intake), intake.stage, intake.status].join("|");
+  const raw = [placesFor(intake).sort().join(","), (intake.building ?? "").trim().toLowerCase(), intake.stage, intake.status].join("|");
   return createHash("sha256").update(raw).digest("hex").slice(0, 24);
 }
 
-/**
- * The searches for this founder. `round` rotates the wording so pressing Search
- * again looks somewhere new instead of repeating the same three searches.
- */
-export function searchesFor(intake: Intake, round: number): { query: string; objective: string }[] {
-  const place = placeWords(intake);
-  const sector = sectorWords(intake);
-  const stage = STAGE_WORDS[intake.stage] ?? "early-stage";
-  const year = new Date().getUTCFullYear();
-  const grant = [
-    { query: `${PREFER_OFFICIAL} ${sector} startup grants open for applications in ${place} ${year}`, objective: `Find official pages of grant programmes open now to ${stage} ${sector} founders in ${place}; skip news roundups and listicles; pull amount, who can apply, deadline and the application link.` },
-    { query: `${PREFER_OFFICIAL} government innovation funding for small ${sector} companies in ${place}`, objective: `Find official government or development-bank funding schemes for ${sector} startups in ${place}; pull amount, terms, eligibility and how to apply.` },
-    { query: `${PREFER_OFFICIAL} foundation or non-profit grants for ${sector} entrepreneurs in ${place}`, objective: `Find foundations and non-profits giving grants or prizes to ${sector} founders in ${place}; pull amount, eligibility, deadline and how to apply.` },
-  ];
-  const invest = [
-    { query: `${stage} angel investors and angel networks backing ${sector} startups in ${place}`, objective: `Find angel networks' and angels' own pages showing they back ${stage} ${sector} companies from ${place}; skip listicles; pull cheque size, sectors, countries and how to pitch.` },
-    { query: `${stage} venture capital funds investing in ${sector} startups in ${place} with an open pitch form`, objective: `Find ${stage} VC funds' own sites that invest in ${sector} companies from ${place} and take pitches; pull cheque size, stage, sectors, countries and the pitch route.` },
-    { query: `micro VC and syndicates writing first cheques into ${sector} founders from ${place}`, objective: `Find small funds and syndicates that write first cheques to ${sector} founders from ${place}; pull cheque size, stage, countries and how to reach them.` },
-  ];
-  const programme = [
-    { query: `${PREFER_OFFICIAL} ${sector} startup accelerator applications open ${place} ${year}`, objective: `Find accelerator programmes' own pages with applications open to ${sector} founders from ${place}; pull investment, equity taken, deadline and the application link.` },
-    { query: `${PREFER_OFFICIAL} startup pitch competition ${year} ${sector} prize money ${place}`, objective: `Find pitch competitions with open entries for ${sector} founders from ${place}; pull prize amount, eligibility, deadline and entry link.` },
-    { query: `${PREFER_OFFICIAL} pre-seed programme or fellowship with investment for founders in ${place} ${year}`, objective: `Find fellowships and pre-seed programmes that invest in founders from ${place}; pull investment, equity, deadline and how to apply.` },
-  ];
-  const r = Math.max(0, round) % 3;
-  return [grant[r], invest[r], programme[r]];
+/* ------------------------------------------------------------------ plan */
+
+const PlanSchema = z.object({
+  niche: z.string().describe("One line: what this founder builds and for whom, in the words an investor in this space would use"),
+  tags: z.array(z.string()).describe("4 to 8 short lowercase words investors and funders use for this space, e.g. drones, uav, aerial-imaging, insurtech"),
+  searches: z.array(z.object({
+    lane: z.enum(LANE_IDS),
+    query: z.string().describe("The web search, as a person would type it, naming the niche specifically"),
+    objective: z.string().describe("Which pages should rank first, which to skip, and what facts to pull"),
+  })).describe("20 to 28 searches"),
+});
+
+const PLAN_GUIDE = `Plan a deep web search that finds every source of money this founder could realistically get, the way a tireless fundraising researcher would over weeks. Be specific to their niche, not their broad sector: a drone hire marketplace needs drone, UAV and aerial-tech investors, not generic marketplace or fintech ones.
+
+Cover these lanes, with 2 to 4 searches each:
+- deal_news: news of startups in this niche raising pre-seed or seed money, so we can find the angels and funds who backed them (e.g. "drone startup raises seed round led by"). Mix the founder's country with global, and recent years.
+- thesis_investors: angels, syndicates and funds that say they invest in this niche, or write and speak about it.
+- corporate_venture: venture arms and innovation programmes of large companies in the industries this touches (e.g. aerospace, insurance, telecoms, energy).
+- sector_grants: grants specific to this sector or technology.
+- government_innovation: government, defence, space or research innovation funds and challenges relevant to this niche, in the founder's country and internationally where open to them.
+- industry_bodies: trade associations, industry bodies and foundations in this niche that fund, award or connect founders.
+- competitions: pitch competitions, prizes and challenges this founder could enter.
+- accelerators: accelerators and incubators focused on this niche or industry.
+- regional: money for founders in their city, region or country, and for their background where relevant.
+- overlooked: money most founders miss: university and alumni funds, diaspora and impact funds, revenue-based finance, innovation vouchers, R&D tax credits and similar.
+
+Write each search as a person would type it. For pages that should be an official source (grants, government funds, programmes), start the search with "${PREFER_OFFICIAL}". Only plan searches; never invent funders.`;
+
+/** Claude's plan for this founder, or rule-based searches if Claude isn't available. */
+export async function planHunt(intake: Intake, story: string, avoid: string[] = []): Promise<{ niche: string | null; tags: string[]; searches: PlannedSearch[] }> {
+  const prompt = `${PLAN_GUIDE}
+
+<founder>
+Building: ${intake.building}
+Stage: ${intake.stage || "not given"}
+Company status: ${intake.status || "not given"}
+Based in: ${intake.location || "not given"}
+Raising: about £${intake.ask || 50000}
+First spend: ${intake.spend || "not given"}
+${story ? `More of their story:\n${story.slice(0, 3000)}` : ""}
+</founder>
+${avoid.length ? `\nThese searches already ran, so plan different ones:\n${avoid.slice(-40).map((q) => `- ${q}`).join("\n")}` : ""}`;
+  const out = await ask(PlanSchema, prompt, "low", 6000, 60_000);
+  if (out && out.searches.length >= 6) {
+    const tags = out.tags.map((t) => t.toLowerCase().trim()).filter(Boolean).slice(0, 8);
+    return { niche: out.niche, tags, searches: interleave(out.searches.slice(0, 28)) };
+  }
+  return { niche: null, tags: [], searches: interleave(ruleSearches(intake)) };
 }
 
-async function cachedSearch(q: Queryable, req: { query: string; objective: string }): Promise<{ hits: SearchHit[]; error?: string }> {
+/** Orders searches so each round covers different lanes, deal news first. */
+function interleave(searches: PlannedSearch[]): PlannedSearch[] {
+  const byLane = new Map<Lane, PlannedSearch[]>();
+  for (const s of searches) byLane.set(s.lane, [...(byLane.get(s.lane) ?? []), s]);
+  const lanes = [...byLane.keys()].sort((a, b) => (a === "deal_news" ? -1 : b === "deal_news" ? 1 : 0));
+  const out: PlannedSearch[] = [];
+  for (let i = 0; out.length < searches.length; i++) for (const l of lanes) { const s = byLane.get(l)![i]; if (s) out.push(s); }
+  return out;
+}
+
+/** Searches written from the profile alone, when Claude isn't available. */
+function ruleSearches(intake: Intake): PlannedSearch[] {
+  const place = placeWords(intake);
+  const tags = detectSectors(intake.building ?? "").filter((t) => t !== "generalist");
+  const sector = tags.length ? tags.slice(0, 2).join(" ") : "early-stage";
+  const stage = STAGE_WORDS[intake.stage] ?? "early-stage";
+  const year = new Date().getUTCFullYear();
+  return [
+    { lane: "deal_news", query: `${sector} startup raises ${stage} round led by`, objective: `Find news of ${sector} startups raising ${stage} money that names the investors.` },
+    { lane: "thesis_investors", query: `${stage} angel investors backing ${sector} startups in ${place}`, objective: `Find angels' and networks' own pages showing they back ${sector}; pull cheque size and how to pitch.` },
+    { lane: "sector_grants", query: `${PREFER_OFFICIAL} ${sector} startup grants open for applications in ${place} ${year}`, objective: `Find official grant pages open to ${sector} founders in ${place}; pull amount, eligibility, deadline and link.` },
+    { lane: "accelerators", query: `${PREFER_OFFICIAL} ${sector} accelerator applications open ${place} ${year}`, objective: `Find accelerators with open applications; pull investment, equity, deadline and link.` },
+    { lane: "government_innovation", query: `${PREFER_OFFICIAL} government innovation funding for small ${sector} companies in ${place}`, objective: `Find official government funding schemes; pull amount, terms and how to apply.` },
+    { lane: "competitions", query: `${PREFER_OFFICIAL} startup pitch competition ${year} prize money ${place}`, objective: `Find pitch competitions with open entries; pull prize, eligibility, deadline and link.` },
+    { lane: "thesis_investors", query: `${stage} venture capital funds investing in ${sector} startups in ${place}`, objective: `Find funds' own sites that invest in ${sector} and take pitches; pull cheque size and pitch route.` },
+    { lane: "regional", query: `${PREFER_OFFICIAL} start-up grants and loans for new businesses in ${intake.location || place}`, objective: `Find local and regional funding for new businesses; pull amount, eligibility and how to apply.` },
+    { lane: "overlooked", query: `${PREFER_OFFICIAL} innovation vouchers and R&D funding for startups in ${place}`, objective: `Find little-known schemes that fund early R&D; pull amount and how to apply.` },
+  ];
+}
+
+/* ---------------------------------------------------------------- search */
+
+export async function cachedSearch(q: Queryable, req: { query: string; objective: string }): Promise<{ hits: SearchHit[]; error?: string; cached?: boolean }> {
   const hit = await q.query<{ hits: SearchHit[] }>(
     `select hits from search_cache where query = $1 and created_at > now() - make_interval(days => $2)`,
     [req.query, CACHE_DAYS],
   );
-  if (hit.rows[0]) return { hits: hit.rows[0].hits };
+  if (hit.rows[0]) return { hits: hit.rows[0].hits, cached: true };
   const { hits, provider, errors } = await routedSearch(q, req);
   if (!provider) return { hits: [], error: errors.join("; ") || "no search allowance left today" };
   await q.query(
@@ -114,73 +181,129 @@ async function cachedSearch(q: Queryable, req: { query: string; objective: strin
   return { hits };
 }
 
-function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
-  return Promise.race([p, new Promise<T>((r) => setTimeout(() => r(fallback), ms))]);
-}
-
-/** Reads one page and saves its offers. Returns how many offers it saved. */
-async function readAndSave(q: Queryable, url: string): Promise<number> {
-  const page = await readPage(q, url);
-  if (!page) return 0;
-  const hash = createHash("sha256").update(page.text).digest("hex");
-  const sourceId = await upsertSource(q, { url, kind: "web", provider: page.via, httpStatus: 200, contentHash: hash });
-  if (!(await takeProviderCall(q, "claude_extract", EXTRACT_DAILY_CAP))) return 0;
-  const offers = await extractOffers(url, page.text);
-  if (!offers) return 0;
-  let saved = 0;
-  for (const o of offers.slice(0, 10)) {
-    try { await saveOffer(q, o, url, sourceId, EXTRACT_MODEL); saved++; }
-    catch (e) { console.error("live search: saving an offer failed", (e as Error).message); }
-  }
-  return saved;
-}
-
-/** Runs the live search for one founder within `budgetMs`. */
-export async function liveSearch(q: Queryable, intake: Intake, round: number, budgetMs = 50_000): Promise<LiveSearchResult> {
-  const stopAt = Date.now() + budgetMs;
-  const asks = searchesFor(intake, round);
-  const queries = asks.map((a) => a.query);
-  if (!process.env.ANTHROPIC_API_KEY) {
-    return { ran: false, queries, pagesRead: 0, offersFound: 0, problem: "Claude isn't connected on this server, so I can't read new pages yet. These are the matches already in the funding database." };
-  }
-
-  const searches = await withTimeout(Promise.all(asks.map((a) => cachedSearch(q, a).catch((e) => ({ hits: [] as SearchHit[], error: (e as Error).message })))), 20_000, []);
-  const hits = searches.flatMap((s) => s.hits);
-  if (!hits.length) {
-    const err = searches.map((s) => s.error).filter(Boolean)[0];
-    return { ran: false, queries, pagesRead: 0, offersFound: 0, problem: err ? "The search providers have used today's free allowance, so I couldn't search the web just now. These are the matches already in the funding database." : "The web search came back empty this time." };
-  }
-
-  // Interleave the three searches so one kind of funding doesn't crowd out the others.
-  const byQuery = searches.map((s) => s.hits);
-  const ordered: string[] = [];
-  for (let i = 0; i < 10; i++) for (const list of byQuery) if (list[i]) ordered.push(list[i].url);
-  const fresh: string[] = [];
-  for (const url of ordered) {
-    if (fresh.length >= PAGES_PER_SEARCH * 2) break;
+/** The pages worth reading from a search, skipping social sites and PDFs. */
+export function pickPages(hits: SearchHit[], n: number): string[] {
+  const out: string[] = [];
+  for (const h of hits) {
+    if (out.length >= n) break;
     try {
-      const u = new URL(url);
-      if (SKIP_HOSTS.test(u.hostname) || /\.pdf$/i.test(u.pathname) || fresh.includes(u.href)) continue;
-      fresh.push(u.href);
+      const u = new URL(h.url);
+      if (SKIP_HOSTS.test(u.hostname) || /\.pdf$/i.test(u.pathname) || out.includes(u.href)) continue;
+      out.push(u.href);
     } catch { /* skip bad URLs */ }
   }
-  const recent = await q.query<{ url: string }>(
-    `select url from sources where url = any($1) and fetched_at > now() - make_interval(days => $2)`,
-    [fresh, REREAD_DAYS],
-  );
-  const seen = new Set(recent.rows.map((r) => r.url));
-  const toRead = fresh.filter((u) => !seen.has(u)).slice(0, PAGES_PER_SEARCH);
+  return out;
+}
 
-  let pagesRead = 0;
-  let offersFound = 0;
-  await Promise.all(
-    toRead.map(async (url) => {
-      const left = stopAt - Date.now();
-      if (left < 5000) return;
-      const n = await withTimeout(readAndSave(q, url).catch(() => 0), left, 0);
-      pagesRead++;
-      offersFound += n;
-    }),
+function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return Promise.race([p, new Promise<T>((r) => setTimeout(() => r(fallback), Math.max(0, ms)))]);
+}
+
+/* ----------------------------------------------------------------- state */
+
+type Row = { profile_key: string; niche: string | null; tags: string[]; plan: PlannedSearch[]; next_index: number; searches: number; pages: number; found: number; planned_at: string };
+
+export function stateOf(r: Row | undefined): ScoutState | null {
+  if (!r) return null;
+  return { niche: r.niche, tags: r.tags, planned: r.plan.length, done: Math.min(r.next_index, r.plan.length), searches: r.searches, pages: r.pages, found: r.found };
+}
+
+export async function loadScout(q: Queryable, workspaceId: string): Promise<Row | undefined> {
+  const { rows } = await q.query<Row>(`select profile_key, niche, tags, plan, next_index, searches, pages, found, planned_at from founder_scouts where workspace_id = $1`, [workspaceId]);
+  return rows[0];
+}
+
+/**
+ * Makes sure the founder has a plan with searches left. A new or changed story gets a
+ * new plan; `extend` adds a fresh set of searches once the current plan is used up.
+ */
+export async function ensurePlan(q: Queryable, workspaceId: string, intake: Intake, story: string, extend: boolean): Promise<Row> {
+  const key = profileKey(intake);
+  const cur = await loadScout(q, workspaceId);
+  const exhausted = cur ? cur.next_index >= cur.plan.length : true;
+  if (cur && cur.profile_key === key && (!exhausted || !extend)) return cur;
+  const sameFounder = cur && cur.profile_key === key;
+  const plan = await planHunt(intake, story, sameFounder ? cur.plan.map((s) => s.query) : []);
+  if (sameFounder) {
+    const { rows } = await q.query<Row>(
+      `update founder_scouts set plan = plan || $2::jsonb, niche = coalesce($3, niche), tags = case when cardinality($4::text[]) > 0 then $4 else tags end, planned_at = now(), updated_at = now()
+        where workspace_id = $1 returning profile_key, niche, tags, plan, next_index, searches, pages, found, planned_at`,
+      [workspaceId, JSON.stringify(plan.searches), plan.niche, plan.tags],
+    );
+    return rows[0];
+  }
+  // A new founder story starts over, and drops links made for the old one.
+  await q.query(`delete from scout_hits where workspace_id = $1`, [workspaceId]);
+  const { rows } = await q.query<Row>(
+    `insert into founder_scouts (workspace_id, profile_key, niche, tags, plan, next_index, searches, pages, found)
+     values ($1, $2, $3, $4, $5, 0, 0, 0, 0)
+     on conflict (workspace_id) do update set profile_key = excluded.profile_key, niche = excluded.niche, tags = excluded.tags,
+       plan = excluded.plan, next_index = 0, searches = 0, pages = 0, found = 0, planned_at = now(), updated_at = now()
+     returning profile_key, niche, tags, plan, next_index, searches, pages, found, planned_at`,
+    [workspaceId, key, plan.niche, plan.tags, JSON.stringify(plan.searches)],
   );
-  return { ran: true, queries, pagesRead, offersFound };
+  return rows[0];
+}
+
+/* ----------------------------------------------------------------- round */
+
+export type RoundResult = { ran: number; pages: number; linked: number; problem?: string };
+
+/**
+ * Runs the next few searches in the founder's plan within `budgetMs`: search, read the
+ * best pages, save everything and link it to the founder.
+ */
+export async function runRound(q: Queryable, workspaceId: string, plan: "free" | "pro", budgetMs: number): Promise<RoundResult> {
+  const stopAt = Date.now() + budgetMs;
+  if (!process.env.ANTHROPIC_API_KEY) {
+    return { ran: 0, pages: 0, linked: 0, problem: "Claude isn't connected on this server, so I can't read new pages yet. These are the matches already in the funding database." };
+  }
+  // Claim the next searches, so two open tabs don't run the same ones.
+  const claimed = await q.query<{ plan: PlannedSearch[]; from_index: number }>(
+    `with old as (select plan, next_index from founder_scouts where workspace_id = $1 for update)
+     update founder_scouts f set next_index = least(old.next_index + $2, jsonb_array_length(old.plan)), updated_at = now()
+       from old where f.workspace_id = $1
+     returning old.plan, old.next_index as from_index`,
+    [workspaceId, SEARCHES_PER_ROUND],
+  );
+  const row = claimed.rows[0];
+  if (!row) return { ran: 0, pages: 0, linked: 0 };
+  const asks = row.plan.slice(row.from_index, row.from_index + SEARCHES_PER_ROUND);
+  if (!asks.length) return { ran: 0, pages: 0, linked: 0 };
+
+  let ran = 0;
+  let outOfAllowance = false;
+  const results = await withTimeout(
+    Promise.all(asks.map(async (a) => {
+      const cached = await q.query(`select 1 from search_cache where query = $1 and created_at > now() - make_interval(days => $2)`, [a.query, CACHE_DAYS]);
+      if (!cached.rows.length && !(await takeProviderCall(q, `founder:${workspaceId}`, FOUNDER_DAILY_SEARCHES[plan]))) { outOfAllowance = true; return { a, hits: [] as SearchHit[] }; }
+      const r = await cachedSearch(q, a).catch((e) => ({ hits: [] as SearchHit[], error: (e as Error).message }));
+      if (r.hits.length) ran++;
+      else if ("error" in r && r.error) outOfAllowance = true;
+      return { a, hits: r.hits };
+    })),
+    20_000,
+    [] as { a: PlannedSearch; hits: SearchHit[] }[],
+  );
+  if (!results.length || (ran === 0 && outOfAllowance)) {
+    // Give the searches back so the gardener can run them tonight.
+    await q.query(`update founder_scouts set next_index = $2, updated_at = now() - interval '1 hour' where workspace_id = $1`, [workspaceId, row.from_index]);
+    return { ran: 0, pages: 0, linked: 0, problem: "Today's free search allowance is used up, so I'll carry on searching for you tonight. Here's everything found so far." };
+  }
+
+  const pages = results.flatMap(({ a, hits }) => pickPages(hits, PAGES_PER_SEARCH).map((url) => ({ url, lane: LANES[a.lane] })));
+  let read = 0;
+  let linked = 0;
+  await Promise.all(pages.map(async ({ url, lane }) => {
+    const left = stopAt - Date.now();
+    if (left < 4000) return;
+    const r = await withTimeout(harvestPage(q, url, { workspaceId, lane }).catch(() => null), left, null);
+    if (r?.read) read++;
+    linked += r?.linked ?? 0;
+  }));
+  await q.query(
+    `update founder_scouts set searches = searches + $2, pages = pages + $3, found = found + $4, updated_at = now() where workspace_id = $1`,
+    [workspaceId, ran, read, linked],
+  );
+  return { ran, pages: read, linked };
 }

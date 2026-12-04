@@ -3,6 +3,10 @@ import type { ReactNode } from "react";
 import { Logo, TAGLINE } from "@/components/Logo";
 import { CountUp, Reveal } from "@/components/motion";
 import { PartnerMark, PartnerNote } from "@/components/partner";
+import { liveOpportunities, MIN_TO_SHOW, type Opportunity } from "@/lib/funding/opportunities";
+
+/** Live opportunities come from the funding database; the page is rebuilt at most once an hour. */
+export const revalidate = 3600;
 
 /* ---------- small building blocks ---------- */
 
@@ -274,7 +278,80 @@ const FAQ = [
   },
 ];
 
-export default function Home() {
+/* ---------- live opportunities, straight from the funding database ---------- */
+
+function fmtDay(iso: string) {
+  return new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+function OpportunityCard({ o }: { o: Opportunity }) {
+  const soon = o.daysLeft <= 14;
+  return (
+    <a
+      href={o.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="group flex h-full flex-col rounded-2xl border border-ink-100 bg-white p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-ink-200 hover:shadow-lift sm:p-6"
+    >
+      <div className="flex flex-wrap items-center gap-2 text-[12px] font-medium">
+        <span className="rounded-full bg-mint-50 px-2.5 py-1 text-mint-700">{o.kind}</span>
+        {o.equity === "none" && <span className="rounded-full bg-ink-50 px-2.5 py-1 text-ink-600">No equity taken</span>}
+        {o.equity === "takes" && <span className="rounded-full bg-ink-50 px-2.5 py-1 text-ink-600">Takes equity</span>}
+        {soon && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-800">{o.daysLeft <= 1 ? "Closes tomorrow" : `${o.daysLeft} days left`}</span>}
+      </div>
+      <h3 className="mt-4 font-display text-lg font-semibold leading-snug tracking-tight text-ink">{o.title}</h3>
+      <p className="mt-0.5 text-[13px] text-ink-400">{o.org}</p>
+      {o.summary && <p className="mt-3 line-clamp-3 text-[14px] leading-relaxed text-ink-600">{o.summary}</p>}
+      <dl className="mt-5 grid flex-1 content-end gap-2 border-t border-ink-100 pt-4 text-[13px]">
+        <div className="flex justify-between gap-4"><dt className="shrink-0 text-ink-400">Amount</dt><dd className="text-right font-medium text-ink">{o.amount}</dd></div>
+        <div className="flex justify-between gap-4"><dt className="shrink-0 text-ink-400">Deadline</dt><dd className="text-right font-medium text-ink">{fmtDay(o.deadline)}</dd></div>
+        <div className="flex justify-between gap-4"><dt className="shrink-0 text-ink-400">Who can apply</dt><dd className="text-right font-medium text-ink">{o.whoCanApply}</dd></div>
+      </dl>
+      <span className="mt-4 inline-flex items-center gap-1 text-[13px] font-medium text-mint-700">
+        Official page <span className="transition-transform duration-300 group-hover:translate-x-0.5">↗</span>
+      </span>
+    </a>
+  );
+}
+
+function LiveOpportunities({ items }: { items: Opportunity[] }) {
+  if (items.length < MIN_TO_SHOW) return null;
+  const checked = items.map((o) => o.checkedAt).filter(Boolean).sort().pop();
+  return (
+    <section id="opportunities" className="scroll-mt-20 border-t border-ink-100 bg-white">
+      <div className="wrap py-20 sm:py-24">
+        <Reveal className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+          <div className="max-w-2xl">
+            <p className="inline-flex items-center gap-2 text-[13px] font-medium text-mint-700">
+              <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-mint opacity-60" /><span className="relative inline-flex h-2 w-2 rounded-full bg-mint" /></span>
+              Live opportunities
+            </p>
+            <h2 className="mt-3 font-display text-4xl font-semibold leading-[1.05] tracking-tighter2 sm:text-5xl">Funding you can apply for right now.</h2>
+            <p className="mt-4 text-[17px] leading-relaxed text-ink-600">
+              Grants, accelerators and competitions taking applications today, soonest deadline first. Each one is read from its official page.
+            </p>
+          </div>
+          <Link href="/workspace" className="btn-primary group shrink-0 self-start !px-6 !py-3 md:self-auto">
+            See which ones fit you <span className="transition-transform duration-300 group-hover:translate-x-1"><Arrow /></span>
+          </Link>
+        </Reveal>
+        <Reveal group className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {items.map((o, k) => (
+            <div key={o.id} style={{ ["--i" as string]: k }} className="min-w-0">
+              <OpportunityCard o={o} />
+            </div>
+          ))}
+        </Reveal>
+        <p className="mt-8 text-[13px] leading-relaxed text-ink-400">
+          {checked ? `Checked ${fmtDay(checked.slice(0, 10))}. ` : ""}Rules and dates can change, so confirm on the official page before you apply. Sign up free and I&apos;ll show you which of these, and which others, you can actually go for.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+export default async function Home() {
+  const opportunities = await liveOpportunities();
   return (
     <div className="min-h-screen overflow-x-clip">
       {/* Nav */}
@@ -325,6 +402,9 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      {/* Live opportunities: straight after the hero */}
+      <LiveOpportunities items={opportunities} />
 
       {/* Facts */}
       <section className="border-y border-ink-100 bg-white">

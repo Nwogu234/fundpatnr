@@ -3,7 +3,7 @@
  * highlights, with an objective on every call because each search is one step
  * of a bigger job. Nothing else is set, so Exa's defaults apply.
  * Free plan: about $10 of credit a month, so callers should count each call
- * with useProvider() in lib/funding/db.ts.
+ * with takeProviderCall() in lib/funding/db.ts.
  */
 import Exa from "exa-js";
 import type { SearchHit, SearchProvider, SearchRequest } from "./types";

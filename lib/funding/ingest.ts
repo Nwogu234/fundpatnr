@@ -85,3 +85,77 @@ async function saveFunder(q: Queryable, f: FunderRecord, provider: string): Prom
 export function saveRecord(q: Queryable, rec: ReaderRecord, provider: string): Promise<string> {
   return rec.kind === "programme" ? saveProgramme(q, rec, provider) : saveFunder(q, rec, provider);
 }
+
+/** Saves one offer Claude found on a page, with its quotes as facts and its contact routes. */
+export async function saveOffer(
+  q: Queryable,
+  offer: import("./extract").ExtractedOffer,
+  pageUrl: string,
+  sourceId: number,
+  model: string,
+): Promise<string> {
+  const isoCodes = (xs: string[]) => xs.map((x) => x.trim().toUpperCase()).filter((x) => /^[A-Z]{2}$|^(EU|AFRICA|MENA|GLOBAL|ASIA|LATAM)$/.test(x));
+  let entityType: "programme" | "funder";
+  let id: string;
+  if (offer.kind === "programme") {
+    entityType = "programme";
+    const deadline = offer.deadline && /^\d{4}-\d{2}-\d{2}$/.test(offer.deadline) ? offer.deadline : undefined;
+    id = await saveProgramme(q, {
+      kind: "programme",
+      sourceKey: `${new URL(pageUrl).hostname}-${offer.name}`,
+      title: offer.name,
+      category: offer.category as ProgrammeRecord["category"],
+      funderName: offer.funder_name ?? undefined,
+      url: pageUrl,
+      summary: offer.summary,
+      eligibility: offer.how_to_apply ?? undefined,
+      investsIn: isoCodes(offer.countries),
+      impactMarkets: isoCodes(offer.impact_markets),
+      sectors: offer.sectors.map((s) => s.toLowerCase()),
+      currency: offer.currency ?? undefined,
+      amountMin: offer.amount_min ?? undefined,
+      amountMax: offer.amount_max ?? undefined,
+      equityTaken: offer.equity_taken ?? undefined,
+      deadline,
+      rolling: offer.rolling,
+      status: deadline && deadline < new Date().toISOString().slice(0, 10) ? "closed" : "open",
+    }, "web");
+  } else {
+    entityType = "funder";
+    id = await saveFunder(q, {
+      kind: "funder",
+      sourceKey: offer.name,
+      name: offer.name,
+      category: offer.category as FunderRecord["category"],
+      website: new URL(pageUrl).origin,
+      summary: offer.summary,
+      investsIn: isoCodes(offer.countries),
+      sectors: offer.sectors.map((s) => s.toLowerCase()),
+      url: pageUrl,
+    }, "web");
+    const min = await toUsdGbp(q, offer.amount_min, offer.currency);
+    const max = await toUsdGbp(q, offer.amount_max, offer.currency);
+    await q.query(
+      `update funders set stages = $2, cheque_currency = coalesce($3, cheque_currency), cheque_min = coalesce($4, cheque_min),
+         cheque_max = coalesce($5, cheque_max), cheque_min_usd = coalesce($6, cheque_min_usd), cheque_max_usd = coalesce($7, cheque_max_usd),
+         cheque_min_gbp = coalesce($8, cheque_min_gbp), cheque_max_gbp = coalesce($9, cheque_max_gbp),
+         how_to_apply = coalesce($10, how_to_apply), impact_markets = $11 where id = $1`,
+      [id, offer.stages, offer.currency, offer.amount_min, offer.amount_max, min.usd, max.usd, min.gbp, max.gbp, offer.how_to_apply, isoCodes(offer.impact_markets)],
+    );
+  }
+  for (const ev of offer.evidence.slice(0, 12)) {
+    const value = (offer as Record<string, unknown>)[ev.field] ?? ev.quote;
+    await recordFact(q, { entityType, entityId: id, field: ev.field, value, sourceId, quote: ev.quote, confidence: 0.7, extractedBy: model });
+  }
+  for (const c of offer.contact.slice(0, 5)) {
+    await q.query(
+      `insert into contact_routes (funder_id, kind, value, consent_note, source_id, verified_at)
+       select fid, $2, $3, 'published on the funder''s own page', $4, now()
+       from (select coalesce((select funder_id from programmes where id::text = $1), (select id from funders where id::text = $1)) as fid) f
+       where fid is not null
+       on conflict do nothing`,
+      [id, c.kind, c.value.slice(0, 500), sourceId],
+    );
+  }
+  return id;
+}

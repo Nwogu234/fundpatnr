@@ -1,11 +1,19 @@
-name: Funding readers
+name: Funding engine
 
-# Nightly: read free public funding sources into the database.
-# On pull requests that change a reader: a dry run that saves nothing.
+# Free schedule that wakes the scout engine on fundpatnr.com. The work runs
+# on Vercel, where the API keys live; this only needs two repository secrets:
+#   CRON_SECRET  the same value as CRON_SECRET in Vercel
+#   APP_URL      https://fundpatnr.com
+# Pull requests that change the engine get a dry run that saves nothing.
 on:
   schedule:
-    - cron: "17 2 * * *"   # 02:17 UTC every night
+    - cron: "17 2 * * *"      # open-data readers, once a night
+    - cron: "*/30 0-6 * * *"  # gardener, every 30 minutes overnight (UTC)
   workflow_dispatch:
+    inputs:
+      task:
+        description: "readers or garden"
+        default: garden
   pull_request:
     paths:
       - "lib/funding/**"
@@ -16,13 +24,28 @@ permissions:
   contents: read
 
 concurrency:
-  group: funding-readers-${{ github.event_name }}
+  group: funding-engine-${{ github.event_name }}
   cancel-in-progress: false
 
 jobs:
-  read:
+  wake:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 8
+    steps:
+      - name: Call the engine
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ secrets.APP_URL }}
+          TASK: ${{ github.event.schedule == '17 2 * * *' && 'readers' || inputs.task || 'garden' }}
+        run: |
+          if [ -z "$CRON_SECRET" ] || [ -z "$APP_URL" ]; then echo "CRON_SECRET or APP_URL secret not set; skipping."; exit 0; fi
+          curl -sS --fail-with-body --max-time 320 -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/garden?task=$TASK"
+
+  dry-run:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,12 +53,4 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Dry run (pull requests)
-        if: github.event_name == 'pull_request'
-        run: npx tsx scripts/ingest.ts --dry-run --limit=20
-      - name: Read and save (nightly)
-        if: github.event_name != 'pull_request'
-        run: npx tsx scripts/ingest.ts
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          GRANTS_GOV_API_KEY: ${{ secrets.GRANTS_GOV_API_KEY }}
+      - run: npx tsx scripts/ingest.ts --dry-run --limit=20

@@ -42,9 +42,18 @@ const CHECKS: { key: string; run: () => Promise<string> }[] = [
   {
     key: "COMPANIES_HOUSE_API_KEY",
     run: async () => {
-      const auth = Buffer.from(`${process.env.COMPANIES_HOUSE_API_KEY}:`).toString("base64");
-      const res = await getJSON<{ total_results?: number }>("https://api.company-information.service.gov.uk/search/companies?q=angel%20investment&items_per_page=1", { headers: { Authorization: `Basic ${auth}` } });
-      return `${res.total_results ?? 0} companies matched "angel investment"`;
+      const key = (process.env.COMPANIES_HOUSE_API_KEY || "").trim();
+      const auth = Buffer.from(`${key}:`).toString("base64");
+      const res = await fetch("https://api.company-information.service.gov.uk/search/companies?q=angel+investment&items_per_page=1", {
+        headers: { Authorization: `Basic ${auth}`, Accept: "application/json" },
+        signal: AbortSignal.timeout(30000),
+      });
+      if (!res.ok) {
+        const why = (await res.text()).replace(/\s+/g, " ").slice(0, 200);
+        throw new Error(`${res.status} from Companies House (key is ${key.length} characters): ${why || "no details"}`);
+      }
+      const body = (await res.json()) as { total_results?: number };
+      return `${body.total_results ?? 0} companies matched "angel investment"`;
     },
   },
   {

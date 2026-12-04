@@ -165,10 +165,14 @@ function ruleSearches(intake: Intake): PlannedSearch[] {
 
 /* ---------------------------------------------------------------- search */
 
+/** The same search typed differently ("Drone  Angels" vs "drone angels") is one search. */
+export const searchKey = (query: string) => query.trim().toLowerCase().replace(/[“”"']/g, "").replace(/\s+/g, " ");
+
 export async function cachedSearch(q: Queryable, req: { query: string; objective: string }, share = 1): Promise<{ hits: SearchHit[]; error?: string; cached?: boolean }> {
+  const key = searchKey(req.query);
   const hit = await q.query<{ hits: SearchHit[] }>(
     `select hits from search_cache where query = $1 and created_at > now() - make_interval(days => $2)`,
-    [req.query, CACHE_DAYS],
+    [key, CACHE_DAYS],
   );
   if (hit.rows[0]) return { hits: hit.rows[0].hits, cached: true };
   const { hits, provider, errors } = await routedSearch(q, req, share);
@@ -176,7 +180,7 @@ export async function cachedSearch(q: Queryable, req: { query: string; objective
   await q.query(
     `insert into search_cache (query, provider, hits) values ($1, $2, $3)
      on conflict (query) do update set provider = excluded.provider, hits = excluded.hits, created_at = now()`,
-    [req.query, provider, JSON.stringify(hits)],
+    [key, provider, JSON.stringify(hits)],
   );
   return { hits };
 }
@@ -275,7 +279,7 @@ export async function runRound(q: Queryable, workspaceId: string, plan: "free" |
   let outOfAllowance = false;
   const results = await withTimeout(
     Promise.all(asks.map(async (a) => {
-      const cached = await q.query(`select 1 from search_cache where query = $1 and created_at > now() - make_interval(days => $2)`, [a.query, CACHE_DAYS]);
+      const cached = await q.query(`select 1 from search_cache where query = $1 and created_at > now() - make_interval(days => $2)`, [searchKey(a.query), CACHE_DAYS]);
       if (!cached.rows.length && !(await takeProviderCall(q, `founder:${workspaceId}`, FOUNDER_DAILY_SEARCHES[plan]))) { outOfAllowance = true; return { a, hits: [] as SearchHit[] }; }
       const r = await cachedSearch(q, a).catch((e) => ({ hits: [] as SearchHit[], error: (e as Error).message }));
       if (r.hits.length) ran++;

@@ -25,6 +25,13 @@ const ASKS = [
   { q: "government startup loan or development finance for small businesses in", objective: "Find official government or development-bank finance schemes for startups; pull amount, terms, eligibility and how to apply.", official: true },
 ];
 
+/** Searches run once for every niche a founder has searched in, so the next founder in that niche finds it all saved. */
+const NICHE_ASKS = [
+  { q: (t: string) => `${t} startup raises pre-seed or seed round led by`, objective: (t: string) => `Find news of ${t} startups raising pre-seed or seed money that names the investors.` },
+  { q: (t: string) => `angel investors and venture funds investing in ${t} startups`, objective: (t: string) => `Find angels' and funds' own pages showing they invest in ${t}; pull cheque size, stage, countries and how to pitch.` },
+  { q: (t: string) => `${PREFER_OFFICIAL} grants and competitions for ${t} startups`, objective: (t: string) => `Find official grant, prize and challenge pages open to ${t} startups; pull amount, eligibility, deadline and link.` },
+];
+
 export function discoveryJobs(day: number): { key: string; query: string; objective: string }[] {
   // 6 asks x 19 places = 114 searches; 24 a day covers everything in under 5 days.
   const all = ASKS.flatMap((a) => PLACES.map((p) => ({ a, p })));
@@ -96,6 +103,19 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
 
   const day = Math.floor(Date.now() / 86_400_000);
   for (const d of discoveryJobs(day)) await enqueue(q, "discover", { query: d.query, objective: d.objective }, { dedupeKey: d.key, priority: 20, once: true });
+
+  // Every niche founders have searched in gets its own searches, once ever (up to 12 new a day).
+  const niches = await q.query<{ tag: string }>(
+    `select tag from (select distinct lower(unnest(tags)) as tag from founder_scouts) t
+      where not exists (select 1 from work_queue w where w.dedupe_key = 'niche:' || t.tag || ':0')
+        and (select count(*) from work_queue where dedupe_key like 'niche:%' and created_at > now() - interval '1 day') < 12
+      limit 4`);
+  for (const { tag } of niches.rows) {
+    for (const [i, a] of NICHE_ASKS.entries()) {
+      await enqueue(q, "discover", { query: a.q(tag), objective: a.objective(tag) }, { dedupeKey: `niche:${tag}:${i}`, priority: 25, once: true });
+    }
+  }
+  if (niches.rows.length) log(`queued searches for new niches: ${niches.rows.map((r) => r.tag).join(", ")}`);
 
   const stopAt = Date.now() + opts.minutes * 60_000;
   let done = 0, failed = 0;

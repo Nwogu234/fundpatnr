@@ -145,9 +145,9 @@ export default function ScoutPage() {
   if (!ws.briefing)
     return (
       <EmptyState
-        title="Let's do your plan first"
+        title="Let's set up your profile first"
         body="I can't tell you who fits until I know what you're building, how far along you are and what the money is for. Without that, any list of investors is a guess."
-        action={<Link href="/workspace" className="btn-primary">Answer 4 questions</Link>}
+        action={<Link href="/workspace" className="btn-primary">Set up your profile</Link>}
       />
     );
 

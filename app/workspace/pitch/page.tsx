@@ -177,7 +177,8 @@ export default function PitchPage() {
       summary: sum?.sections?.length ? sum : w.summary,
       packGaps: { ...w.packGaps, deck: gaps },
     }));
-    celebrate("Your summary and deck are written. Look through the deck, then tell me what to change: you have 2 redesigns.", null, false);
+    const left = roundLimit - 1;
+    celebrate(`Your summary and deck are written. Look through the deck, then tell me what to change: you have ${left} redesign${left === 1 ? "" : "s"}.`, null, false);
   };
 
   const redesign = async () => {

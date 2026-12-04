@@ -51,8 +51,8 @@ export const TONES: SlideTone[] = ["light", "dark", "accent"];
 
 export const DEFAULT_DESIGN: DeckDesign = { theme: "ink", font: "modern" };
 
-/** Free founders get three versions of a deck: the first design and two redesigns. */
-export const DESIGN_ROUNDS = { free: 3, pro: 6 } as const;
+/** Free founders get two versions of a deck: the first design and one redesign. */
+export const DESIGN_ROUNDS = { free: 2, pro: 6 } as const;
 
 export function cleanDesign(d: unknown): DeckDesign {
   const o = (d && typeof d === "object" ? d : {}) as Record<string, unknown>;

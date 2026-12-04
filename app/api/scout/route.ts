@@ -6,6 +6,7 @@ import { aiMatchReasons } from "@/lib/ai";
 import { aiGate, logAi } from "@/lib/ai-gate";
 import { requireWorkspace, type WorkspaceAccess } from "@/lib/auth";
 import { db, env, postJSON } from "@/lib/server";
+import { loadCandidates } from "@/lib/funding/candidates";
 import type { BucketId, Channel, Intake, Stage, Target } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -135,6 +136,21 @@ export async function POST(req: NextRequest) {
     if (!logged) await logScout(workspaceId, "live", 0);
   }
 
+  // Real funding from the funding database, once the readers and gardener have filled it.
+  const pool = db();
+  if (pool) {
+    try {
+      const candidates = await loadCandidates(pool, intake);
+      if (candidates.length >= MIN_REAL_RESULTS) {
+        const results = rankTargets(candidates, intake, primary, secondary).slice(0, 40);
+        await logScout(workspaceId, "live", results.length);
+        return NextResponse.json({ source: "live", results: await withReasons(access, intake, results), note });
+      }
+    } catch (e) {
+      console.error("funding database lookup failed", e);
+    }
+  }
+
   // Demo / fallback: rank the illustrative dataset. "Fresh" scouting nudges scores slightly
   // so repeated scans feel live while staying explainable.
   let results = rankTargets(SEED_TARGETS, intake, primary, secondary).map((t) => ({ ...t, source: "demo" as const }));
@@ -149,6 +165,9 @@ export async function POST(req: NextRequest) {
 }
 
 const AI_REASON_COUNT = 6;
+
+/** Below this many real matches, show the demo list instead of a thin real one. */
+const MIN_REAL_RESULTS = 8;
 
 /** When Claude is on, it rewrites the fit notes for the top matches. Scores and order stay rule-based. */
 async function withReasons(access: WorkspaceAccess, intake: Intake, results: Target[]): Promise<Target[]> {

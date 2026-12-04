@@ -203,6 +203,12 @@ function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
   return Promise.race([p, new Promise<T>((r) => setTimeout(() => r(fallback), Math.max(0, ms)))]);
 }
 
+/** How many of today's web searches this founder has used. Resets at midnight UTC. */
+export async function searchAllowance(q: Queryable, workspaceId: string, plan: "free" | "pro"): Promise<{ used: number; cap: number; proCap: number; plan: "free" | "pro" }> {
+  const { rows } = await q.query<{ calls: number }>(`select calls from provider_usage where provider = $1 and day = current_date`, [`founder:${workspaceId}`]);
+  return { used: rows[0]?.calls ?? 0, cap: FOUNDER_DAILY_SEARCHES[plan], proCap: FOUNDER_DAILY_SEARCHES.pro, plan };
+}
+
 /* ----------------------------------------------------------------- state */
 
 type Row = { profile_key: string; niche: string | null; tags: string[]; plan: PlannedSearch[]; next_index: number; searches: number; pages: number; found: number; planned_at: string };
@@ -251,7 +257,7 @@ export async function ensurePlan(q: Queryable, workspaceId: string, intake: Inta
 
 /* ----------------------------------------------------------------- round */
 
-export type RoundResult = { ran: number; pages: number; linked: number; problem?: string };
+export type RoundResult = { ran: number; pages: number; linked: number; problem?: string; limited?: boolean };
 
 /**
  * Runs the next few searches in the founder's plan within `budgetMs`: search, read the
@@ -277,10 +283,11 @@ export async function runRound(q: Queryable, workspaceId: string, plan: "free" |
 
   let ran = 0;
   let outOfAllowance = false;
+  let founderLimit = false;
   const results = await withTimeout(
     Promise.all(asks.map(async (a) => {
       const cached = await q.query(`select 1 from search_cache where query = $1 and created_at > now() - make_interval(days => $2)`, [searchKey(a.query), CACHE_DAYS]);
-      if (!cached.rows.length && !(await takeProviderCall(q, `founder:${workspaceId}`, FOUNDER_DAILY_SEARCHES[plan]))) { outOfAllowance = true; return { a, hits: [] as SearchHit[] }; }
+      if (!cached.rows.length && !(await takeProviderCall(q, `founder:${workspaceId}`, FOUNDER_DAILY_SEARCHES[plan]))) { outOfAllowance = true; founderLimit = true; return { a, hits: [] as SearchHit[] }; }
       const r = await cachedSearch(q, a).catch((e) => ({ hits: [] as SearchHit[], error: (e as Error).message }));
       if (r.hits.length) ran++;
       else if ("error" in r && r.error) outOfAllowance = true;
@@ -292,7 +299,9 @@ export async function runRound(q: Queryable, workspaceId: string, plan: "free" |
   if (!results.length || (ran === 0 && outOfAllowance)) {
     // Give the searches back so the gardener can run them tonight.
     await q.query(`update founder_scouts set next_index = $2, updated_at = now() - interval '1 hour' where workspace_id = $1`, [workspaceId, row.from_index]);
-    return { ran: 0, pages: 0, linked: 0, problem: "Today's free search allowance is used up, so I'll carry on searching for you tonight. Here's everything found so far." };
+    return founderLimit
+      ? { ran: 0, pages: 0, linked: 0, limited: true }
+      : { ran: 0, pages: 0, linked: 0, problem: "The shared web search allowance is used up for today, so I'll carry on searching for you tonight. Here's everything found so far." };
   }
 
   const pages = results.flatMap(({ a, hits }) => pickPages(hits, PAGES_PER_SEARCH).map((url) => ({ url, lane: LANES[a.lane] })));

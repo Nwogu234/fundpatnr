@@ -32,7 +32,7 @@ const SCAN_STEPS = [
 const STEP_MS = 5000;
 
 type Allowance = { used: number; cap: number; proCap: number; plan: "free" | "pro" };
-type ScoutSummary = { niche: string | null; planned: number; done: number; searches: number; pages: number; found: number; checked: number; more: boolean; fromDatabase?: number; limited?: boolean; allowance?: Allowance } | null;
+type ScoutSummary = { niche: string | null; planned: number; done: number; searches: number; pages: number; found: number; checked: number; judged?: number; ruledOut?: number; more: boolean; fromDatabase?: number; limited?: boolean; allowance?: Allowance } | null;
 type ScoutResponse = { source?: "live" | "demo"; results?: Target[]; note?: string | null; error?: string; scout?: ScoutSummary };
 /** Rounds the page runs by itself while the founder is here. The rest finishes overnight. */
 const MAX_ROUNDS = 8;
@@ -380,6 +380,11 @@ function ScaleBar({ s, digging, isPro, onUpgrade }: { s: NonNullable<ScoutSummar
               ? `${s.done} of ${s.planned} planned searches done. I'll finish the rest tonight.`
               : `All ${s.planned} planned searches done. Press Search again and I'll plan new ones.`}
         </p>
+        {!!s.judged && (
+          <p className="mt-2 text-xs text-ink-400">
+            Claude has judged {s.judged} of these against your business model, customers, stage and company type{s.ruledOut ? `, and ruled out ${s.ruledOut} that can't fund you` : ""}. The score is its judgement, not a keyword match.
+          </p>
+        )}
         {s.allowance && (
           <p className="mt-2 text-xs text-ink-400">
             {Math.max(0, s.allowance.cap - s.allowance.used)} of your {s.allowance.cap} web searches left today, reset at midnight GMT.
@@ -413,6 +418,13 @@ function name(t: Target) {
   return t.name;
 }
 
+function sizeLabel(t: Target): string {
+  if (t.label === "Loan") return "Loan size";
+  if (t.label === "Prize or competition") return "Prize";
+  if (t.kind === "grant") return t.label && t.label !== "Grant" ? "Amount" : "Grant size";
+  return "Cheque size";
+}
+
 function TargetCard({ t, index, locked, added, onAdd, onUnlock }: { t: Target; index: number; locked: boolean; added: boolean; onAdd: (el: Element) => void; onUnlock: () => void }) {
   const match = t.match ?? 0;
   const tone = match >= 80 ? "text-mint-700 bg-mint-50" : match >= 65 ? "text-ink bg-ink-50" : "text-ink-600 bg-ink-50";
@@ -421,7 +433,7 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock }: { t: Target; i
       <div className={`flex flex-1 flex-col p-5 ${locked ? "pointer-events-none select-none blur-[5px]" : ""}`} aria-hidden={locked}>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-medium text-ink-400">{KIND_LABEL[t.kind]}</p>
+            <p className="text-xs font-medium text-ink-400">{t.label ?? KIND_LABEL[t.kind]}</p>
             <h3 className="mt-1 font-display text-lg font-semibold leading-snug">{t.name}</h3>
             <p className="text-sm text-ink-400">{t.org}</p>
           </div>
@@ -433,7 +445,7 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock }: { t: Target; i
 
         <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
           <div>
-            <dt className="text-xs text-ink-400">{t.kind === "grant" ? "Grant size" : "Cheque size"}</dt>
+            <dt className="text-xs text-ink-400">{sizeLabel(t)}</dt>
             <dd className="font-semibold">{amount(t)}</dd>
           </div>
           <div>
@@ -441,6 +453,9 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock }: { t: Target; i
             <dd className="font-semibold">{t.channel}</dd>
           </div>
         </dl>
+        {t.eligible === "after_incorporating" && (
+          <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">You&apos;d need to register a limited company before taking this money.</p>
+        )}
 
         {(t.why?.length || t.evidence?.length) ? (
           <div className="mt-4 rounded-xl bg-mint-50 p-3 text-sm">
@@ -496,7 +511,7 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock }: { t: Target; i
       {locked && (
         <button onClick={onUnlock} className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/50 px-6 text-center text-ink">
           <span className="grid h-10 w-10 place-items-center rounded-full bg-ink text-white"><LockIcon /></span>
-          <span className="text-xs font-medium text-ink-400">{KIND_LABEL[t.kind]} · {t.match ?? 0}% fit</span>
+          <span className="text-xs font-medium text-ink-400">{t.label ?? KIND_LABEL[t.kind]} · {t.match ?? 0}% fit</span>
           {t.why?.[0] && <span className="max-w-[16rem] text-sm font-medium leading-snug">{t.why[0]}</span>}
           <span className="text-sm font-semibold text-mint-700">See who it is with Pro</span>
         </button>

@@ -7,7 +7,8 @@ import { requireWorkspace, type WorkspaceAccess } from "@/lib/auth";
 import { FREE_MATCH_LIMIT } from "@/lib/limits";
 import { db, env, postJSON } from "@/lib/server";
 import { loadCandidates } from "@/lib/funding/candidates";
-import { ENOUGH_IN_DATABASE, ensurePlan, linkFromDatabase, loadScout, runRound, searchAllowance, stateOf } from "@/lib/funding/live-scout";
+import { ENOUGH_IN_DATABASE, ensurePlan, linkFromDatabase, loadScout, profileKey, runRound, searchAllowance, stateOf } from "@/lib/funding/live-scout";
+import { judgeAndRank } from "@/lib/funding/judge";
 import { backfillAmounts, refreshFx } from "@/lib/funding/fx";
 import type { BucketId, Channel, Intake, Stage, Target } from "@/lib/types";
 
@@ -153,13 +154,14 @@ export async function POST(req: NextRequest) {
   if ((await refreshFx(pool)) > 0) await backfillAmounts(pool);
   let scout: ScoutSummary | null = null;
   let tags: string[] = [];
+  let story = "";
   let ranRound = false;
   let fromDatabase = 0;
   let limited = false;
 
   if (access.mode === "auth" && workspaceId) {
     try {
-      const story = await storyOf(pool, workspaceId);
+      story = await storyOf(pool, workspaceId);
       let row = await ensurePlan(pool, workspaceId, intake, story, !!body.fresh && !body.more);
       tags = row.tags;
       // The shared database first: link every niche match already saved. Only search the web
@@ -181,7 +183,7 @@ export async function POST(req: NextRequest) {
       const st = stateOf(row)!;
       const { rows } = await pool.query<{ n: number }>(`select count(*)::int as n from scout_hits where workspace_id = $1`, [workspaceId]);
       const allowance = await searchAllowance(pool, workspaceId, access.plan);
-      scout = { niche: st.niche, planned: st.planned, done: st.done, searches: st.searches, pages: st.pages, found: rows[0]?.n ?? 0, checked: 0, more: !fromDatabase && !limited && st.done < st.planned && !note, fromDatabase, limited, allowance };
+      scout = { niche: st.niche, planned: st.planned, done: st.done, searches: st.searches, pages: st.pages, found: rows[0]?.n ?? 0, checked: 0, judged: 0, ruledOut: 0, more: !fromDatabase && !limited && st.done < st.planned && !note, fromDatabase, limited, allowance };
     } catch (e) {
       console.error("founder search failed", e);
       note = "The live web search hit a problem this time. These are the matches already in the funding database.";
@@ -192,19 +194,36 @@ export async function POST(req: NextRequest) {
   try {
     const all = await loadCandidates(pool, intake, workspaceId);
     if (scout) scout.checked = all.length;
-    results = rankTargets(all, intake, primary, secondary, tags).slice(0, 60);
+    results = rankTargets(all, intake, primary, secondary, tags);
   } catch (e) {
     console.error("funding database lookup failed", e);
     return NextResponse.json({ error: "I couldn't reach the funding database just now. Your current list is still here." }, { status: 503 });
   }
+  if (access.mode === "auth" && workspaceId) {
+    // Claude ranks the shortlist against the founder's whole profile. Saved judgements are reused,
+    // so each round only pays for funders it hasn't seen.
+    try {
+      const allowAi = !(await aiGate(access));
+      const outcome = await judgeAndRank(pool, {
+        workspaceId, profileKey: profileKey(intake), intake, niche: scout?.niche ?? null, story, allowAi,
+        timeoutMs: Math.min(45_000, 112_000 - (Date.now() - started)),
+      }, results);
+      if (outcome.judgedNow) await logAi(access, "matches", true);
+      results = outcome.results;
+      if (scout) { scout.judged = outcome.judged; scout.ruledOut = outcome.ruledOut; }
+    } catch (e) {
+      console.error("ranking with Claude failed", e);
+    }
+  }
+  results = results.slice(0, 60);
   if (!body.more) await logScout(workspaceId, "live", results.length);
-  // Claude's notes on the top matches: on the first and last round only, to save calls.
-  const notes = !body.more || (ranRound && !scout?.more) ? await withReasons(access, intake, results) : results;
-  return NextResponse.json({ source: "live", results: forPlan(access, notes), note, scout });
+  return NextResponse.json({ source: "live", results: forPlan(access, results), note, scout });
 }
 
 type ScoutSummary = {
-  niche: string | null; planned: number; done: number; searches: number; pages: number; found: number; checked: number; more: boolean;
+  niche: string | null; planned: number; done: number; searches: number; pages: number; found: number; checked: number;
+  /** Matches Claude has judged against this founder's profile, and how many it ruled out. */
+  judged: number; ruledOut: number; more: boolean;
   fromDatabase: number; limited: boolean; allowance: { used: number; cap: number; proCap: number; plan: "free" | "pro" };
 };
 

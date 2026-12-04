@@ -15,7 +15,7 @@ import { readPage } from "./reader";
 /** Claude page reads per day, shared by the gardener and founder searches. About $0.002 each. */
 export const EXTRACT_DAILY_CAP = 400;
 /** Background filling stops here, so founders searching live always have reads left. */
-const BACKGROUND_EXTRACT_CAP = 300;
+export const BACKGROUND_EXTRACT_CAP = 300;
 
 export type HarvestContext = { workspaceId: string; lane: string };
 export type HarvestResult = { read: boolean; offers: number; deals: number; linked: number };
@@ -23,6 +23,9 @@ export type HarvestResult = { read: boolean; offers: number; deals: number; link
 const INVESTOR_CATEGORY: Record<ExtractedDeal["investors"][number]["type"], string> = {
   angel: "angel", vc: "vc", corporate: "corporate", accelerator: "accelerator", government: "public_finance", other: "vc",
 };
+
+/** Names that aren't a findable investor ("angels", "undisclosed investors"). */
+export const GENERIC_INVESTOR = /^(the )?(angels?|business angels|angel investors|investors?|undisclosed( investors)?|others?|existing investors|various( investors)?|private investors|family offices?|high[- ]net[- ]worth individuals|strategic investors)$/i;
 
 function dealYear(d: string | null): string | null {
   const m = d?.match(/^(\d{4})/);
@@ -46,7 +49,7 @@ async function saveDeals(q: Queryable, deals: ExtractedDeal[], sourceId: number)
     const reason = `Backed ${d.company}${d.round ? `'s ${d.round.toLowerCase()} round` : ""}${year ? ` (${year})` : ""}: ${d.company_what}`;
     for (const inv of d.investors.slice(0, 8)) {
       const name = inv.name.trim();
-      if (name.length < 2 || name.length > 120) continue;
+      if (name.length < 2 || name.length > 120 || GENERIC_INVESTOR.test(name)) continue;
       try {
         const r = await q.query<{ id: string }>(
           `insert into funders (slug, name, category, sectors, stages, last_verified_at)

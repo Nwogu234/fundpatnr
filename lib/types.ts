@@ -86,9 +86,19 @@ export interface Target {
   /** Why this one fits this founder specifically, from their own search. */
   why?: string[];
   /** Deals that back up the fit: "SkyX · seed · 2025", with the article. */
-  evidence?: { label: string; url?: string }[];
+  evidence?: { label: string; what?: string; url?: string }[];
   /** Found by this founder's own deep search. */
   foundForYou?: boolean;
+  /** What the money really is, in words ("Government investment fund", "Grant"), when known. */
+  label?: string;
+  /** How the record was filed in the funding database (vc, grant, public_finance...). */
+  category?: string;
+  /** Where it funds founders (ISO codes or regions; empty means anywhere). */
+  places?: string[];
+  /** Whether this founder can take this money: yes, after registering a company, or unclear. */
+  eligible?: "yes" | "after_incorporating" | "unclear";
+  /** Claude has judged this one against the founder's whole profile. */
+  judged?: boolean;
 }
 
 export type OutreachStatus = "Draft" | "Queued" | "Sent / Applied" | "Reply / Meeting";

@@ -32,7 +32,7 @@ const SCAN_STEPS = [
 const STEP_MS = 5000;
 
 type Allowance = { used: number; cap: number; proCap: number; plan: "free" | "pro" };
-type ScoutSummary = { niche: string | null; planned: number; done: number; searches: number; pages: number; found: number; checked: number; judged?: number; ruledOut?: number; more: boolean; fromDatabase?: number; limited?: boolean; allowance?: Allowance } | null;
+type ScoutSummary = { niche: string | null; planned: number; done: number; searches: number; pages: number; found: number; checked: number; judged?: number; ruledOut?: number; strong?: number; more: boolean; fromDatabase?: number; limited?: boolean; allowance?: Allowance } | null;
 type ScoutResponse = { source?: "live" | "demo"; results?: Target[]; note?: string | null; error?: string; scout?: ScoutSummary };
 /** Rounds the page runs by itself while the founder is here. The rest finishes overnight. */
 const MAX_ROUNDS = 8;
@@ -382,7 +382,7 @@ function ScaleBar({ s, digging, isPro, onUpgrade }: { s: NonNullable<ScoutSummar
         </p>
         {!!s.judged && (
           <p className="mt-2 text-xs text-ink-400">
-            Claude has judged {s.judged} of these against your business model, customers, stage and company type{s.ruledOut ? `, and ruled out ${s.ruledOut} that can't fund you` : ""}. The score is its judgement, not a keyword match.
+            Claude has judged {s.judged} of these against your business model, customers, stage and company type{s.ruledOut ? `, and ruled out ${s.ruledOut} that don't fit or can't fund you` : ""}. {s.strong ? `${s.strong} look like strong fits (65% or more).` : "None is a strong fit yet, so I'll keep searching for funders who back businesses like yours."} The score is Claude's judgement, not a keyword match.
           </p>
         )}
         {s.allowance && (

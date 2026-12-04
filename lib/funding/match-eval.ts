@@ -55,9 +55,11 @@ const SAYS_STRONG = /\b(strong fit|great fit|ideal|perfect fit|excellent fit)\b/
 
 export type Check = { name: string; pass: boolean; detail: string };
 export type EvalResult = {
-  profile: string; title: string; candidates: number; judged: number; ruledOut: number; ms: number;
+  profile: string; title: string; candidates: number; judged: number; ruledOut: number; strong: number; ms: number;
   before: { name: string; label: string; match: number }[];
   after: { name: string; label: string; match: number; eligible?: string; why: string }[];
+  /** Everything Claude judged, best first, for reading the reasons. */
+  judgedAll: string[];
   checks: Check[]; pass: boolean;
 };
 
@@ -94,9 +96,10 @@ export async function runEval(q: Queryable, p: EvalProfile, timeoutMs: number): 
   const top = outcome.results.slice(0, 10);
   const c = checks(p, top, outcome.results);
   return {
-    profile: p.id, title: p.title, candidates: pool.length, judged: outcome.judged, ruledOut: outcome.ruledOut, ms: Date.now() - started,
+    profile: p.id, title: p.title, candidates: pool.length, judged: outcome.judged, ruledOut: outcome.ruledOut, strong: outcome.strong, ms: Date.now() - started,
     before: ranked.slice(0, 5).map((t) => ({ name: t.name, label: t.label ?? t.kind, match: t.match ?? 0 })),
     after: top.map((t) => ({ name: t.name, label: t.label ?? t.kind, match: t.match ?? 0, eligible: t.eligible, why: t.fitNotes?.[0] ?? "" })),
+    judgedAll: outcome.results.filter((t) => t.judged).map((t) => `${t.match} ${t.name} [${t.label}${t.eligible === "after_incorporating" ? ", needs company" : ""}]: ${t.fitNotes?.[0] ?? ""}`),
     checks: c, pass: c.every((x) => x.pass),
   };
 }

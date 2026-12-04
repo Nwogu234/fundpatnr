@@ -416,6 +416,15 @@ create table if not exists scout_hits (
   created_at    timestamptz not null default now(),
   primary key (workspace_id, entity_type, entity_id)
 );
+-- Claude Haiku's quick 0-10 screen of a funder for one founder, which picks what gets judged in depth.
+create table if not exists fit_screens (
+  workspace_id  uuid not null references workspaces(id) on delete cascade,
+  target_id     text not null,
+  profile_key   text not null,
+  score         int not null,
+  created_at    timestamptz not null default now(),
+  primary key (workspace_id, target_id)
+);
 -- When a funder's own site was last looked for, to fill in thesis, stages, cheque and geography.
 alter table funders add column if not exists enriched_at timestamptz;
 -- Claude's judgement of how well one funder or programme fits one founder, so each pair is judged once.

@@ -183,7 +183,7 @@ export async function POST(req: NextRequest) {
       const st = stateOf(row)!;
       const { rows } = await pool.query<{ n: number }>(`select count(*)::int as n from scout_hits where workspace_id = $1`, [workspaceId]);
       const allowance = await searchAllowance(pool, workspaceId, access.plan);
-      scout = { niche: st.niche, planned: st.planned, done: st.done, searches: st.searches, pages: st.pages, found: rows[0]?.n ?? 0, checked: 0, judged: 0, ruledOut: 0, more: !fromDatabase && !limited && st.done < st.planned && !note, fromDatabase, limited, allowance };
+      scout = { niche: st.niche, planned: st.planned, done: st.done, searches: st.searches, pages: st.pages, found: rows[0]?.n ?? 0, checked: 0, judged: 0, ruledOut: 0, strong: 0, more: !fromDatabase && !limited && st.done < st.planned && !note, fromDatabase, limited, allowance };
     } catch (e) {
       console.error("founder search failed", e);
       note = "The live web search hit a problem this time. These are the matches already in the funding database.";
@@ -210,7 +210,7 @@ export async function POST(req: NextRequest) {
       }, results);
       if (outcome.judgedNow) await logAi(access, "matches", true);
       results = outcome.results;
-      if (scout) { scout.judged = outcome.judged; scout.ruledOut = outcome.ruledOut; }
+      if (scout) { scout.judged = outcome.judged; scout.ruledOut = outcome.ruledOut; scout.strong = outcome.strong; }
     } catch (e) {
       console.error("ranking with Claude failed", e);
     }
@@ -223,7 +223,7 @@ export async function POST(req: NextRequest) {
 type ScoutSummary = {
   niche: string | null; planned: number; done: number; searches: number; pages: number; found: number; checked: number;
   /** Matches Claude has judged against this founder's profile, and how many it ruled out. */
-  judged: number; ruledOut: number; more: boolean;
+  judged: number; ruledOut: number; strong: number; more: boolean;
   fromDatabase: number; limited: boolean; allowance: { used: number; cap: number; proCap: number; plan: "free" | "pro" };
 };
 

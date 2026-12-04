@@ -9,7 +9,8 @@ import { TAGLINE } from "@/components/Logo";
 import { downloadPptx, SlideView, SummaryPage } from "@/components/pitch-docs";
 import { FREE_EXPORT_LIMIT, useWorkspace } from "@/lib/store";
 import { buildGrantAnswers, buildPitchSlides, buildSummary, TEMPLATES, unfilled } from "@/lib/templates";
-import type { GrantBrief, InvestorSummary, PitchFacts, Slide } from "@/lib/types";
+import { cleanDesign, DEFAULT_DESIGN, DESIGN_ROUNDS, FONT_IDS, FONTS, LAYOUT_IDS, LAYOUTS, slideStyle, THEME_IDS, THEMES } from "@/lib/deck-design";
+import type { DeckDesign, DeckVersion, GrantBrief, InvestorSummary, PitchFacts, Slide, SlideLayout, SlideTone } from "@/lib/types";
 
 type Tab = "story" | "summary" | "deck" | "grant" | "vault";
 type PackKey = "slides" | "grantAnswers";
@@ -55,6 +56,18 @@ const FACT_FIELDS: { key: keyof PitchFacts; label: string; hint: string; rows?: 
 const DECK_LINES = ["Reading your story…", "Finding the strongest proof you've got…", "Writing one idea per slide…", "Checking every number came from you…"];
 const GRANT_LINES = ["Reading the application form…", "Matching your story to each question…", "Writing to the word limits…", "Checking every number came from you…"];
 const QUICK_REWRITES = ["Shorter", "More specific", "Plainer words", "Stronger opening line"];
+const REDESIGN_LINES = ["Reading your feedback…", "Trying colours and layouts…", "Redesigning every slide…", "Checking every number came from you…"];
+const QUICK_FEEDBACK = ["Bolder and more colourful", "Cleaner and more minimal", "Warmer colours", "Make the numbers bigger", "Add a customer quote slide", "More visual, fewer words"];
+const LAYOUT_NAMES: Record<SlideLayout, string> = {
+  title: "Cover",
+  statement: "Big statement",
+  points: "Headline and points",
+  big_number: "Big number",
+  split: "Split panel",
+  quote: "Quote",
+  steps: "Steps",
+  cards: "Cards",
+};
 
 const words = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
 const filledFacts = (f?: PitchFacts) => (f ? Object.values(f).filter((v) => v.trim()).length : 0);
@@ -65,7 +78,8 @@ export default function PitchPage() {
   const [tab, setTab] = useState<Tab | null>(null);
   const [printing, setPrinting] = useState<null | Printable>(null);
   const [openSlide, setOpenSlide] = useState<number | null>(null);
-  const [writing, setWriting] = useState<null | "deck" | "grant">(null);
+  const [writing, setWriting] = useState<null | "deck" | "grant" | "redesign">(null);
+  const [feedback, setFeedback] = useState("");
   const [rewriting, setRewriting] = useState<string | null>(null);
 
   // Build editable packs from the intake on first visit.
@@ -112,6 +126,10 @@ export default function PitchPage() {
   const summary: InvestorSummary = ws.summary ?? buildSummary(ws.intake);
   const founderLine = [ws.intake.founderName.trim() || "[Your name]", ws.intake.location.trim()].filter(Boolean).join(" · ");
   const deckWritten = slides.some((x) => x.by === "ai");
+  const design: DeckDesign = ws.deckDesign ?? DEFAULT_DESIGN;
+  const versions = ws.deckVersions ?? [];
+  const roundLimit = DESIGN_ROUNDS[ws.plan === "pro" ? "pro" : "free"];
+  const roundsLeft = Math.max(0, roundLimit - versions.length);
   const company = ws.intake.companyName || "Your company";
   const exportsLeft = Math.max(0, FREE_EXPORT_LIMIT - ws.exportsUsed);
 
@@ -149,9 +167,44 @@ export default function PitchPage() {
     if (!data || !Array.isArray(data.slides)) return;
     const gaps = Array.isArray(data.gaps) ? (data.gaps as string[]) : [];
     const sum = data.summary as InvestorSummary | undefined;
-    update((w) => ({ ...w, slides: data.slides as Slide[], summary: sum?.sections?.length ? sum : w.summary, packGaps: { ...w.packGaps, deck: gaps } }));
-    celebrate("Your summary and deck are written. Read them out loud once: anything you wouldn't say to an investor, change.", null, false);
+    const newDesign = cleanDesign(data.design);
+    const first: DeckVersion = { id: crypto.randomUUID(), round: 1, createdAt: new Date().toISOString(), design: newDesign, slides: data.slides as Slide[] };
+    update((w) => ({
+      ...w,
+      slides: data.slides as Slide[],
+      deckDesign: newDesign,
+      deckVersions: [first],
+      summary: sum?.sections?.length ? sum : w.summary,
+      packGaps: { ...w.packGaps, deck: gaps },
+    }));
+    celebrate("Your summary and deck are written. Look through the deck, then tell me what to change: you have 2 redesigns.", null, false);
   };
+
+  const redesign = async () => {
+    const fb = feedback.trim();
+    if (!fb) {
+      say("Tell me what to change first, for example “warmer colours and bigger numbers”.");
+      return;
+    }
+    setWriting("redesign");
+    const data = await post({ kind: "redesign", slides, design, feedback: fb });
+    setWriting(null);
+    if (!data || !Array.isArray(data.slides)) return;
+    const next = cleanDesign(data.design);
+    const v: DeckVersion = { id: crypto.randomUUID(), round: versions.length + 1, createdAt: new Date().toISOString(), feedback: fb, design: next, slides: data.slides as Slide[] };
+    update((w) => ({ ...w, slides: data.slides as Slide[], deckDesign: next, deckVersions: [...(w.deckVersions ?? []), v] }));
+    setFeedback("");
+    setOpenSlide(null);
+    say(typeof data.note === "string" && data.note ? data.note : "Redesigned. Have a look.");
+  };
+
+  const restore = (v: DeckVersion) => {
+    update((w) => ({ ...w, slides: v.slides, deckDesign: v.design }));
+    setOpenSlide(null);
+    say(`Back to version ${v.round}. Your next redesign starts from this one.`);
+  };
+
+  const setDesign = (patch: Partial<DeckDesign>) => update((w) => ({ ...w, deckDesign: { ...(w.deckDesign ?? DEFAULT_DESIGN), ...patch } }));
 
   const writeGrant = async () => {
     if (grant.some((x) => x.by === "ai") && !confirm("Write fresh answers? Your edits on the current ones will be replaced.")) return;
@@ -198,7 +251,7 @@ export default function PitchPage() {
   const pptx = async () => {
     if (!consumeExport()) return;
     try {
-      await downloadPptx(slides, company, founderLine);
+      await downloadPptx(slides, company, founderLine, design);
       say("Downloaded. It opens in PowerPoint, Keynote, Google Slides and Canva, so you can add your logo and photos.");
     } catch {
       say("I couldn't build the PowerPoint file. Save PDF still works.");
@@ -214,7 +267,7 @@ export default function PitchPage() {
     update((w) => ({
       ...w,
       [key]: key === "slides" ? buildPitchSlides(w.intake, w.briefing) : buildGrantAnswers(w.intake),
-      ...(key === "slides" ? { summary: buildSummary(w.intake) } : {}),
+      ...(key === "slides" ? { summary: buildSummary(w.intake), deckVersions: [] } : {}),
       packGaps: { ...w.packGaps, [key === "slides" ? "deck" : "grant"]: [] },
     }));
   };
@@ -384,7 +437,14 @@ export default function PitchPage() {
         </div>
       )}
 
-      {activeTab === "deck" && writing !== "deck" && (
+      {activeTab === "deck" && writing === "redesign" && (
+        <div className="card">
+          <Thinking lines={REDESIGN_LINES} interval={5000} compact />
+          <p className="-mt-4 pb-8 text-center text-xs text-ink-400">Redesigning the whole deck. This takes about a minute.</p>
+        </div>
+      )}
+
+      {activeTab === "deck" && writing !== "deck" && writing !== "redesign" && (
         <div className="anim-rise-sm">
           <DocActions
             note={ai && !deckWritten ? "This is the starter outline. Fill in Your story, then let me write the real thing." : "Click a slide to edit it. Add your logo and photos after downloading."}
@@ -400,6 +460,103 @@ export default function PitchPage() {
             <button className="btn-primary !py-1.5 text-xs" onClick={() => printPack("deck")}>Save PDF</button>
           </DocActions>
           <Gaps gaps={ws.packGaps?.deck} onClick={() => setTab("story")} />
+          <div className="card mb-6 p-5">
+            {ai && deckWritten && versions.length > 0 && (
+              <div className="mb-5 border-b border-ink-100 pb-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-display text-lg font-semibold">Design it with Claude</h3>
+                    <p className="text-sm text-ink-600">
+                      {roundsLeft > 0
+                        ? `Say what you'd change and I'll redesign the whole deck. ${roundsLeft} redesign${roundsLeft > 1 ? "s" : ""} left.`
+                        : "That's your final design. You can still edit any slide by hand or change the style below."}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5" aria-label="Versions">
+                    {versions.map((v) => {
+                      const current = v.slides === slides || (JSON.stringify(v.slides) === JSON.stringify(slides) && v.design.theme === design.theme && v.design.font === design.font);
+                      return (
+                        <button
+                          key={v.id}
+                          className={`rounded-full px-3 py-1 text-xs font-medium transition ${current ? "bg-ink text-white" : "border border-ink-200 bg-white text-ink-600 hover:border-ink-300"}`}
+                          title={v.feedback ? `You asked: ${v.feedback}` : "Claude's first design"}
+                          onClick={() => restore(v)}
+                        >
+                          Version {v.round}
+                        </button>
+                      );
+                    })}
+                    {Array.from({ length: roundsLeft }).map((_, k) => (
+                      <span key={k} className="rounded-full border border-dashed border-ink-200 px-3 py-1 text-xs text-ink-300">
+                        Version {versions.length + k + 1}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                {roundsLeft > 0 && (
+                  <>
+                    <div className="mt-4 flex flex-wrap gap-1.5">
+                      {QUICK_FEEDBACK.map((q) => (
+                        <button
+                          key={q}
+                          className="chip border border-ink-200 bg-white text-ink-600 hover:border-ink-300"
+                          onClick={() => setFeedback((f) => (f.trim() ? `${f.trim().replace(/[.,]$/, "")}, ${q.toLowerCase()}` : q))}
+                        >
+                          + {q}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                      <textarea
+                        className="input text-sm"
+                        rows={2}
+                        maxLength={600}
+                        placeholder="What should change? e.g. warmer colours, a bigger number on the traction slide, and a slide on how it works"
+                        value={feedback}
+                        onChange={(e) => setFeedback(e.target.value)}
+                      />
+                      <button className="btn-mint shrink-0 sm:self-stretch" onClick={redesign} disabled={!!writing || !feedback.trim()}>
+                        Redesign
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
+              <div className="flex items-center gap-3">
+                <span className="label">Colours</span>
+                <div className="flex gap-1.5">
+                  {THEME_IDS.map((id) => (
+                    <button
+                      key={id}
+                      onClick={() => setDesign({ theme: id })}
+                      title={THEMES[id].name}
+                      aria-label={`${THEMES[id].name} colours`}
+                      className={`h-7 w-7 overflow-hidden rounded-full ring-offset-2 transition ${design.theme === id ? "ring-2 ring-ink" : "hover:scale-110"}`}
+                      style={{ background: `linear-gradient(135deg, ${THEMES[id].dark} 50%, ${THEMES[id].accent} 50%)` }}
+                    />
+                  ))}
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="label">Font</span>
+                <div className="flex rounded-full border border-ink-200 p-0.5">
+                  {FONT_IDS.map((id) => (
+                    <button
+                      key={id}
+                      onClick={() => setDesign({ font: id })}
+                      className={`rounded-full px-3 py-1 text-xs transition ${design.font === id ? "bg-ink text-white" : "text-ink-600 hover:text-ink"}`}
+                      style={{ fontFamily: FONTS[id].heading, fontWeight: FONTS[id].weight }}
+                    >
+                      {FONTS[id].name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <span className="text-xs text-ink-400">Changing colours or font doesn&apos;t use a redesign.</span>
+            </div>
+          </div>
           <div className="grid gap-5 lg:grid-cols-2">
             {slides.map((sl, i) => (
               <div key={i} className={`rounded-2xl transition ${openSlide === i ? "lg:col-span-2" : ""}`}>
@@ -408,11 +565,12 @@ export default function PitchPage() {
                   onClick={() => setOpenSlide(openSlide === i ? null : i)}
                   aria-label={`Edit slide ${i + 1}`}
                 >
-                  <SlideView slide={sl} index={i} total={slides.length} company={company} founderLine={founderLine} />
+                  <SlideView slide={sl} index={i} total={slides.length} company={company} founderLine={founderLine} design={design} />
                 </button>
                 {openSlide === i && (
                   <SlideEditor
                     slide={sl}
+                    style={slideStyle(sl, i, slides.length)}
                     onChange={(patch) => editDeckSlide(i, patch)}
                     onRewrite={ai ? (ins) => rewrite("slides", i, ins) : undefined}
                     busy={rewriting === `slides-${i}`}
@@ -517,7 +675,7 @@ export default function PitchPage() {
             {printing === "deck" ? (
               slides.map((sl, i) => (
                 <div key={i} className="print-slide" style={{ width: "13.333in", height: "7.5in", overflow: "hidden" }}>
-                  <SlideView slide={sl} index={i} total={slides.length} company={company} founderLine={founderLine} />
+                  <SlideView slide={sl} index={i} total={slides.length} company={company} founderLine={founderLine} design={design} />
                 </div>
               ))
             ) : (
@@ -591,12 +749,14 @@ function RewriteBox({ onGo }: { onGo: (instruction: string) => void }) {
 
 function SlideEditor({
   slide,
+  style,
   onChange,
   onRewrite,
   busy,
   onClose,
 }: {
   slide: Slide;
+  style: { layout: SlideLayout; tone: SlideTone };
   onChange: (patch: Partial<Slide>) => void;
   onRewrite?: (instruction: string) => void;
   busy: boolean;
@@ -606,6 +766,24 @@ function SlideEditor({
   const gaps = unfilled(`${slide.headline ?? ""}\n${slide.body}\n${slide.stat?.value ?? ""}`).length;
   return (
     <div className="card anim-rise-sm mt-3 p-5">
+      <div className="mb-4 flex flex-wrap gap-3">
+        <label className="flex items-center gap-2 text-sm">
+          <span className="label">Layout</span>
+          <select className="input !w-auto !py-1.5 text-sm" value={style.layout} title={LAYOUTS[style.layout]} onChange={(e) => onChange({ layout: e.target.value as SlideLayout })}>
+            {LAYOUT_IDS.map((id) => (
+              <option key={id} value={id}>{LAYOUT_NAMES[id]}</option>
+            ))}
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <span className="label">Background</span>
+          <select className="input !w-auto !py-1.5 text-sm" value={style.tone} onChange={(e) => onChange({ tone: e.target.value as SlideTone })}>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+            <option value="accent">Colour</option>
+          </select>
+        </label>
+      </div>
       <div className="grid gap-4 md:grid-cols-[1fr_16rem]">
         <div>
           <label className="block">
@@ -613,7 +791,7 @@ function SlideEditor({
             <input className="input mt-1.5 text-sm" value={slide.headline ?? ""} disabled={busy} maxLength={200} onChange={(e) => onChange({ headline: e.target.value })} />
           </label>
           <label className="mt-3 block">
-            <span className="label">Points, one per line</span>
+            <span className="label">{style.layout === "quote" ? "Who said it, then any detail" : style.layout === "steps" || style.layout === "cards" ? "One per line, as Name: detail" : "Points, one per line"}</span>
             <textarea className="input mt-1.5 text-sm leading-relaxed" rows={4} value={slide.body} disabled={busy} onChange={(e) => onChange({ body: e.target.value })} />
           </label>
         </div>

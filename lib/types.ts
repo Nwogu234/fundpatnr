@@ -110,6 +110,29 @@ export interface Slide {
   /** Deck slides: the one sentence the slide proves, and an optional big number. The body holds the points, one per line. */
   headline?: string;
   stat?: { value: string; label: string };
+  /** How the slide is laid out, and which background it uses. Chosen by Claude or the founder. */
+  layout?: SlideLayout;
+  tone?: SlideTone;
+}
+
+export type SlideLayout = "title" | "statement" | "points" | "big_number" | "split" | "quote" | "steps" | "cards";
+export type SlideTone = "light" | "dark" | "accent";
+export type DeckTheme = "ink" | "forest" | "ocean" | "coral" | "contrast" | "violet";
+export type DeckFont = "modern" | "classic" | "bold";
+
+export interface DeckDesign {
+  theme: DeckTheme;
+  font: DeckFont;
+}
+
+/** One design round: the deck as Claude (or the founder) left it, and the feedback that led to it. */
+export interface DeckVersion {
+  id: string;
+  round: number;
+  createdAt: string;
+  feedback?: string;
+  design: DeckDesign;
+  slides: Slide[];
 }
 
 /** The one-page investor summary: the whole business on a page, sent with a first email. */
@@ -154,6 +177,8 @@ export interface Workspace {
   grantAnswers: Slide[] | null;
   pitchFacts?: PitchFacts;
   summary?: InvestorSummary | null;
+  deckDesign?: DeckDesign;
+  deckVersions?: DeckVersion[];
   grantBrief?: GrantBrief;
   /** What would make Claude's last draft stronger, in the founder's terms. */
   packGaps?: { deck?: string[]; grant?: string[] };

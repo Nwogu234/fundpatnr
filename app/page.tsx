@@ -208,8 +208,8 @@ const STEPS = [
   {
     n: "01",
     title: "Know which money fits.",
-    body: "Answer four questions about what you're building. You get a one-page plan: the kind of funding that suits you today, why it suits you, and what to fix before you ask anyone.",
-    points: ["Angels, grants, small funds or customer revenue", "What you have, and what you're missing", "Your next three moves, in order"],
+    body: "Point FundPatnr at your website or Companies House record and it fills in the rest. You get a route in the right order (what you can go for today, what that unlocks next) and the things backers check, with help doing each one.",
+    points: ["Grants, angels, small funds or customer revenue, in order", "Schemes you might not know about, like SEIS", "A readiness path that ticks itself off"],
     preview: <IntakePreview />,
   },
   {
@@ -236,7 +236,7 @@ const STEPS = [
 ];
 
 const FACTS: { big: ReactNode; key: string; unit: string; body: string }[] = [
-  { key: "q", big: <CountUp to={4} duration={700} />, unit: "questions", body: "All FundPatnr needs to tell you which kind of money fits. Takes about three minutes." },
+  { key: "q", big: <CountUp to={4} duration={700} />, unit: "questions, at most", body: "FundPatnr reads your website and company record first, so it only asks what it couldn't find." },
   { key: "b", big: <><CountUp to={2} duration={700} />–<CountUp to={5} duration={1000} /></>, unit: "backers", body: "The size of your first shortlist. Ten good asks beat two hundred generic ones." },
   { key: "s", big: <CountUp to={50} suffix="%" />, unit: "back", body: "Income tax relief a UK angel can claim on a SEIS investment. FundPatnr checks whether you can offer it." },
 ];
@@ -262,7 +262,7 @@ const FAQ = [
   },
   {
     q: "Are the investors and grants real?",
-    a: "The sample list in this version is illustrative, so you can see how matching works. Connect live search and FundPatnr pulls current names and open grants. Always check a name before you write to it.",
+    a: "Yes. FundPatnr searches live sources for current investors, funds and open grants, anywhere in the world, and shows where each one came from. Details change, so always check a name and deadline on the funder's own site before you write.",
   },
   {
     q: "Do you send emails without asking me?",
@@ -301,7 +301,7 @@ export default function Home() {
           <span className="anim-rise block text-ink-300" style={{ animationDelay: "380ms" }}>Skip the five hundred who don&apos;t.</span>
         </h1>
         <p className="anim-rise mx-auto mt-7 max-w-2xl text-lg leading-relaxed text-ink-600 sm:text-xl" style={{ animationDelay: "520ms" }}>
-          {TAGLINE}. Four questions in, you&apos;ll know which money suits you, who&apos;s likely to say yes, and what to send them.
+          {TAGLINE}. A few minutes in, you&apos;ll know which money suits you, what to do first, who&apos;s likely to say yes, and what to send them.
         </p>
         <div className="anim-rise mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row" style={{ animationDelay: "640ms" }}>
           <Link href="/workspace" className="btn-primary group !px-7 !py-3.5 text-[15px] hover:shadow-lift">
@@ -466,9 +466,9 @@ export default function Home() {
       <Reveal as="section" className="wrap py-28 text-center sm:py-36">
         <div className="anim-float mx-auto mb-8 w-fit"><PartnerMark size={52} state="live" /></div>
         <h2 className="mx-auto max-w-3xl font-display text-5xl font-semibold leading-[1.02] tracking-tightest sm:text-6xl">
-          Your plan is four questions away.
+          Your route to funding starts with your website.
         </h2>
-        <p className="mx-auto mt-5 max-w-md text-[17px] text-ink-600">I&apos;ll ask, you answer, and we&apos;ll take it from there.</p>
+        <p className="mx-auto mt-5 max-w-md text-[17px] text-ink-600">Or with nothing at all. I&apos;ll read what you have, ask what I can&apos;t find, and we&apos;ll take it from there.</p>
         <div className="mt-10 flex justify-center">
           <Link href="/workspace" className="btn-primary group !px-7 !py-3.5 text-[15px] hover:shadow-lift">Get my funding plan <span className="transition-transform duration-300 group-hover:translate-x-1"><Arrow /></span></Link>
         </div>
@@ -479,7 +479,7 @@ export default function Home() {
         <div className="wrap flex flex-col gap-4 py-10 text-[13px] text-ink-400 md:flex-row md:items-center md:justify-between">
           <Logo />
           <p className="max-w-xl md:text-right">
-            © {new Date().getFullYear()} FundPatnr. Practical guidance, not regulated financial or tax advice. Example investors and grants are illustrative.{" "}
+            © {new Date().getFullYear()} FundPatnr. Practical guidance, not regulated financial or tax advice. Always check a funder&apos;s details on their own site.{" "}
             <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">Privacy</Link> ·{" "}
             <Link href="/terms" className="underline underline-offset-2 hover:text-ink">Terms</Link>
           </p>

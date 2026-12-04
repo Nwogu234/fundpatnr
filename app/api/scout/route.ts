@@ -5,6 +5,7 @@ import { SEED_TARGETS } from "@/lib/seed";
 import { aiMatchReasons } from "@/lib/ai";
 import { aiGate, logAi } from "@/lib/ai-gate";
 import { requireWorkspace, type WorkspaceAccess } from "@/lib/auth";
+import { FREE_MATCH_LIMIT } from "@/lib/limits";
 import { db, env, postJSON } from "@/lib/server";
 import { loadCandidates } from "@/lib/funding/candidates";
 import type { BucketId, Channel, Intake, Stage, Target } from "@/lib/types";
@@ -127,7 +128,7 @@ export async function POST(req: NextRequest) {
           .sort((a, b) => (b.match ?? 0) - (a.match ?? 0));
         await logScout(workspaceId, "live", results.length);
         logged = true;
-        return NextResponse.json({ source: "live", results: await withReasons(access, intake, results), note: null });
+        return NextResponse.json({ source: "live", results: forPlan(access, await withReasons(access, intake, results)), note: null });
       }
       note = `Live scout returned no usable results (HTTP ${res.status}). Showing built-in matches instead.`;
     } catch (e) {
@@ -144,30 +145,38 @@ export async function POST(req: NextRequest) {
       if (candidates.length >= MIN_REAL_RESULTS) {
         const results = rankTargets(candidates, intake, primary, secondary).slice(0, 40);
         await logScout(workspaceId, "live", results.length);
-        return NextResponse.json({ source: "live", results: await withReasons(access, intake, results), note });
+        return NextResponse.json({ source: "live", results: forPlan(access, await withReasons(access, intake, results)), note });
       }
     } catch (e) {
       console.error("funding database lookup failed", e);
     }
   }
 
-  // Demo / fallback: rank the illustrative dataset. "Fresh" scouting nudges scores slightly
-  // so repeated scans feel live while staying explainable.
-  let results = rankTargets(SEED_TARGETS, intake, primary, secondary).map((t) => ({ ...t, source: "demo" as const }));
-  if (body.fresh) {
-    const seed = Date.now() % 997;
-    results = results
-      .map((t, i) => ({ ...t, match: Math.max(35, Math.min(98, (t.match ?? 50) + (((seed + i * 37) % 7) - 3))) }))
-      .sort((a, b) => (b.match ?? 0) - (a.match ?? 0));
-  }
+  // Demo / fallback: rank the illustrative dataset. Scores are deterministic, so
+  // scanning again gives the same honest answer rather than a nudged one.
+  const results = rankTargets(SEED_TARGETS, intake, primary, secondary).map((t) => ({ ...t, source: "demo" as const }));
   if (!env.scoutWebhook) await logScout(workspaceId, "demo", results.length);
-  return NextResponse.json({ source: "demo", results: await withReasons(access, intake, results), note });
+  return NextResponse.json({ source: "demo", results: forPlan(access, await withReasons(access, intake, results)), note });
 }
 
 const AI_REASON_COUNT = 6;
 
 /** Below this many real matches, show the demo list instead of a thin real one. */
 const MIN_REAL_RESULTS = 8;
+
+/**
+ * Free accounts get full details for their top matches only. The rest keep their
+ * score, type and cheque range (so the founder sees what Pro unlocks) but not who
+ * they are or how to reach them. Demo mode has no server-side plan, so it is untouched.
+ */
+function forPlan(access: WorkspaceAccess, results: Target[]): Target[] {
+  if (access.mode !== "auth" || access.plan === "pro") return results;
+  return results.map((t, i) =>
+    i < FREE_MATCH_LIMIT
+      ? t
+      : { ...t, name: "Hidden match", org: "Included in Pro", contact: "", thesis: "Upgrade to see who this is and how to reach them.", timing: "", fitNotes: undefined, notesBy: undefined },
+  );
+}
 
 /** When Claude is on, it rewrites the fit notes for the top matches. Scores and order stay rule-based. */
 async function withReasons(access: WorkspaceAccess, intake: Intake, results: Target[]): Promise<Target[]> {

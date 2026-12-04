@@ -108,7 +108,12 @@ export async function POST(req: NextRequest) {
       const timedOut = e instanceof Error && e.name === "AbortError";
       results = items.map((i) => ({ id: i.id, status: "Draft", error: timedOut ? "Sending service timed out" : e instanceof Error ? e.message : "Dispatch failed" }));
     }
+  } else if (access.mode === "auth") {
+    // No sending service is connected. Never claim a message went out when it didn't:
+    // leave everything as a draft and say why.
+    return NextResponse.json({ error: "Sending isn't switched on yet. Your drafts are saved; copy them into your own email for now." }, { status: 503 });
   } else {
+    // Anonymous demo mode only: a simulated send, clearly labelled as demo in the response.
     results = items.map((i) => ({ id: i.id, status: "Sent / Applied" }));
   }
 

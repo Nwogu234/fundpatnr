@@ -1,0 +1,83 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { LegalPage, Mail, Section } from "@/components/LegalPage";
+
+export const metadata: Metadata = { title: "Privacy policy" };
+
+export default function PrivacyPage() {
+  return (
+    <LegalPage
+      title="Privacy policy"
+      intro="This explains what FundPatnr collects, why, who helps us run the service, and the choices you have. We keep it short and plain on purpose. If anything is unclear, email us."
+    >
+      <Section heading="Who we are">
+        <p>
+          FundPatnr (&ldquo;we&rdquo;) runs fundpatnr.com and is the controller of the personal data described here. Contact us at <Mail /> about anything in this policy.
+        </p>
+      </Section>
+
+      <Section heading="What we collect from founders">
+        <ul className="list-disc space-y-2 pl-5">
+          <li><strong className="text-ink">Your email address</strong>, so we can send you a sign-in link and keep your workspace private to you.</li>
+          <li><strong className="text-ink">What you tell us about your project</strong>: your answers to the plan questions (what you&apos;re building, stage, location, how much you want to raise), and anything you write or edit in your workspace, such as drafts and pitch answers.</li>
+          <li><strong className="text-ink">Usage records</strong> we need to run the service fairly: when you run a search, generate a draft or send outreach, and whether it worked.</li>
+          <li><strong className="text-ink">Payment status</strong>, if you upgrade. Card details go straight to our payment provider; we never see or store them.</li>
+        </ul>
+        <p>We don&apos;t sell your data, and we don&apos;t use it for advertising.</p>
+      </Section>
+
+      <Section heading="Why we use it, and our legal basis">
+        <ul className="list-disc space-y-2 pl-5">
+          <li>To provide the service you signed up for: your funding plan, matches, drafts and outreach (performance of a contract).</li>
+          <li>To keep the service secure, prevent abuse and fix problems (legitimate interests).</li>
+          <li>To meet legal obligations, such as keeping payment records (legal obligation).</li>
+        </ul>
+      </Section>
+
+      <Section heading="Investors, funders and programmes listed in FundPatnr">
+        <p>
+          To help founders find funding, we collect publicly available, business-related information about investors, funds, grant bodies and programmes: for example what they invest in, typical amounts, recent deals and the contact route they publish. Where this includes a named person, we rely on legitimate interests, we keep only what is relevant to funding, and we record where each fact came from.
+        </p>
+        <p>
+          If you are listed and want your details corrected, or want us to stop founders contacting you through FundPatnr, email <Mail />. We will act on it promptly, and an opt-out applies to every founder on the service.
+        </p>
+      </Section>
+
+      <Section heading="Who helps us run FundPatnr">
+        <p>We use a small number of providers, each only for the job described:</p>
+        <ul className="list-disc space-y-2 pl-5">
+          <li><strong className="text-ink">Vercel</strong>: hosts the website and runs the app.</li>
+          <li><strong className="text-ink">Neon</strong>: our database, hosted in London.</li>
+          <li><strong className="text-ink">Resend</strong>: sends sign-in emails and, when you choose, outreach emails.</li>
+          <li><strong className="text-ink">Anthropic (Claude)</strong>: the AI that writes your plan, match notes and drafts. It receives your project answers to do that. Anthropic does not use this data to train its models.</li>
+          <li><strong className="text-ink">Stripe</strong>: takes payments, if you upgrade.</li>
+        </ul>
+        <p>Some of these providers process data outside the UK. Where they do, we rely on the legal safeguards UK law requires for international transfers.</p>
+      </Section>
+
+      <Section heading="Cookies">
+        <p>
+          We use one essential cookie to keep you signed in. If you use FundPatnr without an account, your workspace is kept in your own browser&apos;s storage. We don&apos;t use advertising or tracking cookies.
+        </p>
+      </Section>
+
+      <Section heading="How long we keep it">
+        <p>
+          We keep your account and workspace while you use FundPatnr. If you ask us to delete your account, we delete your workspace and email within 30 days, except records we must keep by law (such as payment records).
+        </p>
+      </Section>
+
+      <Section heading="Your rights">
+        <p>
+          You can ask to see, correct, export or delete your data, object to how we use it, or ask us to limit its use. Email <Mail /> and we&apos;ll reply within one month. If you&apos;re unhappy with how we handle your data, you can complain to the UK Information Commissioner&apos;s Office at ico.org.uk.
+        </p>
+      </Section>
+
+      <Section heading="Changes">
+        <p>
+          If we change this policy in a way that matters, we&apos;ll update the date above and tell signed-in users. See also our <Link className="font-medium text-ink underline underline-offset-2" href="/terms">terms of use</Link>.
+        </p>
+      </Section>
+    </LegalPage>
+  );
+}

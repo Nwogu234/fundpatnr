@@ -30,7 +30,10 @@ function ctx(intake: Intake) {
         : intake.stage === "prototype"
           ? "[N people have tried the prototype; best quote from one of them]"
           : "[N customer conversations; the most common pain you heard]";
-  return { company, founder, firstName, building, spend, ask, stage, location, traction };
+  // A one-liner pulled from a website often starts with the name already ("SkyHire lets crews…").
+  const named = company !== "[Company name]" && building.toLowerCase().startsWith(company.toLowerCase());
+  const pitch = named ? building : `${company} is ${building}`;
+  return { company, founder, firstName, building, pitch, spend, ask, stage, location, traction };
 }
 
 export interface TemplateDef {
@@ -56,7 +59,7 @@ Hi ${who},
 
 ${t ? `I'm reaching out because your focus as ${/^[aeiou]/i.test(t.org) ? "an" : "a"} ${t.org.split(" · ")[0].toLowerCase()} lines up closely with what we're building.` : "[One line on why them, specifically.]"}
 
-${c.company} is ${c.building}. We're ${c.stage}: ${c.traction}.
+${c.pitch}. We're ${c.stage}: ${c.traction}.
 
 We're raising ${c.ask} to ${c.spend}.
 
@@ -79,7 +82,7 @@ Hi ${t?.name.split(" ")[0] ?? "[First name]"},
 
 Quick one: ${c.traction}.
 
-${c.company} is ${c.building}. The next ${c.ask} lets us ${c.spend}, which gets us to [the next milestone] by [month].
+${c.pitch}. The next ${c.ask} lets us ${c.spend}, which gets us to [the next milestone] by [month].
 
 ${t ? `Given your focus (${t.org.toLowerCase()}), I think you'd see this faster than most.` : "[Why you think they'd get it.]"}
 
@@ -105,7 +108,7 @@ ${c.firstName}`;
     whenToUse: "Send 1–2 days after they accept your connection.",
     render: (i) => {
       const c = ctx(i);
-      return `Thanks for connecting! Short version: ${c.company} is ${c.building}. We're ${c.stage} (${c.traction}).
+      return `Thanks for connecting! Short version: ${c.pitch}. We're ${c.stage} (${c.traction}).
 
 We're raising ${c.ask} from a few hands-on angels. Can I send you a one-page summary? No deck-dump, promise.`;
     },
@@ -121,7 +124,7 @@ We're raising ${c.ask} from a few hands-on angels. Can I send you a one-page sum
 Prepared with FundPatnr
 
 WHAT WE DO
-${c.company} is ${c.building}.
+${c.pitch}.
 
 THE PROBLEM
 [Who has the problem, how often, and what it costs them today, in one or two sentences.]
@@ -181,9 +184,9 @@ The project runs for [6–12] months and will deliver [2–3 concrete outputs]. 
 export function buildPitchSlides(intake: Intake, briefing: Briefing | null): Slide[] {
   const c = ctx(intake);
   const slides: Slide[] = [
-    { title: "1. Title", headline: `${c.company}: ${c.building}`, body: `${c.founder} · ${c.location}` },
+    { title: "1. Title", headline: c.pitch, body: `${c.founder} · ${c.location}` },
     { title: "2. Problem", headline: "[Who] lose [what] because [why]", body: "[How often it happens]\n[What they do about it today]\n[Why that falls short]" },
-    { title: "3. Solution", headline: `${c.company} is ${c.building}`, body: "[How it works, in one line]\n[The moment users go 'oh, nice']" },
+    { title: "3. Solution", headline: `${c.pitch}`, body: "[How it works, in one line]\n[The moment users go 'oh, nice']" },
     { title: "4. Why now", headline: "[What changed that makes this possible now]", body: "[Technology, rule or habit that shifted]\n[Why that opens a window for us]" },
     { title: "5. Traction", headline: `We're ${c.stage}`, body: `${c.traction}\n[One customer quote]`, stat: { value: "[number]", label: "[what it measures]" } },
     { title: "6. Market", headline: "[Your first 1,000 customers, and what they spend today]", body: "[Who pays]\n[How many of them exist]\n[Start small and specific, not 'a £50bn market']" },
@@ -206,11 +209,11 @@ export function buildPitchSlides(intake: Intake, briefing: Briefing | null): Sli
 export function buildSummary(intake: Intake): InvestorSummary {
   const c = ctx(intake);
   return {
-    tagline: `${c.company} is ${c.building}.`,
+    tagline: `${c.pitch}.`,
     by: "rules",
     sections: [
       { title: "The problem", body: "[Who has the problem, how often it happens, and what it costs them today.]" },
-      { title: "Our solution", body: `${c.company} is ${c.building}. [How it works, and why it's better than what people do now.]` },
+      { title: "Our solution", body: `${c.pitch}. [How it works, and why it's better than what people do now.]` },
       { title: "Traction", body: `We're ${c.stage}: ${c.traction}.` },
       { title: "Market", body: "[Who pays, how many of them there are, and what they spend on this today.]" },
       { title: "Business model", body: "[How you charge: price, who pays, how often.]" },

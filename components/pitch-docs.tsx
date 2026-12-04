@@ -1,8 +1,8 @@
 "use client";
 
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { formatGBP, stageLabel, STATUS_LABEL } from "@/lib/briefing";
-import { DEFAULT_DESIGN, FONTS, palette, slideStyle, THEMES } from "@/lib/deck-design";
+import { DEFAULT_DESIGN, FONTS, palette, slideStyle, themeOf } from "@/lib/deck-design";
 import type { DeckDesign, Intake, InvestorSummary, Slide } from "@/lib/types";
 
 /**
@@ -46,6 +46,18 @@ function Mark({ size, bg = INK, fg = MINT }: { size: string; bg?: string; fg?: s
   );
 }
 
+/** The founder's logo on a white tile when we have one, otherwise the generic mark. */
+function BrandMark({ size, bg, fg, logo }: { size: string; bg?: string; fg?: string; logo?: string }) {
+  const [broken, setBroken] = useState(false);
+  if (!logo || broken) return <Mark size={size} bg={bg} fg={fg} />;
+  return (
+    <span className="inline-grid shrink-0 place-items-center overflow-hidden rounded-[22%] bg-white" style={{ width: size, height: size }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={logo} alt="" className="h-[86%] w-[86%] object-contain" onError={() => setBroken(true)} />
+    </span>
+  );
+}
+
 /** Splits "Name: detail" into a bold lead and the rest, for cards and steps. */
 function lead(p: string): [string, string] {
   const m = p.match(/^([^:]{2,40}):\s*(.+)$/);
@@ -69,7 +81,8 @@ export function SlideView({
 }) {
   const { label, headline, points } = slideParts(slide);
   const { layout, tone } = slideStyle(slide, index, total);
-  const c = palette(design.theme, tone);
+  const c = palette(design, tone);
+  const T = themeOf(design);
   const f = FONTS[design.font];
   const dark = tone !== "light";
   const H = ({ size, children, className = "" }: { size: number; children: ReactNode; className?: string }) => (
@@ -107,7 +120,7 @@ export function SlideView({
   const Footer = () => (
     <div className="mt-[2cqw] flex items-center justify-between" style={{ fontSize: "1.25cqw", color: c.faint }}>
       <span className="flex items-center gap-[1cqw]">
-        <Mark size="2.2cqw" bg={dark ? "rgba(255,255,255,0.1)" : THEMES[design.theme].dark} fg={tone === "accent" ? c.text : THEMES[design.theme].accent} />
+        <BrandMark logo={design.logo} size="2.2cqw" bg={dark ? "rgba(255,255,255,0.1)" : T.dark} fg={tone === "accent" ? c.text : T.accent} />
         {company}
       </span>
       <span>
@@ -120,7 +133,7 @@ export function SlideView({
   if (layout === "title") {
     body = (
       <>
-        <Mark size="5cqw" bg={dark ? "rgba(255,255,255,0.08)" : THEMES[design.theme].dark} fg={tone === "accent" ? c.text : THEMES[design.theme].accent} />
+        <BrandMark logo={design.logo} size="5cqw" bg={dark ? "rgba(255,255,255,0.08)" : T.dark} fg={tone === "accent" ? c.text : T.accent} />
         <div className="mt-auto">
           <h2 className="leading-[1.02]" style={{ fontFamily: f.heading, fontWeight: f.weight, fontSize: "7.4cqw", letterSpacing: "-0.03em" }}>{company}</h2>
           <p className="mt-[2cqw] max-w-[70cqw] leading-snug" style={{ fontSize: "2.6cqw", color: c.muted }}>{marked(headline, dark)}</p>
@@ -159,8 +172,8 @@ export function SlideView({
   } else if (layout === "split") {
     body = (
       <div className="-mx-[6.5cqw] -my-[5.5cqw] flex h-[calc(100%+11cqw)]">
-        <div className="flex w-[42%] flex-col px-[5cqw] py-[5.5cqw]" style={{ background: tone === "light" ? THEMES[design.theme].dark : c.panel, color: "#FFFFFF" }}>
-          <p className="font-semibold uppercase tracking-[0.18em]" style={{ fontSize: "1.35cqw", color: THEMES[design.theme].accent }}>
+        <div className="flex w-[42%] flex-col px-[5cqw] py-[5.5cqw]" style={{ background: tone === "light" ? T.dark : c.panel, color: "#FFFFFF" }}>
+          <p className="font-semibold uppercase tracking-[0.18em]" style={{ fontSize: "1.35cqw", color: T.accent }}>
             {String(index + 1).padStart(2, "0")} · {label}
           </p>
           <div className="flex flex-1 items-center">
@@ -212,7 +225,7 @@ export function SlideView({
             return layout === "steps" ? (
               <div key={i} className="relative">
                 <div className="flex items-center">
-                  <span className="grid h-[4.4cqw] w-[4.4cqw] shrink-0 place-items-center rounded-full font-semibold" style={{ background: c.accent, color: tone === "accent" ? THEMES[design.theme].accent : THEMES[design.theme].onAccent, fontSize: "1.9cqw" }}>
+                  <span className="grid h-[4.4cqw] w-[4.4cqw] shrink-0 place-items-center rounded-full font-semibold" style={{ background: c.accent, color: tone === "accent" ? T.accent : T.onAccent, fontSize: "1.9cqw" }}>
                     {i + 1}
                   </span>
                   {i < items.length - 1 && <span className="ml-[1.2cqw] h-[0.25cqw] flex-1 rounded-full" style={{ background: c.panel }} />}
@@ -262,7 +275,9 @@ export function SlideView({
   );
 }
 
-export function SummaryPage({ company, summary, intake }: { company: string; summary: InvestorSummary; intake: Intake }) {
+export function SummaryPage({ company, summary, intake, design = DEFAULT_DESIGN }: { company: string; summary: InvestorSummary; intake: Intake; design?: DeckDesign }) {
+  const T = themeOf(design);
+  const accent = design.brand && design.useBrand !== false ? T.accentInk : MINT;
   const facts: [string, string][] = [
     ["Raising", intake.ask ? formatGBP(intake.ask) : "[amount]"],
     ["Stage", stageLabel(intake.stage) || "[stage]"],
@@ -276,11 +291,11 @@ export function SummaryPage({ company, summary, intake }: { company: string; sum
       <div className="px-[7%] pb-[6%] pt-[6%]">
         <div className="flex items-start justify-between gap-6">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em]" style={{ color: MINT }}>Investor summary</p>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em]" style={{ color: accent }}>Investor summary</p>
             <h1 className="mt-2 font-display text-[30px] font-semibold leading-tight tracking-tight">{company}</h1>
             <p className="mt-1.5 max-w-[520px] text-[15px] leading-snug text-ink-600">{marked(summary.tagline)}</p>
           </div>
-          <Mark size="40px" />
+          <BrandMark logo={design.logo} size="40px" />
         </div>
         <div className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-ink-100 sm:grid-cols-4">
           {facts.map(([k, v]) => (
@@ -294,7 +309,7 @@ export function SummaryPage({ company, summary, intake }: { company: string; sum
           {rest.map((s, i) => (
             <section key={i} className="break-inside-avoid">
               <h2 className="flex items-center gap-2 font-display text-[14px] font-semibold">
-                <span className="h-[3px] w-4 rounded-full" style={{ background: MINT }} />
+                <span className="h-[3px] w-4 rounded-full" style={{ background: design.brand && design.useBrand !== false ? T.accent : MINT }} />
                 {s.title}
               </h2>
               <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-600">{marked(s.body)}</p>
@@ -302,8 +317,8 @@ export function SummaryPage({ company, summary, intake }: { company: string; sum
           ))}
         </div>
         {ask && (
-          <section className="mt-6 rounded-xl px-5 py-4" style={{ background: "#ECFDF5" }}>
-            <h2 className="font-display text-[14px] font-semibold text-mint-700">{ask.title}</h2>
+          <section className="mt-6 rounded-xl px-5 py-4" style={{ background: design.brand && design.useBrand !== false ? T.soft : "#ECFDF5" }}>
+            <h2 className="font-display text-[14px] font-semibold" style={{ color: design.brand && design.useBrand !== false ? T.accentInk : "#047857" }}>{ask.title}</h2>
             <p className="mt-1.5 text-[13px] leading-relaxed text-ink">{marked(ask.body)}</p>
           </section>
         )}
@@ -321,7 +336,8 @@ export async function downloadPptx(slides: Slide[], company: string, founderLine
   const pptx = new PptxGenJS();
   pptx.layout = "LAYOUT_WIDE"; // 13.33 x 7.5 in
   pptx.title = `${company} pitch deck`;
-  const t = THEMES[design.theme];
+  const t = themeOf(design);
+  const logo = design.logo ? await logoPng(design.logo) : null;
   const fnt = FONTS[design.font];
   const hx = (c: string) => c.replace("#", "").slice(0, 6).toUpperCase();
   const body = "Arial";
@@ -356,6 +372,12 @@ export async function downloadPptx(slides: Slide[], company: string, founderLine
     const circle = () =>
       sl.addShape(pptx.ShapeType.ellipse, { x: 10.6, y: -2.4, w: 5.6, h: 5.6, fill: { color: tone === "light" ? hx(t.soft) : col.accent, transparency: tone === "light" ? 0 : 86 }, line: { type: "none" } });
 
+    if (logo) {
+      const h = layout === "title" ? 0.9 : 0.32;
+      const w = Math.min(h * logo.ratio, layout === "title" ? 3 : 1.2);
+      if (layout === "title") sl.addImage({ data: logo.data, x: 0.85, y: 1.2, w, h: w / logo.ratio });
+      else sl.addImage({ data: logo.data, x: W - 0.85 - w, y: 0.6, w, h: w / logo.ratio });
+    }
     if (layout === "title") {
       circle();
       heading(company, { x: 0.85, y: 3.0, w: 11.5, h: 1.3, fontSize: 54 });
@@ -434,4 +456,23 @@ export async function downloadPptx(slides: Slide[], company: string, founderLine
     footer();
   });
   await pptx.writeFile({ fileName: `${company.replace(/[^\w\- ]+/g, "").trim() || "pitch"} deck.pptx` });
+}
+
+/** Loads the logo through our own server and turns it into a PNG PowerPoint can embed (SVGs included). */
+async function logoPng(src: string): Promise<{ data: string; ratio: number } | null> {
+  try {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const w = img.naturalWidth || 256;
+    const h = img.naturalHeight || 256;
+    const scale = Math.min(1, 600 / Math.max(w, h));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(w * scale));
+    canvas.height = Math.max(1, Math.round(h * scale));
+    canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return { data: canvas.toDataURL("image/png"), ratio: w / h };
+  } catch {
+    return null;
+  }
 }

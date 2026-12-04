@@ -3,8 +3,9 @@
  * service (the one the portal itself uses, no key needed beyond the public
  * "SEDIA" key). It is not formally documented, so parsing is defensive and
  * the reader logs what it saw.
- * Type codes: 1 and 2 are grant calls (topics). Status codes: 31094501
- * forthcoming, 31094502 open.
+ * Type codes 1 and 2 are grant calls (topics). The status filter in the
+ * query narrows results, but each record's status is worked out from its
+ * dates and closed calls are dropped.
  */
 import { USER_AGENT, isoDate, num, type ProgrammeRecord, type Reader } from "./types";
 
@@ -21,12 +22,19 @@ const first = (m: Meta | undefined, k: string): string | undefined => {
   return x == null ? undefined : String(x);
 };
 
+/** The portal's own status codes proved unreliable in testing, so status comes from the dates. */
+function statusFromDates(opens?: string, deadline?: string): ProgrammeRecord["status"] {
+  const today = new Date().toISOString().slice(0, 10);
+  if (deadline && deadline < today) return "closed";
+  if (opens && opens > today) return "upcoming";
+  return deadline || opens ? "open" : "unknown";
+}
+
 function toRecord(h: Hit): ProgrammeRecord | null {
   const m = h.metadata ?? {};
   const id = first(m, "identifier") ?? first(m, "callIdentifier") ?? h.reference;
   const title = first(m, "title") ?? h.summary ?? h.content;
   if (!id || !title) return null;
-  const status = first(m, "status");
   let budget: number | undefined;
   try {
     const overview = JSON.parse(first(m, "budgetOverview") ?? "null");
@@ -47,7 +55,7 @@ function toRecord(h: Hit): ProgrammeRecord | null {
     equityTaken: false,
     opensAt: isoDate(first(m, "startDate")),
     deadline: isoDate(first(m, "deadlineDate")),
-    status: status === "31094501" ? "upcoming" : status === "31094502" ? "open" : "unknown",
+    status: statusFromDates(isoDate(first(m, "startDate")), isoDate(first(m, "deadlineDate"))),
   };
 }
 
@@ -73,7 +81,7 @@ export const euFunding: Reader = {
         log(`"${text}" page ${page}: ${hits.length} of ${data.totalResults ?? "?"}`);
         for (const h of hits) {
           const rec = toRecord(h);
-          if (!rec || seen.has(rec.sourceKey)) continue;
+          if (!rec || rec.status === "closed" || seen.has(rec.sourceKey)) continue;
           seen.add(rec.sourceKey);
           yield rec;
         }

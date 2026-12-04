@@ -1,18 +1,18 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { detectSectors } from "@/lib/briefing";
 import { rankTargets, scoreTarget } from "@/lib/matching";
-import { SEED_TARGETS } from "@/lib/seed";
 import { aiMatchReasons } from "@/lib/ai";
 import { aiGate, logAi } from "@/lib/ai-gate";
 import { requireWorkspace, type WorkspaceAccess } from "@/lib/auth";
 import { FREE_MATCH_LIMIT } from "@/lib/limits";
 import { db, env, postJSON } from "@/lib/server";
 import { loadCandidates } from "@/lib/funding/candidates";
+import { liveSearch, profileKey } from "@/lib/funding/live-scout";
 import type { BucketId, Channel, Intake, Stage, Target } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-export const maxDuration = 90;
+export const maxDuration = 120;
 
 interface Body {
   workspaceId?: string;
@@ -130,39 +130,70 @@ export async function POST(req: NextRequest) {
         logged = true;
         return NextResponse.json({ source: "live", results: forPlan(access, await withReasons(access, intake, results)), note: null });
       }
-      note = `Live scout returned no usable results (HTTP ${res.status}). Showing built-in matches instead.`;
+      note = `Live scout returned no usable results (HTTP ${res.status}). Showing matches from the funding database instead.`;
     } catch (e) {
-      note = `Live scout unavailable (${e instanceof Error ? e.message : "error"}). Showing built-in matches instead.`;
+      note = `Live scout unavailable (${e instanceof Error ? e.message : "error"}). Showing matches from the funding database instead.`;
     }
     if (!logged) await logScout(workspaceId, "live", 0);
   }
 
-  // Real funding from the funding database, once the readers and gardener have filled it.
+  // Real funding only: search the web live for this founder, save what Claude reads to the
+  // funding database, then rank everything in the database that fits them.
   const pool = db();
-  if (pool) {
+  if (!pool) {
+    return NextResponse.json({ source: "live", results: [], note: "The funding database isn't connected on this server, so there's nothing real to show yet.", search: null });
+  }
+
+  let search: { queries: string[]; pagesRead: number; offersFound: number } | null = null;
+  if (access.mode === "auth" && workspaceId) {
     try {
-      const candidates = await loadCandidates(pool, intake);
-      if (candidates.length >= MIN_REAL_RESULTS) {
-        const results = rankTargets(candidates, intake, primary, secondary).slice(0, 40);
-        await logScout(workspaceId, "live", results.length);
-        return NextResponse.json({ source: "live", results: forPlan(access, await withReasons(access, intake, results)), note });
+      const key = profileKey(intake);
+      const { rows } = await pool.query<{ today: number; rounds: number; last: string | null }>(
+        `select count(*) filter (where created_at > now() - interval '24 hours')::int as today,
+                count(*) filter (where profile_key = $2)::int as rounds,
+                max(created_at) filter (where profile_key = $2) as last
+           from live_searches where workspace_id = $1`,
+        [workspaceId, key],
+      );
+      const { today = 0, rounds = 0, last = null } = rows[0] ?? {};
+      const minsAgo = last ? Math.round((Date.now() - new Date(last).getTime()) / 60000) : Infinity;
+      const limit = LIVE_LIMITS[access.plan];
+      if (minsAgo < (body.fresh ? 20 : 24 * 60)) {
+        if (body.fresh) note = `I searched the web for your profile ${minsAgo < 2 ? "a moment" : `${minsAgo} minutes`} ago, so this is that search. Try again in a little while for new places to look.`;
+      } else if (today >= limit) {
+        note = `You've used today's ${limit} live web searches${access.plan === "free" ? " on the free plan" : ""}. These are the matches already in the funding database; I'll search again tomorrow.`;
+      } else {
+        const res = await liveSearch(pool, intake, rounds);
+        if (res.ran) {
+          await pool.query(
+            `insert into live_searches (workspace_id, profile_key, queries, pages_read, offers_found) values ($1, $2, $3, $4, $5)`,
+            [workspaceId, key, JSON.stringify(res.queries), res.pagesRead, res.offersFound],
+          );
+          search = { queries: res.queries, pagesRead: res.pagesRead, offersFound: res.offersFound };
+        }
+        if (res.problem) note = res.problem;
       }
     } catch (e) {
-      console.error("funding database lookup failed", e);
+      console.error("live search failed", e);
+      note = "The live web search hit a problem this time. These are the matches already in the funding database.";
     }
   }
 
-  // Demo / fallback: rank the illustrative dataset. Scores are deterministic, so
-  // scanning again gives the same honest answer rather than a nudged one.
-  const results = rankTargets(SEED_TARGETS, intake, primary, secondary).map((t) => ({ ...t, source: "demo" as const }));
-  if (!env.scoutWebhook) await logScout(workspaceId, "demo", results.length);
-  return NextResponse.json({ source: "demo", results: forPlan(access, await withReasons(access, intake, results)), note });
+  let results: Target[] = [];
+  try {
+    results = rankTargets(await loadCandidates(pool, intake), intake, primary, secondary).slice(0, 40);
+  } catch (e) {
+    console.error("funding database lookup failed", e);
+    return NextResponse.json({ error: "I couldn't reach the funding database just now. Your current list is still here." }, { status: 503 });
+  }
+  await logScout(workspaceId, "live", results.length);
+  return NextResponse.json({ source: "live", results: forPlan(access, await withReasons(access, intake, results)), note, search });
 }
 
-const AI_REASON_COUNT = 6;
+/** Live web searches per workspace per day. Each one costs searches, page reads and Claude reads. */
+const LIVE_LIMITS = { free: 3, pro: 12 } as const;
 
-/** Below this many real matches, show the demo list instead of a thin real one. */
-const MIN_REAL_RESULTS = 8;
+const AI_REASON_COUNT = 6;
 
 /**
  * Free accounts get full details for their top matches only. The rest keep their

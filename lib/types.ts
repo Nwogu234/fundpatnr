@@ -79,6 +79,10 @@ export interface Target {
   fitNotes?: string[];
   notesBy?: "ai" | "rules";
   source?: "demo" | "live";
+  /** The page the details were read from, for founders to check. */
+  sourceUrl?: string;
+  /** When FundPatnr last checked that page. */
+  checkedAt?: string;
 }
 
 export type OutreachStatus = "Draft" | "Queued" | "Sent / Applied" | "Reply / Meeting";

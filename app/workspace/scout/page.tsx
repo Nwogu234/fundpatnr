@@ -21,13 +21,23 @@ const KIND_LABEL: Record<TargetKind, string> = { angel: "Angel investor", micro_
 
 const SCAN_STEPS = [
   "Re-reading your funding plan…",
-  "Looking through angel networks and SEIS syndicates…",
-  "Checking first-time angels writing £10k–£100k cheques…",
-  "Checking what pre-seed funds say they invest in…",
-  "Checking open Innovate UK, regional and SBRI grant calls…",
+  "Searching the web for grants open where you are…",
+  "Searching for angels and pre-seed funds that back your sector…",
+  "Searching for accelerators and competitions taking applications…",
+  "Reading the funders' own pages…",
+  "Pulling out amounts, deadlines and how to apply, with the exact words…",
+  "Saving what I found to the funding database…",
   "Scoring stage, sector, cheque size and timing…",
-  "Picking your best 2–5…",
 ];
+const STEP_MS = 5000;
+
+type SearchSummary = { queries: string[]; pagesRead: number; offersFound: number } | null;
+
+/** Re-search on open when the list is missing, is old sample data, or is more than a day old. */
+function stale(targets: Target[], source: "demo" | "live" | null, at?: string | null): boolean {
+  if (!targets.length || source !== "live" || targets.some((t) => t.illustrative)) return true;
+  return !at || Date.now() - new Date(at).getTime() > 24 * 60 * 60 * 1000;
+}
 
 export default function ScoutPage() {
   const { ws, update, isPro, openUpgrade, config, ready } = useWorkspace();
@@ -36,6 +46,7 @@ export default function ScoutPage() {
   const [scanStep, setScanStep] = useState(0);
   const [filter, setFilter] = useState<"all" | TargetKind>("all");
   const [note, setNote] = useState<string | null>(null);
+  const [summary, setSummary] = useState<SearchSummary>(null);
   const autoRan = useRef(false);
 
   const scout = useCallback(
@@ -44,26 +55,32 @@ export default function ScoutPage() {
       setScanning(true);
       setScanStep(0);
       setNote(null);
-      const timer = setInterval(() => setScanStep((s) => Math.min(s + 1, SCAN_STEPS.length - 1)), 420);
-      const minDelay = new Promise((r) => setTimeout(r, SCAN_STEPS.length * 420));
+      const timer = setInterval(() => setScanStep((s) => Math.min(s + 1, SCAN_STEPS.length - 1)), STEP_MS);
+      const minDelay = new Promise((r) => setTimeout(r, 1500));
       try {
         const [res] = await Promise.all([
           fetch("/api/scout", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ workspaceId: ws.id, intake: ws.intake, primary: ws.briefing.primary, secondary: ws.briefing.secondary, fresh }),
-          }).then(async (r) => ({ status: r.status, data: (await r.json().catch(() => ({}))) as { source?: "live" | "demo"; results?: Target[]; note?: string | null; error?: string } })),
+          }).then(async (r) => ({ status: r.status, data: (await r.json().catch(() => ({}))) as { source?: "live" | "demo"; results?: Target[]; note?: string | null; error?: string; search?: SearchSummary } })),
           minDelay,
         ]);
-        if (res.status === 429 || res.status === 401 || !Array.isArray(res.data.results)) {
+        if (!Array.isArray(res.data.results)) {
           // Keep the current list; explain what happened in the partner's voice.
           setNote(res.data.error ?? "Scouting failed. Try again in a moment.");
           if (res.status === 429) say("I've hit the hourly search limit. Your current list is still good to work from.");
           return;
         }
-        const { results, source = "demo", note: n = null } = res.data;
+        const { results, source = "live", note: n = null, search = null } = res.data;
         setNote(n);
-        update((w) => ({ ...w, targets: results, scoutedAt: new Date().toISOString(), scoutSource: source }));
+        setSummary(search);
+        update((w) => {
+          // Drafts written to the old sample profiles go: their contacts were placeholders.
+          const sample = new Set(w.targets.filter((t) => t.illustrative).map((t) => t.id));
+          const outreach = w.outreach.filter((o) => !(o.status === "Draft" && (sample.has(o.targetId) || /@example\.com$/i.test(o.contact))));
+          return { ...w, targets: results, outreach, scoutedAt: new Date().toISOString(), scoutSource: source };
+        });
       } catch {
         setNote("Scouting failed. Check your connection and try again.");
       } finally {
@@ -75,11 +92,11 @@ export default function ScoutPage() {
   );
 
   useEffect(() => {
-    if (ready && ws.briefing && ws.targets.length === 0 && !autoRan.current) {
+    if (ready && ws.briefing && !autoRan.current && stale(ws.targets, ws.scoutSource, ws.scoutedAt)) {
       autoRan.current = true;
       void scout(false);
     }
-  }, [ready, ws.briefing, ws.targets.length, scout]);
+  }, [ready, ws.briefing, ws.targets, ws.scoutSource, ws.scoutedAt, scout]);
 
   if (!ready) return <Loading />;
   if (!ws.briefing)
@@ -91,7 +108,8 @@ export default function ScoutPage() {
       />
     );
 
-  const ranked = ws.targets;
+  // Sample profiles from before live search are never shown.
+  const ranked = ws.targets.filter((t) => !t.illustrative);
   const visible = filter === "all" ? ranked : ranked.filter((t) => t.kind === filter);
   const unlockedIds = new Set(ranked.slice(0, FREE_MATCH_LIMIT).map((t) => t.id));
   const inCampaign = new Set(ws.outreach.map((o) => o.targetId));
@@ -171,12 +189,28 @@ export default function ScoutPage() {
       >
         Angels, pre-seed funds and grants, scored on four things: your stage, your sector, the size of your ask, and whether now is a good time for them.
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <ModeBadge live={ws.scoutSource === "live"} liveLabel="Live search" demoLabel={config.scoutLive ? "Backup results" : "Example data"} />
-          {ws.scoutedAt && <span className="text-xs text-ink-400">Updated {new Date(ws.scoutedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</span>}
+          {ws.scoutSource === "live" && ranked.length > 0 && <ModeBadge live liveLabel="Real funders, with sources" />}
+          {ws.scoutedAt && ws.scoutSource === "live" && <span className="text-xs text-ink-400">Updated {new Date(ws.scoutedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</span>}
         </div>
       </PageHeader>
 
+      {!scanning && summary && (
+        <div className="mb-4 rounded-xl bg-mint-50 px-4 py-3 text-sm text-mint-700">
+          I just searched the web for you and read {summary.pagesRead} {summary.pagesRead === 1 ? "page" : "pages"}
+          {summary.offersFound > 0 ? `, found ${summary.offersFound} funding ${summary.offersFound === 1 ? "offer" : "offers"} and saved them` : ", but none of them had funding you could apply for"}.
+        </div>
+      )}
       {note && <div className="mb-6 rounded-xl bg-ink-50 px-4 py-3 text-sm text-ink-600">{note}</div>}
+
+      {!scanning && ranked.length === 0 && ws.scoutSource === "live" && (
+        <div className="card mb-8 p-6">
+          <p className="font-display text-lg font-semibold">No real matches yet</p>
+          <p className="mt-2 max-w-xl text-sm text-ink-600">
+            I only show funders and grants I&apos;ve read on their own pages, so you can check every detail. I haven&apos;t found one that fits you yet. The funding database grows every night, and each search reads new pages.
+          </p>
+          <button className="btn-primary mt-4" onClick={() => scout(true)}>Search the web again</button>
+        </div>
+      )}
 
       {scanning && (
         <div className="card mb-8 overflow-hidden">
@@ -241,15 +275,17 @@ export default function ScoutPage() {
             </div>
           )}
 
-          {ranked.some((t) => t.illustrative) && (
-            <p className="mt-6 text-xs text-ink-400">
-              Example data: angel and fund profiles are made-up composites with placeholder contacts. Grant entries describe real types of UK scheme, but rounds open and close, so check the official site before applying. Connect live search (SCOUT_WEBHOOK_URL) for current names.
-            </p>
-          )}
+          <p className="mt-6 text-xs text-ink-400">
+            Every entry comes from the funder&apos;s own page. Amounts and deadlines change, so open the source and check before you apply.
+          </p>
         </>
       )}
     </div>
   );
+}
+
+function hostOf(url: string) {
+  try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return "link"; }
 }
 
 function name(t: Target) {
@@ -277,7 +313,7 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock }: { t: Target; i
         <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
           <div>
             <dt className="text-xs text-ink-400">{t.kind === "grant" ? "Grant size" : "Cheque size"}</dt>
-            <dd className="font-semibold">{t.chequeMin === 0 ? "Tax relief pathway" : `${formatGBP(t.chequeMin)}–${formatGBP(t.chequeMax)}`}</dd>
+            <dd className="font-semibold">{t.chequeMin === 0 ? "Tax relief pathway" : t.chequeMin === t.chequeMax ? formatGBP(t.chequeMax) : `${formatGBP(t.chequeMin)}–${formatGBP(t.chequeMax)}`}</dd>
           </div>
           <div>
             <dt className="text-xs text-ink-400">How to reach</dt>
@@ -300,7 +336,14 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock }: { t: Target; i
         )}
 
         <div className="mt-auto flex items-center justify-between gap-2 pt-5">
-          {t.illustrative ? <span className="chip bg-ink-50 text-ink-400">Example profile</span> : <span className="chip bg-mint-50 text-mint-700">Live result</span>}
+          {t.sourceUrl ? (
+            <a href={t.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-mint-700 underline-offset-2 hover:underline" title={t.checkedAt ? `Checked ${new Date(t.checkedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : undefined}>
+              Source: {hostOf(t.sourceUrl)}
+              {t.checkedAt && <span className="text-ink-400"> · checked {new Date(t.checkedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>}
+            </a>
+          ) : (
+            <span className="chip bg-mint-50 text-mint-700">Real funder</span>
+          )}
           <button className={added ? "btn-ghost !py-2 text-xs !opacity-100" : "btn-primary !py-2 text-xs"} onClick={(e) => onAdd(e.currentTarget)} disabled={added}>
             {added ? (
               <span className="anim-pop inline-flex items-center gap-1 text-mint-700">

@@ -47,7 +47,7 @@ const STAGE_MAP: Record<string, Target["stages"]> = {
 type Row = {
   id: string; type: "programme" | "funder"; name: string; org: string | null; category: string; summary: string | null;
   sectors: string[]; stages: string[]; min_gbp: string | null; max_gbp: string | null; deadline: string | null;
-  rolling: boolean | null; url: string | null; route_kind: string | null; route_value: string | null; invests_in: string[];
+  rolling: boolean | null; url: string | null; last_verified_at: string | null; route_kind: string | null; route_value: string | null; invests_in: string[];
 };
 
 function toTarget(r: Row): Target {
@@ -72,6 +72,8 @@ function toTarget(r: Row): Target {
     timing,
     illustrative: false,
     source: "live",
+    ...(r.url ? { sourceUrl: r.url } : {}),
+    ...(r.last_verified_at ? { checkedAt: new Date(r.last_verified_at).toISOString() } : {}),
   };
 }
 

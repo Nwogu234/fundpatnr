@@ -31,7 +31,8 @@ const SCAN_STEPS = [
 ];
 const STEP_MS = 5000;
 
-type ScoutSummary = { niche: string | null; planned: number; done: number; searches: number; pages: number; found: number; checked: number; more: boolean; fromDatabase?: number } | null;
+type Allowance = { used: number; cap: number; proCap: number; plan: "free" | "pro" };
+type ScoutSummary = { niche: string | null; planned: number; done: number; searches: number; pages: number; found: number; checked: number; more: boolean; fromDatabase?: number; limited?: boolean; allowance?: Allowance } | null;
 type ScoutResponse = { source?: "live" | "demo"; results?: Target[]; note?: string | null; error?: string; scout?: ScoutSummary };
 /** Rounds the page runs by itself while the founder is here. The rest finishes overnight. */
 const MAX_ROUNDS = 8;
@@ -225,8 +226,13 @@ export default function ScoutPage() {
         title="A short list, with a reason for every name."
         note={headerNote}
         actions={
-          <button className="btn-ghost" onClick={() => scout(true)} disabled={scanning || digging}>
-            {scanning ? "Searching…" : "Search again"}
+          <button
+            className="btn-ghost"
+            onClick={() => (summary?.limited ? openUpgrade(limitText(summary.allowance)) : scout(true))}
+            disabled={scanning || digging}
+            title={digging ? "Still searching: new finds appear as they come in" : undefined}
+          >
+            {scanning || digging ? "Searching…" : summary?.limited && !isPro ? "Get more searches" : "Search again"}
           </button>
         }
       >
@@ -237,7 +243,14 @@ export default function ScoutPage() {
         </div>
       </PageHeader>
 
-      {!scanning && summary && (summary.searches > 0 || !!summary.fromDatabase) && <ScaleBar s={summary} digging={digging} />}
+      {!scanning && digging && !summary && (
+        <div className="card mb-6 overflow-hidden">
+          <div className="relative h-1 overflow-hidden bg-ink-100"><div className="scan-bar absolute inset-y-0 w-1/3 bg-mint" /></div>
+          <p className="p-5 text-sm text-ink-600">Picking up your search where it left off. New finds appear here as they come in, usually within a minute.</p>
+        </div>
+      )}
+      {!scanning && summary?.limited && <LimitCard a={summary.allowance} isPro={isPro} onUpgrade={() => openUpgrade(limitText(summary.allowance))} />}
+      {!scanning && summary && (summary.searches > 0 || !!summary.fromDatabase) && <ScaleBar s={summary} digging={digging} isPro={isPro} onUpgrade={() => openUpgrade(limitText(summary.allowance))} />}
       {note && <div className="mb-6 rounded-xl bg-ink-50 px-4 py-3 text-sm text-ink-600">{note}</div>}
 
       {!scanning && ranked.length === 0 && ws.scoutSource === "live" && (
@@ -322,7 +335,27 @@ export default function ScoutPage() {
   );
 }
 
-function ScaleBar({ s, digging }: { s: NonNullable<ScoutSummary>; digging: boolean }) {
+function limitText(a?: Allowance) {
+  return a ? `You've used ${a.used} of today's ${a.cap} web searches. Pro searches ${a.proCap} times a day and unlocks every match.` : "Pro searches three times as much every day and unlocks every match.";
+}
+
+function LimitCard({ a, isPro, onUpgrade }: { a?: Allowance; isPro: boolean; onUpgrade: () => void }) {
+  return (
+    <div className="card mb-6 flex flex-col items-start justify-between gap-4 bg-ink p-6 text-white sm:flex-row sm:items-center">
+      <div>
+        <p className="font-display text-xl font-semibold">You&apos;ve used today&apos;s {a?.cap ?? ""} web searches</p>
+        <p className="mt-1 max-w-xl text-sm text-ink-200">
+          {isPro
+            ? "Your searches reset at midnight GMT. I'll finish the rest of your plan overnight, and everything I find appears here."
+            : <>They reset at midnight GMT, and I&apos;ll keep working through your plan overnight. Founders often send dozens of applications before one lands, so volume matters: Pro runs {a?.proCap ?? 90} web searches a day instead of {a?.cap ?? 30}, and shows every match with names, sources and how to reach them.</>}
+        </p>
+      </div>
+      {!isPro && <button className="btn shrink-0 bg-white text-ink hover:bg-ink-50" onClick={onUpgrade}>Upgrade to Pro</button>}
+    </div>
+  );
+}
+
+function ScaleBar({ s, digging, isPro, onUpgrade }: { s: NonNullable<ScoutSummary>; digging: boolean; isPro: boolean; onUpgrade: () => void }) {
   const stats = [
     { n: s.searches, label: s.searches === 1 ? "search run" : "searches run" },
     { n: s.pages, label: s.pages === 1 ? "page read" : "pages read" },
@@ -347,6 +380,12 @@ function ScaleBar({ s, digging }: { s: NonNullable<ScoutSummary>; digging: boole
               ? `${s.done} of ${s.planned} planned searches done. I'll finish the rest tonight.`
               : `All ${s.planned} planned searches done. Press Search again and I'll plan new ones.`}
         </p>
+        {s.allowance && (
+          <p className="mt-2 text-xs text-ink-400">
+            {Math.max(0, s.allowance.cap - s.allowance.used)} of your {s.allowance.cap} web searches left today, reset at midnight GMT.
+            {!isPro && <> <button className="font-medium text-mint-700 underline-offset-2 hover:underline" onClick={onUpgrade}>Pro gets {s.allowance.proCap} a day</button>.</>}
+          </p>
+        )}
         <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
           {stats.map((x) => (
             <div key={x.label}>

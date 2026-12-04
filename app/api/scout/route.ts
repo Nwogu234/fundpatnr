@@ -7,7 +7,8 @@ import { requireWorkspace, type WorkspaceAccess } from "@/lib/auth";
 import { FREE_MATCH_LIMIT } from "@/lib/limits";
 import { db, env, postJSON } from "@/lib/server";
 import { loadCandidates } from "@/lib/funding/candidates";
-import { ENOUGH_IN_DATABASE, ensurePlan, linkFromDatabase, loadScout, runRound, stateOf } from "@/lib/funding/live-scout";
+import { ENOUGH_IN_DATABASE, ensurePlan, linkFromDatabase, loadScout, runRound, searchAllowance, stateOf } from "@/lib/funding/live-scout";
+import { backfillAmounts, refreshFx } from "@/lib/funding/fx";
 import type { BucketId, Channel, Intake, Stage, Target } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -148,10 +149,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ source: "live", results: [], note: "The funding database isn't connected on this server, so there's nothing real to show yet.", scout: null });
   }
   const started = Date.now();
+  // Currency rates, at most once a day, so amounts show in pounds even before the gardener runs.
+  if ((await refreshFx(pool)) > 0) await backfillAmounts(pool);
   let scout: ScoutSummary | null = null;
   let tags: string[] = [];
   let ranRound = false;
   let fromDatabase = 0;
+  let limited = false;
 
   if (access.mode === "auth" && workspaceId) {
     try {
@@ -168,6 +172,7 @@ export async function POST(req: NextRequest) {
         const budget = Math.min(50_000, 100_000 - (Date.now() - started));
         const round = await runRound(pool, workspaceId, access.plan, budget);
         ranRound = round.ran > 0;
+        limited = !!round.limited;
         if (round.problem) note = round.problem;
         row = (await loadScout(pool, workspaceId)) ?? row;
       } else if (body.fresh) {
@@ -175,7 +180,8 @@ export async function POST(req: NextRequest) {
       }
       const st = stateOf(row)!;
       const { rows } = await pool.query<{ n: number }>(`select count(*)::int as n from scout_hits where workspace_id = $1`, [workspaceId]);
-      scout = { niche: st.niche, planned: st.planned, done: st.done, searches: st.searches, pages: st.pages, found: rows[0]?.n ?? 0, checked: 0, more: !fromDatabase && st.done < st.planned && !note, fromDatabase };
+      const allowance = await searchAllowance(pool, workspaceId, access.plan);
+      scout = { niche: st.niche, planned: st.planned, done: st.done, searches: st.searches, pages: st.pages, found: rows[0]?.n ?? 0, checked: 0, more: !fromDatabase && !limited && st.done < st.planned && !note, fromDatabase, limited, allowance };
     } catch (e) {
       console.error("founder search failed", e);
       note = "The live web search hit a problem this time. These are the matches already in the funding database.";
@@ -197,7 +203,10 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ source: "live", results: forPlan(access, notes), note, scout });
 }
 
-type ScoutSummary = { niche: string | null; planned: number; done: number; searches: number; pages: number; found: number; checked: number; more: boolean; fromDatabase: number };
+type ScoutSummary = {
+  niche: string | null; planned: number; done: number; searches: number; pages: number; found: number; checked: number; more: boolean;
+  fromDatabase: number; limited: boolean; allowance: { used: number; cap: number; proCap: number; plan: "free" | "pro" };
+};
 
 /** The founder's own words from the pitch pack, to help Claude plan their search. */
 async function storyOf(pool: NonNullable<ReturnType<typeof db>>, workspaceId: string): Promise<string> {

@@ -11,7 +11,10 @@ const KIND_FOR_BUCKET: Record<BucketId, Target["kind"][]> = {
   revenue_first: ["micro_vc"],
 };
 
-/** Deterministic, explainable fit score (0–99) for a target vs a founder profile. */
+/**
+ * Quick rule-based score (0–97) for a target vs a founder profile. It picks the shortlist
+ * that Claude then judges properly (lib/funding/judge.ts); Claude's score replaces it.
+ */
 export function scoreTarget(t: Target, intake: Intake, primary?: BucketId, secondary?: BucketId, nicheTags: string[] = []): Target {
   const sectors = [...detectSectors(intake.building), ...nicheTags];
   const notes: string[] = [];
@@ -20,7 +23,10 @@ export function scoreTarget(t: Target, intake: Intake, primary?: BucketId, secon
   // Found by the founder's own search, with a specific reason (e.g. backed a company like theirs).
   if (t.foundForYou) score += t.evidence?.length ? 20 : 12;
 
-  if (intake.stage && t.stages.includes(intake.stage)) {
+  const stagesKnown = t.stages.length < 4;
+  if (intake.stage && !stagesKnown) {
+    score += 4; // stages not published: no real signal either way
+  } else if (intake.stage && t.stages.includes(intake.stage)) {
     score += 22;
     notes.push(`Backs companies at your stage (${STAGE_SHORT[intake.stage]})`);
   } else if (intake.stage) {

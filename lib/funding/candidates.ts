@@ -33,10 +33,28 @@ export function placesFor(intake: Intake): string[] {
   return [...codes];
 }
 
+/** Programmes: what the money is. */
 const KIND: Record<string, TargetKind> = {
   angel: "angel", angel_network: "angel", tax_relief_fund: "angel",
   vc: "micro_vc", corporate: "micro_vc", accelerator: "micro_vc",
   grant: "grant", prize: "grant", public_finance: "grant", alternative: "grant",
+};
+
+/** Funders are organisations and people that invest, so only a grant-maker counts as a grant. */
+const FUNDER_KIND: Record<string, TargetKind> = { angel: "angel", angel_network: "angel", grant: "grant" };
+
+/** Plain words for each category, so a government fund isn't shown as a grant. */
+const LABEL: Record<string, Record<"programme" | "funder", string>> = {
+  angel: { programme: "Angel investment", funder: "Angel investor" },
+  angel_network: { programme: "Angel network", funder: "Angel network" },
+  tax_relief_fund: { programme: "Tax relief", funder: "Tax relief fund" },
+  vc: { programme: "Venture fund", funder: "Venture fund" },
+  corporate: { programme: "Corporate programme", funder: "Corporate investor" },
+  accelerator: { programme: "Accelerator", funder: "Accelerator" },
+  grant: { programme: "Grant", funder: "Grant funder" },
+  prize: { programme: "Prize or competition", funder: "Prize or competition" },
+  public_finance: { programme: "Public funding", funder: "Government investment fund" },
+  alternative: { programme: "Alternative finance", funder: "Alternative finance" },
 };
 
 const STAGES_ALL: Target["stages"] = ["idea", "prototype", "live", "revenue"];
@@ -55,15 +73,20 @@ type Row = {
 function toTarget(r: Row): Target {
   const stages = [...new Set(r.stages.flatMap((s) => STAGE_MAP[s] ?? []))];
   const contact = r.route_value ?? r.url ?? "";
-  const channel: Channel = r.route_kind === "generic_email" || r.route_kind === "work_email" ? "Direct Cold Email" : contact || (KIND[r.category] ?? "grant") === "grant" ? "Application Portal" : "Warm Intro / LinkedIn";
-  const timing = r.deadline ? `Closes ${new Date(r.deadline).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}` : r.rolling ? "Open all year" : "";
+  const kind: TargetKind = r.type === "funder" ? FUNDER_KIND[r.category] ?? "micro_vc" : KIND[r.category] ?? "grant";
+  const channel: Channel = r.route_kind === "generic_email" || r.route_kind === "work_email" ? "Direct Cold Email" : contact || kind === "grant" ? "Application Portal" : "Warm Intro / LinkedIn";
+  // An investor isn't "open all year": only programmes have application windows.
+  const timing = r.deadline ? `Closes ${new Date(r.deadline).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}` : r.type === "programme" && r.rolling ? "Open all year" : "";
   const min = Math.round(Number(r.min_gbp ?? 0));
   const max = Math.round(Number(r.max_gbp ?? r.min_gbp ?? 0));
   const deals = (r.deals ?? []).filter((d) => d.company);
   const sourceUrl = r.url ?? r.hit_urls?.[0] ?? deals.find((d) => d.url)?.url ?? undefined;
   return {
     id: `${r.type}-${r.id}`,
-    kind: KIND[r.category] ?? "grant",
+    kind,
+    label: LABEL[r.category]?.[r.type],
+    category: r.category,
+    places: r.invests_in ?? [],
     name: r.name,
     org: r.org ?? "",
     chequeMin: min,
@@ -81,7 +104,7 @@ function toTarget(r: Row): Target {
     ...(sourceUrl ? { sourceUrl } : {}),
     ...(r.last_verified_at ? { checkedAt: new Date(r.last_verified_at).toISOString() } : {}),
     ...(r.reasons?.length ? { why: [...new Set(r.reasons)].slice(0, 3), foundForYou: true } : {}),
-    ...(deals.length ? { evidence: deals.map((d) => ({ label: [d.company, d.round, d.on?.slice(0, 4)].filter(Boolean).join(" · "), ...(d.url ? { url: d.url } : {}) })) } : {}),
+    ...(deals.length ? { evidence: deals.map((d) => ({ label: [d.company, d.round, d.on?.slice(0, 4)].filter(Boolean).join(" · "), ...(d.what ? { what: d.what } : {}), ...(d.url ? { url: d.url } : {}) })) } : {}),
   };
 }
 
@@ -111,12 +134,13 @@ export async function loadCandidates(q: Queryable, intake: Intake, workspaceId?:
               or exists (select 1 from hits where entity_type = 'programme' and entity_id = p.id::text))
        union all
        select f.id::text, 'funder', f.name, null, f.category, f.summary, f.sectors, f.stages,
-              f.cheque_min_gbp, f.cheque_max_gbp, null, true, f.website,
+              f.cheque_min_gbp, f.cheque_max_gbp, null, null, f.website,
               r.kind, r.value, f.invests_in, f.trust_score, f.last_verified_at,
               ${DEALS_SQL("f.id")}
        from funders f
        left join lateral (select kind, value from contact_routes where funder_id = f.id order by verified_at desc nulls last limit 1) r on true
        where f.status = 'active' and f.last_verified_at is not null
+         and f.name !~* '^(the )?(angels?|business angels|angel investors|investors?|undisclosed( investors)?|others?|existing investors|various( investors)?|private investors)$'
          and (exists (select 1 from hits where entity_type = 'funder' and entity_id = f.id::text)
               or (not exists (select 1 from programmes p2 where p2.funder_id = f.id)
                   and (cardinality(f.invests_in) = 0 or f.invests_in && $1::text[])))

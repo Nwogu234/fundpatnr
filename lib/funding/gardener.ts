@@ -4,12 +4,14 @@
  *   read_page  read a page, have Claude pull out the offers, save them
  *   recheck    re-read a programme or funder whose check is due
  *   founder_discover  one search left over from a founder's own deep search
+ *   enrich_funder  find and read a thin funder's own site (thesis, stages, cheque, geography)
  * Plus housekeeping: close programmes past their deadline, queue rechecks,
  * and queue the next slice of discovery searches.
  */
 import type { Job, Queryable } from "./db";
 import { claimJobs, enqueue, failJob, finishJob } from "./db";
 import { backfillAmounts, refreshFx } from "./fx";
+import { enrichFunder } from "./enrich";
 import { harvestPage } from "./harvest";
 import { cachedSearch, pickPages } from "./live-scout";
 import { PREFER_OFFICIAL } from "./search/exa";
@@ -70,6 +72,10 @@ async function runJob(q: Queryable, job: Job, log: (m: string) => void): Promise
     log(`${r.read ? "read" : "skip"} ${p.url}: ${r.offers} offers, ${r.deals} investors from deals`);
     return;
   }
+  if (job.kind === "enrich_funder") {
+    log(`enrich ${p.name ?? p.funderId}: ${await enrichFunder(q, p.funderId)}`);
+    return;
+  }
   throw new Error(`unknown job kind ${job.kind}`);
 }
 
@@ -116,6 +122,18 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
     }
   }
   if (niches.rows.length) log(`queued searches for new niches: ${niches.rows.map((r) => r.tag).join(", ")}`);
+
+  // Thin funder records (most come from a single news story): founders' matches first.
+  // Each costs one search, so at most 15 are queued a day, within background search allowances.
+  const thin = await q.query<{ id: string; name: string; hit: boolean }>(
+    `select f.id, f.name, exists (select 1 from scout_hits h where h.entity_type = 'funder' and h.entity_id = f.id::text) as hit
+       from funders f
+      where f.enriched_at is null and f.status = 'active' and (f.summary is null or cardinality(f.stages) = 0 or cardinality(f.invests_in) = 0)
+        and not exists (select 1 from work_queue w where w.dedupe_key = 'enrich:' || f.id::text)
+      order by hit desc, f.created_at desc
+      limit greatest(0, 15 - (select count(*) from work_queue where kind = 'enrich_funder' and created_at > now() - interval '1 day'))::int`);
+  for (const f of thin.rows) await enqueue(q, "enrich_funder", { funderId: f.id, name: f.name }, { dedupeKey: `enrich:${f.id}`, priority: f.hit ? 35 : 60, once: true });
+  if (thin.rows.length) log(`queued ${thin.rows.length} thin funder records to fill in`);
 
   const stopAt = Date.now() + opts.minutes * 60_000;
   let done = 0, failed = 0;

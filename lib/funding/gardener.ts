@@ -12,7 +12,6 @@ import { claimJobs, enqueue, failJob, finishJob } from "./db";
 import { backfillAmounts, refreshFx } from "./fx";
 import { harvestPage } from "./harvest";
 import { cachedSearch, pickPages } from "./live-scout";
-import { routedSearch } from "./search/router";
 import { PREFER_OFFICIAL } from "./search/exa";
 
 /** Countries and regions the discovery searches cover, in rotation. */
@@ -27,10 +26,10 @@ const ASKS = [
 ];
 
 export function discoveryJobs(day: number): { key: string; query: string; objective: string }[] {
-  // 6 asks x 19 places = 114 searches; 12 a night covers everything in under 10 days.
+  // 6 asks x 19 places = 114 searches; 24 a day covers everything in under 5 days.
   const all = ASKS.flatMap((a) => PLACES.map((p) => ({ a, p })));
-  return Array.from({ length: 12 }, (_, i) => all[(day * 12 + i) % all.length]).map(({ a, p }) => ({
-    key: `discover:${a.q} ${p}`,
+  return Array.from({ length: 24 }, (_, i) => all[(day * 24 + i) % all.length]).map(({ a, p }) => ({
+    key: `discover:${day}:${a.q} ${p}`,
     query: `${a.official ? PREFER_OFFICIAL + " " : ""}${a.q} ${p}`,
     objective: a.objective,
   }));
@@ -39,15 +38,16 @@ export function discoveryJobs(day: number): { key: string; query: string; object
 async function runJob(q: Queryable, job: Job, log: (m: string) => void): Promise<void> {
   const p = job.payload as Record<string, string>;
   if (job.kind === "discover") {
-    const { hits, provider, errors } = await routedSearch(q, { query: p.query, objective: p.objective });
-    if (!provider) throw new Error(errors.join("; ") || "no search provider has allowance left today");
-    for (const h of hits) await enqueue(q, "read_page", { url: h.url }, { dedupeKey: `read:${h.url}`, priority: 50 });
-    log(`discover via ${provider}: ${hits.length} pages queued for "${p.query.slice(0, 60)}"`);
+    // Background filling uses at most half of each search allowance; results are saved and reused.
+    const { hits, error, cached } = await cachedSearch(q, { query: p.query, objective: p.objective }, 0.5);
+    if (!hits.length && error) throw new Error(error);
+    for (const url of pickPages(hits, 10)) await enqueue(q, "read_page", { url }, { dedupeKey: `read:${url}`, priority: 50 });
+    log(`discover${cached ? " (saved search)" : ""}: ${hits.length} pages queued for "${p.query.slice(0, 60)}"`);
     return;
   }
   if (job.kind === "founder_discover") {
     // One search from a founder's own plan, left over when they closed the page.
-    const { hits, error } = await cachedSearch(q, { query: p.query, objective: p.objective });
+    const { hits, error } = await cachedSearch(q, { query: p.query, objective: p.objective }, 0.8);
     if (!hits.length && error) throw new Error(error);
     for (const h of pickPages(hits, 6)) {
       await enqueue(q, "read_page", { url: h, workspaceId: p.workspaceId, lane: p.lane }, { dedupeKey: `read:${p.workspaceId}:${h}`, priority: 40 });
@@ -95,7 +95,7 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
   if (left.rows.length) log(`queued the rest of ${left.rows.length} founder searches`);
 
   const day = Math.floor(Date.now() / 86_400_000);
-  for (const d of discoveryJobs(day)) await enqueue(q, "discover", { query: d.query, objective: d.objective }, { dedupeKey: d.key, priority: 20 });
+  for (const d of discoveryJobs(day)) await enqueue(q, "discover", { query: d.query, objective: d.objective }, { dedupeKey: d.key, priority: 20, once: true });
 
   const stopAt = Date.now() + opts.minutes * 60_000;
   let done = 0, failed = 0;

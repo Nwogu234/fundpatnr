@@ -17,7 +17,8 @@ import { cachedSearch, pickPages } from "./live-scout";
 import { PREFER_OFFICIAL } from "./search/exa";
 
 /** Countries and regions the discovery searches cover, in rotation. */
-const PLACES = ["United Kingdom", "United States", "Nigeria", "Saudi Arabia", "Kenya", "South Africa", "Egypt", "Ghana", "UAE", "India", "Germany", "France", "Canada", "Europe", "Africa", "Middle East", "Latin America", "Southeast Asia", "global"];
+const PLACES = ["United Kingdom", "United States", "Nigeria", "Saudi Arabia", "Kenya", "South Africa", "Egypt", "Ghana", "UAE", "India", "Germany", "France", "Canada", "Europe", "Africa", "Middle East",
+  "Chile", "Brazil", "Mexico", "Colombia", "Argentina", "Latin America", "Singapore", "Indonesia", "Pakistan", "Australia", "Southeast Asia", "global"];
 const ASKS = [
   { q: "startup grant open applications for founders in", objective: "Find official pages of open grant programmes that early-stage founders can apply to; skip news roundups; pull amount, eligibility country, deadline and how to apply.", official: true },
   { q: "pre-seed angel investors and angel networks investing in startups in", objective: "Find angel networks and angel investors' own pages showing what they invest in; skip listicles; pull cheque size, sectors, countries and how to pitch." },
@@ -35,7 +36,7 @@ const NICHE_ASKS = [
 ];
 
 export function discoveryJobs(day: number): { key: string; query: string; objective: string }[] {
-  // 6 asks x 19 places = 114 searches; 24 a day covers everything in under 5 days.
+  // 6 asks x 28 places = 168 searches; 24 a day covers everything in a week.
   const all = ASKS.flatMap((a) => PLACES.map((p) => ({ a, p })));
   return Array.from({ length: 24 }, (_, i) => all[(day * 24 + i) % all.length]).map(({ a, p }) => ({
     key: `discover:${day}:${a.q} ${p}`,

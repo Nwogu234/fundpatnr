@@ -3,20 +3,17 @@
  *   discover   run one search, queue the pages it finds
  *   read_page  read a page, have Claude pull out the offers, save them
  *   recheck    re-read a programme or funder whose check is due
+ *   founder_discover  one search left over from a founder's own deep search
  * Plus housekeeping: close programmes past their deadline, queue rechecks,
  * and queue the next slice of discovery searches.
  */
-import { createHash } from "node:crypto";
 import type { Job, Queryable } from "./db";
-import { claimJobs, enqueue, failJob, finishJob, takeProviderCall, upsertSource } from "./db";
-import { EXTRACT_MODEL, extractOffers } from "./extract";
-import { saveOffer } from "./ingest";
-import { readPage } from "./reader";
+import { claimJobs, enqueue, failJob, finishJob } from "./db";
+import { backfillAmounts, refreshFx } from "./fx";
+import { harvestPage } from "./harvest";
+import { cachedSearch, pickPages } from "./live-scout";
 import { routedSearch } from "./search/router";
 import { PREFER_OFFICIAL } from "./search/exa";
-
-/** Claude page reads per day. At about $0.002 each, 400 is under $1 a day. */
-const EXTRACT_DAILY_CAP = 400;
 
 /** Countries and regions the discovery searches cover, in rotation. */
 const PLACES = ["United Kingdom", "United States", "Nigeria", "Saudi Arabia", "Kenya", "South Africa", "Egypt", "Ghana", "UAE", "India", "Germany", "France", "Canada", "Europe", "Africa", "Middle East", "Latin America", "Southeast Asia", "global"];
@@ -48,22 +45,22 @@ async function runJob(q: Queryable, job: Job, log: (m: string) => void): Promise
     log(`discover via ${provider}: ${hits.length} pages queued for "${p.query.slice(0, 60)}"`);
     return;
   }
-  if (job.kind === "read_page" || job.kind === "recheck") {
-    const page = await readPage(q, p.url);
-    if (!page) { log(`skip ${p.url} (unreadable or disallowed)`); return; }
-    const hash = createHash("sha256").update(page.text).digest("hex");
-    const prev = await q.query<{ content_hash: string | null }>(`select content_hash from sources where url = $1`, [p.url]);
-    const sourceId = await upsertSource(q, { url: p.url, kind: "web", provider: page.via, httpStatus: 200, contentHash: hash });
-    if (prev.rows[0]?.content_hash === hash) {
-      await q.query(`update programmes set last_verified_at = now(), next_check_due = now() + interval '14 days' where url = $1`, [p.url]);
-      log(`unchanged ${p.url}`);
-      return;
+  if (job.kind === "founder_discover") {
+    // One search from a founder's own plan, left over when they closed the page.
+    const { hits, error } = await cachedSearch(q, { query: p.query, objective: p.objective });
+    if (!hits.length && error) throw new Error(error);
+    for (const h of pickPages(hits, 6)) {
+      await enqueue(q, "read_page", { url: h, workspaceId: p.workspaceId, lane: p.lane }, { dedupeKey: `read:${p.workspaceId}:${h}`, priority: 40 });
     }
-    if (!(await takeProviderCall(q, "claude_extract", EXTRACT_DAILY_CAP))) throw new Error("daily Claude cap reached");
-    const offers = await extractOffers(p.url, page.text);
-    if (offers === null) throw new Error("extraction failed");
-    for (const o of offers) await saveOffer(q, o, p.url, sourceId, EXTRACT_MODEL);
-    log(`read ${p.url} via ${page.via}: ${offers.length} offers`);
+    await q.query(`update founder_scouts set searches = searches + 1, updated_at = now() where workspace_id = $1`, [p.workspaceId]);
+    log(`founder search: ${hits.length} hits for "${p.query.slice(0, 60)}"`);
+    return;
+  }
+  if (job.kind === "read_page" || job.kind === "recheck") {
+    const ctx = p.workspaceId ? { workspaceId: p.workspaceId, lane: p.lane ?? "Found in your search" } : undefined;
+    const r = await harvestPage(q, p.url, ctx, job.kind === "recheck" ? 0 : 5);
+    if (ctx) await q.query(`update founder_scouts set pages = pages + $2, found = found + $3, updated_at = now() where workspace_id = $1`, [ctx.workspaceId, r.read ? 1 : 0, r.linked]);
+    log(`${r.read ? "read" : "skip"} ${p.url}: ${r.offers} offers, ${r.deals} investors from deals`);
     return;
   }
   throw new Error(`unknown job kind ${job.kind}`);
@@ -72,12 +69,30 @@ async function runJob(q: Queryable, job: Job, log: (m: string) => void): Promise
 /** Housekeeping, then works the queue until the time budget runs out. */
 export async function garden(q: Queryable, opts: { worker: string; minutes: number; log: (m: string) => void }) {
   const { log } = opts;
+  log(`currency rates refreshed: ${await refreshFx(q)}`);
+  await backfillAmounts(q);
   const closed = await q.query(`update programmes set status = 'closed', updated_at = now() where status in ('open','upcoming') and deadline < current_date and not rolling`);
   log(`closed ${closed.rowCount ?? 0} programmes past their deadline`);
 
   const due = await q.query<{ url: string }>(
     `select url from programmes where url is not null and next_check_due <= now() and status <> 'closed' order by next_check_due limit 50`);
   for (const r of due.rows) await enqueue(q, "recheck", { url: r.url }, { dedupeKey: `read:${r.url}`, priority: 80 });
+
+  // Founders who left the page before their search finished: queue the rest of their plan.
+  const left = await q.query<{ workspace_id: string; plan: { lane: string; query: string; objective: string }[]; next_index: number }>(
+    `with old as (
+       select workspace_id, plan, next_index from founder_scouts
+        where next_index < jsonb_array_length(plan) and updated_at < now() - interval '20 minutes'
+        limit 20 for update)
+     update founder_scouts f set next_index = jsonb_array_length(f.plan), updated_at = now()
+       from old where f.workspace_id = old.workspace_id
+     returning old.workspace_id, old.plan, old.next_index`);
+  for (const f of left.rows) {
+    for (const s of f.plan.slice(f.next_index)) {
+      await enqueue(q, "founder_discover", { workspaceId: f.workspace_id, query: s.query, objective: s.objective, lane: s.lane }, { dedupeKey: `fdisc:${f.workspace_id}:${s.query}`, priority: 30 });
+    }
+  }
+  if (left.rows.length) log(`queued the rest of ${left.rows.length} founder searches`);
 
   const day = Math.floor(Date.now() / 86_400_000);
   for (const d of discoveryJobs(day)) await enqueue(q, "discover", { query: d.query, objective: d.objective }, { dedupeKey: d.key, priority: 20 });

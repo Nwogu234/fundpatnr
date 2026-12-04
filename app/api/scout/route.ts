@@ -7,7 +7,7 @@ import { requireWorkspace, type WorkspaceAccess } from "@/lib/auth";
 import { FREE_MATCH_LIMIT } from "@/lib/limits";
 import { db, env, postJSON } from "@/lib/server";
 import { loadCandidates } from "@/lib/funding/candidates";
-import { liveSearch, profileKey } from "@/lib/funding/live-scout";
+import { ensurePlan, loadScout, runRound, stateOf } from "@/lib/funding/live-scout";
 import type { BucketId, Channel, Intake, Stage, Target } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +19,10 @@ interface Body {
   intake: Intake;
   primary?: BucketId;
   secondary?: BucketId;
+  /** The founder pressed Search again. */
   fresh?: boolean;
+  /** The page is asking for the next round of an ongoing search. */
+  more?: boolean;
 }
 
 /** Live scout runs allowed per workspace per rolling hour, when accounts are on. */
@@ -137,75 +140,88 @@ export async function POST(req: NextRequest) {
     if (!logged) await logScout(workspaceId, "live", 0);
   }
 
-  // Real funding only: search the web live for this founder, save what Claude reads to the
-  // funding database, then rank everything in the database that fits them.
+  // Real funding only. The founder's own deep search runs a round at a time (Claude plans
+  // it from their story), then everything in the funding database that fits them is ranked,
+  // with what their search found first.
   const pool = db();
   if (!pool) {
-    return NextResponse.json({ source: "live", results: [], note: "The funding database isn't connected on this server, so there's nothing real to show yet.", search: null });
+    return NextResponse.json({ source: "live", results: [], note: "The funding database isn't connected on this server, so there's nothing real to show yet.", scout: null });
   }
+  const started = Date.now();
+  let scout: ScoutSummary | null = null;
+  let tags: string[] = [];
+  let ranRound = false;
 
-  let search: { queries: string[]; pagesRead: number; offersFound: number } | null = null;
   if (access.mode === "auth" && workspaceId) {
     try {
-      const key = profileKey(intake);
-      const { rows } = await pool.query<{ today: number; rounds: number; last: string | null }>(
-        `select count(*) filter (where created_at > now() - interval '24 hours')::int as today,
-                count(*) filter (where profile_key = $2)::int as rounds,
-                max(created_at) filter (where profile_key = $2) as last
-           from live_searches where workspace_id = $1`,
-        [workspaceId, key],
-      );
-      const { today = 0, rounds = 0, last = null } = rows[0] ?? {};
-      const minsAgo = last ? Math.round((Date.now() - new Date(last).getTime()) / 60000) : Infinity;
-      const limit = LIVE_LIMITS[access.plan];
-      if (minsAgo < (body.fresh ? 20 : 24 * 60)) {
-        if (body.fresh) note = `I searched the web for your profile ${minsAgo < 2 ? "a moment" : `${minsAgo} minutes`} ago, so this is that search. Try again in a little while for new places to look.`;
-      } else if (today >= limit) {
-        note = `You've used today's ${limit} live web searches${access.plan === "free" ? " on the free plan" : ""}. These are the matches already in the funding database; I'll search again tomorrow.`;
-      } else {
-        const res = await liveSearch(pool, intake, rounds);
-        if (res.ran) {
-          await pool.query(
-            `insert into live_searches (workspace_id, profile_key, queries, pages_read, offers_found) values ($1, $2, $3, $4, $5)`,
-            [workspaceId, key, JSON.stringify(res.queries), res.pagesRead, res.offersFound],
-          );
-          search = { queries: res.queries, pagesRead: res.pagesRead, offersFound: res.offersFound };
-        }
-        if (res.problem) note = res.problem;
+      const story = await storyOf(pool, workspaceId);
+      let row = await ensurePlan(pool, workspaceId, intake, story, !!body.fresh && !body.more);
+      tags = row.tags;
+      if (row.next_index < row.plan.length) {
+        const budget = Math.min(50_000, 100_000 - (Date.now() - started));
+        const round = await runRound(pool, workspaceId, access.plan, budget);
+        ranRound = round.ran > 0;
+        if (round.problem) note = round.problem;
+        row = (await loadScout(pool, workspaceId)) ?? row;
+      } else if (body.fresh) {
+        note = "I've run every search I planned for you today. I'll look again tomorrow, and the database keeps growing overnight.";
       }
+      const st = stateOf(row)!;
+      const { rows } = await pool.query<{ n: number }>(`select count(*)::int as n from scout_hits where workspace_id = $1`, [workspaceId]);
+      scout = { niche: st.niche, planned: st.planned, done: st.done, searches: st.searches, pages: st.pages, found: rows[0]?.n ?? 0, checked: 0, more: st.done < st.planned && !note };
     } catch (e) {
-      console.error("live search failed", e);
+      console.error("founder search failed", e);
       note = "The live web search hit a problem this time. These are the matches already in the funding database.";
     }
   }
 
   let results: Target[] = [];
   try {
-    results = rankTargets(await loadCandidates(pool, intake), intake, primary, secondary).slice(0, 40);
+    const all = await loadCandidates(pool, intake, workspaceId);
+    if (scout) scout.checked = all.length;
+    results = rankTargets(all, intake, primary, secondary, tags).slice(0, 60);
   } catch (e) {
     console.error("funding database lookup failed", e);
     return NextResponse.json({ error: "I couldn't reach the funding database just now. Your current list is still here." }, { status: 503 });
   }
-  await logScout(workspaceId, "live", results.length);
-  return NextResponse.json({ source: "live", results: forPlan(access, await withReasons(access, intake, results)), note, search });
+  if (!body.more) await logScout(workspaceId, "live", results.length);
+  // Claude's notes on the top matches: on the first and last round only, to save calls.
+  const notes = !body.more || (ranRound && !scout?.more) ? await withReasons(access, intake, results) : results;
+  return NextResponse.json({ source: "live", results: forPlan(access, notes), note, scout });
 }
 
-/** Live web searches per workspace per day. Each one costs searches, page reads and Claude reads. */
-const LIVE_LIMITS = { free: 3, pro: 12 } as const;
+type ScoutSummary = { niche: string | null; planned: number; done: number; searches: number; pages: number; found: number; checked: number; more: boolean };
+
+/** The founder's own words from the pitch pack, to help Claude plan their search. */
+async function storyOf(pool: NonNullable<ReturnType<typeof db>>, workspaceId: string): Promise<string> {
+  try {
+    const { rows } = await pool.query<{ facts: Record<string, string> | null }>(`select data->'pitchFacts' as facts from workspaces where id = $1`, [workspaceId]);
+    const f = rows[0]?.facts ?? {};
+    return Object.entries(f).filter(([, v]) => typeof v === "string" && v.trim()).map(([k, v]) => `${k}: ${v.trim()}`).join("\n");
+  } catch {
+    return "";
+  }
+}
 
 const AI_REASON_COUNT = 6;
 
 /**
  * Free accounts get full details for their top matches only. The rest keep their
- * score, type and cheque range (so the founder sees what Pro unlocks) but not who
- * they are or how to reach them. Demo mode has no server-side plan, so it is untouched.
+ * score, type, cheque range and why they fit (so the founder sees what Pro unlocks)
+ * but not who they are, their sources or how to reach them. Demo mode has no server-side plan, so it is untouched.
  */
 function forPlan(access: WorkspaceAccess, results: Target[]): Target[] {
   if (access.mode !== "auth" || access.plan === "pro") return results;
   return results.map((t, i) =>
     i < FREE_MATCH_LIMIT
       ? t
-      : { ...t, name: "Hidden match", org: "Included in Pro", contact: "", thesis: "Upgrade to see who this is and how to reach them.", timing: "", fitNotes: undefined, notesBy: undefined },
+      : {
+          ...t, name: "Hidden match", org: "Included in Pro", contact: "", thesis: "Upgrade to see who this is and how to reach them.", timing: "",
+          fitNotes: undefined, notesBy: undefined, sourceUrl: undefined,
+          // The reason stays visible (it's what makes the list worth unlocking); links and names don't.
+          why: t.why?.map((w) => w.replaceAll(t.name, "This investor")),
+          evidence: t.evidence?.map((e) => ({ label: e.label })),
+        },
   );
 }
 

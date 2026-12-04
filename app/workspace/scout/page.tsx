@@ -20,10 +20,10 @@ const FILTERS: { id: "all" | TargetKind; label: string }[] = [
 const KIND_LABEL: Record<TargetKind, string> = { angel: "Angel investor", micro_vc: "Pre-seed fund", grant: "Grant" };
 
 const SCAN_STEPS = [
-  "Re-reading your funding plan…",
-  "Searching the web for grants open where you are…",
-  "Searching for angels and pre-seed funds that back your sector…",
-  "Searching for accelerators and competitions taking applications…",
+  "Reading your story to work out your exact niche…",
+  "Planning searches across investors, grants, corporates and competitions…",
+  "Looking for startups like yours that raised money, and who backed them…",
+  "Searching for angels and funds with a thesis in your space…",
   "Reading the funders' own pages…",
   "Pulling out amounts, deadlines and how to apply, with the exact words…",
   "Saving what I found to the funding database…",
@@ -31,7 +31,10 @@ const SCAN_STEPS = [
 ];
 const STEP_MS = 5000;
 
-type SearchSummary = { queries: string[]; pagesRead: number; offersFound: number } | null;
+type ScoutSummary = { niche: string | null; planned: number; done: number; searches: number; pages: number; found: number; checked: number; more: boolean } | null;
+type ScoutResponse = { source?: "live" | "demo"; results?: Target[]; note?: string | null; error?: string; scout?: ScoutSummary };
+/** Rounds the page runs by itself while the founder is here. The rest finishes overnight. */
+const MAX_ROUNDS = 8;
 
 /** Re-search on open when the list is missing, is old sample data, or is more than a day old. */
 function stale(targets: Target[], source: "demo" | "live" | null, at?: string | null): boolean {
@@ -46,8 +49,60 @@ export default function ScoutPage() {
   const [scanStep, setScanStep] = useState(0);
   const [filter, setFilter] = useState<"all" | TargetKind>("all");
   const [note, setNote] = useState<string | null>(null);
-  const [summary, setSummary] = useState<SearchSummary>(null);
+  const [summary, setSummary] = useState<ScoutSummary>(null);
+  const [digging, setDigging] = useState(false);
   const autoRan = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+
+  const call = useCallback(
+    async (fresh: boolean, more: boolean) => {
+      if (!ws.briefing) return null;
+      const r = await fetch("/api/scout", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ workspaceId: ws.id, intake: ws.intake, primary: ws.briefing.primary, secondary: ws.briefing.secondary, fresh, more }),
+      });
+      return { status: r.status, data: (await r.json().catch(() => ({}))) as ScoutResponse };
+    },
+    [ws.briefing, ws.id, ws.intake],
+  );
+
+  const apply = useCallback(
+    (data: ScoutResponse) => {
+      const { results = [], source = "live", note: n = null, scout: sc = null } = data;
+      setNote(n);
+      setSummary(sc);
+      update((w) => {
+        // Drafts written to the old sample profiles go: their contacts were placeholders.
+        const sample = new Set(w.targets.filter((t) => t.illustrative).map((t) => t.id));
+        const outreach = w.outreach.filter((o) => !(o.status === "Draft" && (sample.has(o.targetId) || /@example\.com$/i.test(o.contact))));
+        return { ...w, targets: results, outreach, scoutedAt: new Date().toISOString(), scoutSource: source };
+      });
+    },
+    [update],
+  );
+
+  /** Keeps searching, a round at a time, while the founder is on the page. */
+  const dig = useCallback(
+    async (first: ScoutSummary) => {
+      let sc = first;
+      setDigging(true);
+      try {
+        for (let round = 0; sc?.more && round < MAX_ROUNDS && alive.current; round++) {
+          const res = await call(false, true);
+          if (!res || !Array.isArray(res.data.results)) break;
+          apply(res.data);
+          sc = res.data.scout ?? null;
+        }
+      } catch {
+        /* the rest finishes overnight */
+      } finally {
+        if (alive.current) setDigging(false);
+      }
+    },
+    [call, apply],
+  );
 
   const scout = useCallback(
     async (fresh: boolean) => {
@@ -56,46 +111,34 @@ export default function ScoutPage() {
       setScanStep(0);
       setNote(null);
       const timer = setInterval(() => setScanStep((s) => Math.min(s + 1, SCAN_STEPS.length - 1)), STEP_MS);
-      const minDelay = new Promise((r) => setTimeout(r, 1500));
+      let next: ScoutSummary = null;
       try {
-        const [res] = await Promise.all([
-          fetch("/api/scout", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ workspaceId: ws.id, intake: ws.intake, primary: ws.briefing.primary, secondary: ws.briefing.secondary, fresh }),
-          }).then(async (r) => ({ status: r.status, data: (await r.json().catch(() => ({}))) as { source?: "live" | "demo"; results?: Target[]; note?: string | null; error?: string; search?: SearchSummary } })),
-          minDelay,
-        ]);
-        if (!Array.isArray(res.data.results)) {
+        const res = await call(fresh, false);
+        if (!res || !Array.isArray(res.data.results)) {
           // Keep the current list; explain what happened in the partner's voice.
-          setNote(res.data.error ?? "Scouting failed. Try again in a moment.");
-          if (res.status === 429) say("I've hit the hourly search limit. Your current list is still good to work from.");
+          setNote(res?.data.error ?? "Scouting failed. Try again in a moment.");
+          if (res?.status === 429) say("I've hit the search limit for now. Your current list is still good to work from.");
           return;
         }
-        const { results, source = "live", note: n = null, search = null } = res.data;
-        setNote(n);
-        setSummary(search);
-        update((w) => {
-          // Drafts written to the old sample profiles go: their contacts were placeholders.
-          const sample = new Set(w.targets.filter((t) => t.illustrative).map((t) => t.id));
-          const outreach = w.outreach.filter((o) => !(o.status === "Draft" && (sample.has(o.targetId) || /@example\.com$/i.test(o.contact))));
-          return { ...w, targets: results, outreach, scoutedAt: new Date().toISOString(), scoutSource: source };
-        });
+        apply(res.data);
+        next = res.data.scout ?? null;
       } catch {
         setNote("Scouting failed. Check your connection and try again.");
       } finally {
         clearInterval(timer);
         setScanning(false);
       }
+      if (next?.more) void dig(next);
     },
-    [ws.briefing, ws.id, ws.intake, update, say],
+    [ws.briefing, call, apply, dig, say],
   );
 
   useEffect(() => {
-    if (ready && ws.briefing && !autoRan.current && stale(ws.targets, ws.scoutSource, ws.scoutedAt)) {
-      autoRan.current = true;
-      void scout(false);
-    }
+    if (!ready || !ws.briefing || autoRan.current) return;
+    autoRan.current = true;
+    // A stale list gets a full search; otherwise carry on digging where the search left off.
+    if (stale(ws.targets, ws.scoutSource, ws.scoutedAt)) void scout(false);
+    else void dig({ niche: null, planned: 1, done: 0, searches: 0, pages: 0, found: 0, checked: 0, more: true });
   }, [ready, ws.briefing, ws.targets, ws.scoutSource, ws.scoutedAt, scout]);
 
   if (!ready) return <Loading />;
@@ -182,7 +225,7 @@ export default function ScoutPage() {
         title="A short list, with a reason for every name."
         note={headerNote}
         actions={
-          <button className="btn-ghost" onClick={() => scout(true)} disabled={scanning}>
+          <button className="btn-ghost" onClick={() => scout(true)} disabled={scanning || digging}>
             {scanning ? "Searching…" : "Search again"}
           </button>
         }
@@ -194,12 +237,7 @@ export default function ScoutPage() {
         </div>
       </PageHeader>
 
-      {!scanning && summary && (
-        <div className="mb-4 rounded-xl bg-mint-50 px-4 py-3 text-sm text-mint-700">
-          I just searched the web for you and read {summary.pagesRead} {summary.pagesRead === 1 ? "page" : "pages"}
-          {summary.offersFound > 0 ? `, found ${summary.offersFound} funding ${summary.offersFound === 1 ? "offer" : "offers"} and saved them` : ", but none of them had funding you could apply for"}.
-        </div>
-      )}
+      {!scanning && summary && summary.searches > 0 && <ScaleBar s={summary} digging={digging} />}
       {note && <div className="mb-6 rounded-xl bg-ink-50 px-4 py-3 text-sm text-ink-600">{note}</div>}
 
       {!scanning && ranked.length === 0 && ws.scoutSource === "live" && (
@@ -249,7 +287,7 @@ export default function ScoutPage() {
           </div>
 
           <div key={filter} className="stagger grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {visible.filter((t, k) => isPro || unlockedIds.has(t.id) || k < FREE_MATCH_LIMIT + 3).map((t, k) => {
+            {visible.filter((t, k) => isPro || unlockedIds.has(t.id) || k < FREE_MATCH_LIMIT + 9).map((t, k) => {
               const locked = !isPro && !unlockedIds.has(t.id);
               return (
                 <TargetCard
@@ -276,12 +314,54 @@ export default function ScoutPage() {
           )}
 
           <p className="mt-6 text-xs text-ink-400">
-            Every entry comes from the funder&apos;s own page. Amounts and deadlines change, so open the source and check before you apply.
+            Every entry links to the page I found it on. Amounts and deadlines change, so open the source and check before you apply.
           </p>
         </>
       )}
     </div>
   );
+}
+
+function ScaleBar({ s, digging }: { s: NonNullable<ScoutSummary>; digging: boolean }) {
+  const stats = [
+    { n: s.searches, label: s.searches === 1 ? "search run" : "searches run" },
+    { n: s.pages, label: s.pages === 1 ? "page read" : "pages read" },
+    { n: s.checked, label: "funders checked" },
+    { n: s.found, label: "found for you" },
+  ];
+  return (
+    <div className="card mb-6 overflow-hidden">
+      {digging && (
+        <div className="relative h-1 overflow-hidden bg-ink-100">
+          <div className="scan-bar absolute inset-y-0 w-1/3 bg-mint" />
+        </div>
+      )}
+      <div className="p-5">
+        <p className="text-sm text-ink-600">
+          {s.niche ? <>I&apos;m hunting for money for <strong className="font-medium text-ink">{s.niche}</strong>. </> : null}
+          {digging
+            ? `Still digging: ${s.done} of ${s.planned} planned searches done. New finds appear as I go.`
+            : s.done < s.planned
+              ? `${s.done} of ${s.planned} planned searches done. I'll finish the rest tonight.`
+              : `All ${s.planned} planned searches done. Press Search again and I'll plan new ones.`}
+        </p>
+        <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+          {stats.map((x) => (
+            <div key={x.label}>
+              <dt className="sr-only">{x.label}</dt>
+              <dd className="font-display text-3xl font-semibold leading-none text-ink"><CountUp to={x.n} start duration={700} /></dd>
+              <dd className="mt-1 text-xs text-ink-400">{x.label}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </div>
+  );
+}
+
+function amount(t: Target) {
+  if (!t.chequeMax) return "Not published";
+  return t.chequeMin && t.chequeMin !== t.chequeMax ? `${formatGBP(t.chequeMin)}–${formatGBP(t.chequeMax)}` : formatGBP(t.chequeMax);
 }
 
 function hostOf(url: string) {
@@ -313,13 +393,29 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock }: { t: Target; i
         <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
           <div>
             <dt className="text-xs text-ink-400">{t.kind === "grant" ? "Grant size" : "Cheque size"}</dt>
-            <dd className="font-semibold">{t.chequeMin === 0 ? "Tax relief pathway" : t.chequeMin === t.chequeMax ? formatGBP(t.chequeMax) : `${formatGBP(t.chequeMin)}–${formatGBP(t.chequeMax)}`}</dd>
+            <dd className="font-semibold">{amount(t)}</dd>
           </div>
           <div>
             <dt className="text-xs text-ink-400">How to reach</dt>
             <dd className="font-semibold">{t.channel}</dd>
           </div>
         </dl>
+
+        {(t.why?.length || t.evidence?.length) ? (
+          <div className="mt-4 rounded-xl bg-mint-50 p-3 text-sm">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-mint-700">Why them, for you</p>
+            <ul className="mt-1.5 space-y-1 text-ink">
+              {(t.why ?? []).map((w) => <li key={w} className="flex gap-1.5"><span className="text-mint">→</span>{w}</li>)}
+            </ul>
+            {t.evidence?.length ? (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {t.evidence.map((e) => e.url
+                  ? <a key={e.label} href={e.url} target="_blank" rel="noopener noreferrer" className="chip bg-white text-ink-600 hover:text-ink">{e.label} ↗</a>
+                  : <span key={e.label} className="chip bg-white text-ink-600">{e.label}</span>)}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="mt-4 space-y-2 text-sm">
           <p><span className="font-medium text-ink">What they back: </span><span className="text-ink-600">{t.thesis}</span></p>
@@ -357,9 +453,11 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock }: { t: Target; i
         </div>
       </div>
       {locked && (
-        <button onClick={onUnlock} className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/40 text-ink">
+        <button onClick={onUnlock} className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/50 px-6 text-center text-ink">
           <span className="grid h-10 w-10 place-items-center rounded-full bg-ink text-white"><LockIcon /></span>
-          <span className="text-sm font-medium">Included in Pro</span>
+          <span className="text-xs font-medium text-ink-400">{KIND_LABEL[t.kind]} · {t.match ?? 0}% fit</span>
+          {t.why?.[0] && <span className="max-w-[16rem] text-sm font-medium leading-snug">{t.why[0]}</span>}
+          <span className="text-sm font-semibold text-mint-700">See who it is with Pro</span>
         </button>
       )}
     </article>

@@ -370,4 +370,26 @@ create table if not exists inbound_emails (
   outcome       text,
   created_at    timestamptz not null default now()
 );
+
+-- ---------------------------------------------------------------------------
+-- Live search for one founder (Who fits). Search results are cached by query so
+-- founders with the same profile share one paid search; each run is logged so
+-- per-founder daily limits hold.
+-- ---------------------------------------------------------------------------
+create table if not exists search_cache (
+  query         text primary key,
+  provider      text,
+  hits          jsonb not null default '[]',
+  created_at    timestamptz not null default now()
+);
+create table if not exists live_searches (
+  id            bigint generated always as identity primary key,
+  workspace_id  uuid not null references workspaces(id) on delete cascade,
+  profile_key   text not null,
+  queries       jsonb not null default '[]',
+  pages_read    int not null default 0,
+  offers_found  int not null default 0,
+  created_at    timestamptz not null default now()
+);
+create index if not exists live_searches_ws_idx on live_searches (workspace_id, created_at desc);
 `;

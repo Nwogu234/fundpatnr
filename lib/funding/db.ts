@@ -105,7 +105,7 @@ export async function recordFact(
  * Counts one call against a provider's daily allowance. Returns false (and
  * counts nothing) when the day's cap is already reached.
  */
-export async function useProvider(q: Queryable, provider: string, dailyCap: number, costUsd = 0): Promise<boolean> {
+export async function takeProviderCall(q: Queryable, provider: string, dailyCap: number, costUsd = 0): Promise<boolean> {
   const r = await q.query(
     `insert into provider_usage (provider, day, calls, cost_usd) values ($1, current_date, 1, $3)
      on conflict (provider, day) do update set calls = provider_usage.calls + 1, cost_usd = provider_usage.cost_usd + $3

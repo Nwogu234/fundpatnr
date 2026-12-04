@@ -1,0 +1,56 @@
+name: Funding engine
+
+# Free schedule that wakes the scout engine on fundpatnr.com. The work runs
+# on Vercel, where the API keys live; this only needs two repository secrets:
+#   CRON_SECRET  the same value as CRON_SECRET in Vercel
+#   APP_URL      https://fundpatnr.com
+# Pull requests that change the engine get a dry run that saves nothing.
+on:
+  schedule:
+    - cron: "17 2 * * *"      # open-data readers, once a night
+    - cron: "*/30 0-6 * * *"  # gardener, every 30 minutes overnight (UTC)
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "readers or garden"
+        default: garden
+  pull_request:
+    paths:
+      - "lib/funding/**"
+      - "scripts/ingest.ts"
+      - ".github/workflows/funding-readers.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: funding-engine-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  wake:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Call the engine
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ secrets.APP_URL }}
+          TASK: ${{ github.event.schedule == '17 2 * * *' && 'readers' || inputs.task || 'garden' }}
+        run: |
+          if [ -z "$CRON_SECRET" ] || [ -z "$APP_URL" ]; then echo "CRON_SECRET or APP_URL secret not set; skipping."; exit 0; fi
+          curl -sS --fail-with-body --max-time 320 -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/garden?task=$TASK"
+
+  dry-run:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/ingest.ts --dry-run --limit=20

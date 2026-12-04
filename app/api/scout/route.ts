@@ -7,6 +7,7 @@ import { aiGate, logAi } from "@/lib/ai-gate";
 import { requireWorkspace, type WorkspaceAccess } from "@/lib/auth";
 import { FREE_MATCH_LIMIT } from "@/lib/limits";
 import { db, env, postJSON } from "@/lib/server";
+import { loadCandidates } from "@/lib/funding/candidates";
 import type { BucketId, Channel, Intake, Stage, Target } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -136,6 +137,21 @@ export async function POST(req: NextRequest) {
     if (!logged) await logScout(workspaceId, "live", 0);
   }
 
+  // Real funding from the funding database, once the readers and gardener have filled it.
+  const pool = db();
+  if (pool) {
+    try {
+      const candidates = await loadCandidates(pool, intake);
+      if (candidates.length >= MIN_REAL_RESULTS) {
+        const results = rankTargets(candidates, intake, primary, secondary).slice(0, 40);
+        await logScout(workspaceId, "live", results.length);
+        return NextResponse.json({ source: "live", results: forPlan(access, await withReasons(access, intake, results)), note });
+      }
+    } catch (e) {
+      console.error("funding database lookup failed", e);
+    }
+  }
+
   // Demo / fallback: rank the illustrative dataset. Scores are deterministic, so
   // scanning again gives the same honest answer rather than a nudged one.
   const results = rankTargets(SEED_TARGETS, intake, primary, secondary).map((t) => ({ ...t, source: "demo" as const }));
@@ -144,6 +160,9 @@ export async function POST(req: NextRequest) {
 }
 
 const AI_REASON_COUNT = 6;
+
+/** Below this many real matches, show the demo list instead of a thin real one. */
+const MIN_REAL_RESULTS = 8;
 
 /**
  * Free accounts get full details for their top matches only. The rest keep their

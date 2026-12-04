@@ -138,6 +138,23 @@ export type DeckFont = "modern" | "classic" | "bold";
 export interface DeckDesign {
   theme: DeckTheme;
   font: DeckFont;
+  /** false when the founder picked a preset theme over their own brand colours. */
+  useBrand?: boolean;
+  /** Filled in at render time from the company profile; never chosen by Claude. */
+  brand?: ThemeTokens;
+  logo?: string;
+}
+
+export interface ThemeTokens {
+  name: string;
+  dark: string; // dark background
+  light: string; // light background
+  accent: string; // big numbers, bars, accent backgrounds
+  accentInk: string; // accent for small text on a light background (readable)
+  soft: string; // tinted panels on light slides
+  text: string; // body text on light
+  muted: string; // secondary text on light
+  onAccent: string; // text on an accent background
 }
 
 /** One design round: the deck as Claude (or the founder) left it, and the feedback that led to it. */

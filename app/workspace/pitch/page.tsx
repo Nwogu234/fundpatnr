@@ -9,7 +9,7 @@ import { TAGLINE } from "@/components/Logo";
 import { downloadPptx, SlideView, SummaryPage } from "@/components/pitch-docs";
 import { FREE_EXPORT_LIMIT, useWorkspace } from "@/lib/store";
 import { buildGrantAnswers, buildPitchSlides, buildSummary, TEMPLATES, unfilled } from "@/lib/templates";
-import { cleanDesign, DEFAULT_DESIGN, DESIGN_ROUNDS, FONT_IDS, FONTS, LAYOUT_IDS, LAYOUTS, slideStyle, THEME_IDS, THEMES } from "@/lib/deck-design";
+import { cleanDesign, DEFAULT_DESIGN, DESIGN_ROUNDS, FONT_IDS, FONTS, LAYOUT_IDS, LAYOUTS, slideStyle, THEME_IDS, THEMES, withBrand } from "@/lib/deck-design";
 import type { DeckDesign, DeckVersion, GrantBrief, InvestorSummary, PitchFacts, Slide, SlideLayout, SlideTone } from "@/lib/types";
 
 type Tab = "story" | "summary" | "deck" | "grant" | "vault";
@@ -126,7 +126,9 @@ export default function PitchPage() {
   const summary: InvestorSummary = ws.summary ?? buildSummary(ws.intake);
   const founderLine = [ws.intake.founderName.trim() || "[Your name]", ws.intake.location.trim()].filter(Boolean).join(" · ");
   const deckWritten = slides.some((x) => x.by === "ai");
-  const design: DeckDesign = ws.deckDesign ?? DEFAULT_DESIGN;
+  // The founder's own colours and logo (from their profile) unless they've picked a preset theme.
+  const design: DeckDesign = withBrand(ws.deckDesign ?? DEFAULT_DESIGN, ws.profile);
+  const branded = !!design.brand && design.useBrand !== false;
   const versions = ws.deckVersions ?? [];
   const roundLimit = DESIGN_ROUNDS[ws.plan === "pro" ? "pro" : "free"];
   const roundsLeft = Math.max(0, roundLimit - versions.length);
@@ -205,7 +207,7 @@ export default function PitchPage() {
     say(`Back to version ${v.round}. Your next redesign starts from this one.`);
   };
 
-  const setDesign = (patch: Partial<DeckDesign>) => update((w) => ({ ...w, deckDesign: { ...(w.deckDesign ?? DEFAULT_DESIGN), ...patch } }));
+  const setDesign = (patch: Partial<DeckDesign>) => update((w) => ({ ...w, deckDesign: cleanDesign({ ...(w.deckDesign ?? DEFAULT_DESIGN), ...patch }) }));
 
   const writeGrant = async () => {
     if (grant.some((x) => x.by === "ai") && !confirm("Write fresh answers? Your edits on the current ones will be replaced.")) return;
@@ -253,7 +255,7 @@ export default function PitchPage() {
     if (!consumeExport()) return;
     try {
       await downloadPptx(slides, company, founderLine, design);
-      say("Downloaded. It opens in PowerPoint, Keynote, Google Slides and Canva, so you can add your logo and photos.");
+      say(design.logo ? "Downloaded, with your logo and colours. It opens in PowerPoint, Keynote, Google Slides and Canva." : "Downloaded. It opens in PowerPoint, Keynote, Google Slides and Canva, so you can add your logo and photos.");
     } catch {
       say("I couldn't build the PowerPoint file. Save PDF still works.");
     }
@@ -422,7 +424,7 @@ export default function PitchPage() {
           <Gaps gaps={ws.packGaps?.deck} onClick={() => setTab("story")} />
           <div className="rounded-2xl bg-ink-50 p-3 sm:p-6">
             <div className="overflow-hidden rounded-lg shadow-lift">
-              <SummaryPage company={company} summary={summary} intake={ws.intake} />
+              <SummaryPage company={company} summary={summary} intake={ws.intake} design={design} />
             </div>
           </div>
           <h3 className="mt-8 font-display text-lg font-semibold">Edit the text</h3>
@@ -448,7 +450,7 @@ export default function PitchPage() {
       {activeTab === "deck" && writing !== "deck" && writing !== "redesign" && (
         <div className="anim-rise-sm">
           <DocActions
-            note={ai && !deckWritten ? "This is the starter outline. Fill in Your story, then let me write the real thing." : "Click a slide to edit it. Add your logo and photos after downloading."}
+            note={ai && !deckWritten ? "This is the starter outline. Fill in Your story, then let me write the real thing." : design.logo ? "Click a slide to edit it. Your logo and brand colours come from your profile." : "Click a slide to edit it. Add your logo and photos after downloading."}
           >
             {ai ? (
               <button className="btn-mint !py-1.5 text-xs" onClick={writeDeck} disabled={!!writing}>
@@ -528,13 +530,24 @@ export default function PitchPage() {
               <div className="flex items-center gap-3">
                 <span className="label">Colours</span>
                 <div className="flex gap-1.5">
+                  {design.brand && (
+                    <button
+                      onClick={() => setDesign({ useBrand: true })}
+                      title="Your brand colours"
+                      aria-label="Your brand colours"
+                      className={`flex h-7 items-center gap-1.5 rounded-full border border-ink-200 bg-white pl-1 pr-2.5 text-xs font-medium ring-offset-2 transition ${branded ? "ring-2 ring-ink" : "hover:scale-105"}`}
+                    >
+                      <span className="h-5 w-5 rounded-full" style={{ background: `linear-gradient(135deg, ${design.brand.dark} 50%, ${design.brand.accent} 50%)` }} />
+                      Yours
+                    </button>
+                  )}
                   {THEME_IDS.map((id) => (
                     <button
                       key={id}
-                      onClick={() => setDesign({ theme: id })}
+                      onClick={() => setDesign({ theme: id, useBrand: false })}
                       title={THEMES[id].name}
                       aria-label={`${THEMES[id].name} colours`}
-                      className={`h-7 w-7 overflow-hidden rounded-full ring-offset-2 transition ${design.theme === id ? "ring-2 ring-ink" : "hover:scale-110"}`}
+                      className={`h-7 w-7 overflow-hidden rounded-full ring-offset-2 transition ${!branded && design.theme === id ? "ring-2 ring-ink" : "hover:scale-110"}`}
                       style={{ background: `linear-gradient(135deg, ${THEMES[id].dark} 50%, ${THEMES[id].accent} 50%)` }}
                     />
                   ))}
@@ -680,7 +693,7 @@ export default function PitchPage() {
                 </div>
               ))
             ) : (
-              <SummaryPage company={company} summary={summary} intake={ws.intake} />
+              <SummaryPage company={company} summary={summary} intake={ws.intake} design={design} />
             )}
           </div>,
           document.body,

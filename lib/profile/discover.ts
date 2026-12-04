@@ -50,6 +50,12 @@ async function safeUrl(raw: string): Promise<URL | null> {
 
 /** Fetches a public URL, re-checking every redirect hop. */
 async function safeFetch(raw: string, accept: string, maxBytes = 1_500_000): Promise<{ url: URL; body: string; type: string } | null> {
+  const r = await safeFetchBytes(raw, accept, maxBytes);
+  return r && { url: r.url, body: new TextDecoder().decode(r.bytes), type: r.type };
+}
+
+/** Fetches a public URL as bytes, re-checking every redirect hop and stopping at maxBytes. */
+export async function safeFetchBytes(raw: string, accept: string, maxBytes = 1_500_000): Promise<{ url: URL; bytes: Buffer; type: string; truncated: boolean } | null> {
   let next = raw;
   for (let hop = 0; hop < 4; hop++) {
     const url = await safeUrl(next);
@@ -76,8 +82,7 @@ async function safeFetch(raw: string, accept: string, maxBytes = 1_500_000): Pro
       size += value.length;
     }
     void reader.cancel().catch(() => {});
-    const body = new TextDecoder().decode(Buffer.concat(chunks.map((c) => Buffer.from(c))));
-    return { url, body, type: res.headers.get("content-type") ?? "" };
+    return { url, bytes: Buffer.concat(chunks.map((c) => Buffer.from(c))), type: res.headers.get("content-type") ?? "", truncated: size >= maxBytes };
   }
   return null;
 }

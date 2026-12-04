@@ -31,7 +31,7 @@ const SCAN_STEPS = [
 ];
 const STEP_MS = 5000;
 
-type ScoutSummary = { niche: string | null; planned: number; done: number; searches: number; pages: number; found: number; checked: number; more: boolean } | null;
+type ScoutSummary = { niche: string | null; planned: number; done: number; searches: number; pages: number; found: number; checked: number; more: boolean; fromDatabase?: number } | null;
 type ScoutResponse = { source?: "live" | "demo"; results?: Target[]; note?: string | null; error?: string; scout?: ScoutSummary };
 /** Rounds the page runs by itself while the founder is here. The rest finishes overnight. */
 const MAX_ROUNDS = 8;
@@ -237,7 +237,7 @@ export default function ScoutPage() {
         </div>
       </PageHeader>
 
-      {!scanning && summary && summary.searches > 0 && <ScaleBar s={summary} digging={digging} />}
+      {!scanning && summary && (summary.searches > 0 || !!summary.fromDatabase) && <ScaleBar s={summary} digging={digging} />}
       {note && <div className="mb-6 rounded-xl bg-ink-50 px-4 py-3 text-sm text-ink-600">{note}</div>}
 
       {!scanning && ranked.length === 0 && ws.scoutSource === "live" && (
@@ -327,7 +327,7 @@ function ScaleBar({ s, digging }: { s: NonNullable<ScoutSummary>; digging: boole
     { n: s.searches, label: s.searches === 1 ? "search run" : "searches run" },
     { n: s.pages, label: s.pages === 1 ? "page read" : "pages read" },
     { n: s.checked, label: "funders checked" },
-    { n: s.found, label: "found for you" },
+    { n: s.found, label: s.fromDatabase ? "matched your niche" : "found for you" },
   ];
   return (
     <div className="card mb-6 overflow-hidden">
@@ -339,7 +339,9 @@ function ScaleBar({ s, digging }: { s: NonNullable<ScoutSummary>; digging: boole
       <div className="p-5">
         <p className="text-sm text-ink-600">
           {s.niche ? <>I&apos;m hunting for money for <strong className="font-medium text-ink">{s.niche}</strong>. </> : null}
-          {digging
+          {s.fromDatabase
+            ? `${s.fromDatabase} matches for your niche were already in our database, so I didn't need to search the web. Press Search again and I'll search the web for more.`
+            : digging
             ? `Still digging: ${s.done} of ${s.planned} planned searches done. New finds appear as I go.`
             : s.done < s.planned
               ? `${s.done} of ${s.planned} planned searches done. I'll finish the rest tonight.`

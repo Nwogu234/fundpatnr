@@ -17,11 +17,15 @@ export const SEARCH_ORDER: { provider: SearchProvider; dailyCap: number }[] = [
   { provider: serpapiSearch, dailyCap: 8 },
 ];
 
-export async function routedSearch(q: Queryable, req: SearchRequest): Promise<{ hits: SearchHit[]; provider: string | null; errors: string[] }> {
+/**
+ * `share` is the part of each daily cap this search may use: background filling of the
+ * database uses only part of it, so founders searching live always have allowance left.
+ */
+export async function routedSearch(q: Queryable, req: SearchRequest, share = 1): Promise<{ hits: SearchHit[]; provider: string | null; errors: string[] }> {
   const errors: string[] = [];
   for (const { provider, dailyCap } of SEARCH_ORDER) {
     if (!provider.ready()) continue;
-    if (!(await takeProviderCall(q, provider.name, dailyCap))) continue;
+    if (!(await takeProviderCall(q, provider.name, Math.max(1, Math.floor(dailyCap * share))))) continue;
     try {
       return { hits: await provider.search(req), provider: provider.name, errors };
     } catch (e) {

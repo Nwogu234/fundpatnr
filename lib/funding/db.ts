@@ -16,8 +16,17 @@ export async function enqueue(
   q: Queryable,
   kind: string,
   payload: Record<string, unknown> = {},
-  opts: { dedupeKey?: string; priority?: number; runAfter?: Date } = {},
+  opts: { dedupeKey?: string; priority?: number; runAfter?: Date; once?: boolean } = {},
 ): Promise<boolean> {
+  if (opts.once) {
+    // Never re-run a job with this key, even after it has finished.
+    const r = await q.query(
+      `insert into work_queue (kind, payload, dedupe_key, priority, run_after) values ($1, $2, $3, $4, coalesce($5, now()))
+       on conflict (dedupe_key) do nothing returning id`,
+      [kind, JSON.stringify(payload), opts.dedupeKey ?? null, opts.priority ?? 100, opts.runAfter ?? null],
+    );
+    return (r.rowCount ?? 0) > 0;
+  }
   const r = await q.query(
     `insert into work_queue (kind, payload, dedupe_key, priority, run_after)
      values ($1, $2, $3, $4, coalesce($5, now()))

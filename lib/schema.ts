@@ -1,7 +1,7 @@
 import "server-only";
 
 /** Same SQL as db/schema.sql (kept in sync by `npm run db:check`). Applied automatically by ensureSchema(). */
-export const SCHEMA_SQL = `-- FundPatnr schema for plain Postgres (Neon or any Postgres 13+).
+export const SCHEMA_SQL = `-- FundPatnr schema for plain Postgres (Neon or any Postgres 15+).
 -- The app applies this automatically on first use (see lib/schema.ts, which
 -- holds the same SQL). Every statement is idempotent, so it is safe to re-run.
 -- Access control lives in the API routes: each route checks the Auth.js session
@@ -108,4 +108,241 @@ create index if not exists scout_runs_rate_idx on scout_runs (workspace_id, sour
 create index if not exists outreach_events_workspace_idx on outreach_events (workspace_id, created_at desc);
 create index if not exists outreach_items_workspace_idx on outreach_items (workspace_id, created_at);
 create index if not exists ai_runs_rate_idx on ai_runs (workspace_id, created_at desc);
+
+-- ===================================================================
+-- Funding database (scout engine). Shared by every founder: one row per
+-- real funder or programme, worldwide. Every claim we show is backed by a
+-- row in facts (source URL, quote, date, confidence).
+-- ===================================================================
+
+-- The kinds of money we track. A table, not a check, so we can add more.
+create table if not exists funding_categories (
+  slug         text primary key,
+  label        text not null,
+  description  text not null,
+  sort_order   int not null default 0
+);
+
+insert into funding_categories (slug, label, description, sort_order) values
+  ('angel',           'Angel investor',            'A person investing their own money.', 10),
+  ('angel_network',   'Angel network or syndicate', 'A group of angels who invest together.', 20),
+  ('vc',              'Venture capital fund',       'Pre-seed, seed and later-stage funds, including micro-VCs.', 30),
+  ('tax_relief_fund', 'Tax-relief fund',            'Funds built around tax schemes such as SEIS/EIS (UK).', 40),
+  ('corporate',       'Corporate or family office', 'Corporate venture arms, family offices and strategic investors.', 50),
+  ('accelerator',     'Accelerator or studio',      'Programmes that give money, mentoring and a network, sometimes for equity.', 60),
+  ('grant',           'Grant',                      'Non-dilutive money from governments, foundations and agencies.', 70),
+  ('prize',           'Competition, prize or fellowship', 'Pitch competitions, challenge prizes and fellowships.', 80),
+  ('public_finance',  'Public or development finance', 'Government loans, development banks and guarantee schemes.', 90),
+  ('alternative',     'Loans, crowdfunding and credits', 'Revenue-based finance, crowdfunding, startup loans and cloud or software credits.', 100)
+on conflict (slug) do nothing;
+
+-- Every web page, API record or file we read. Facts point here.
+create table if not exists sources (
+  id            bigint generated always as identity primary key,
+  url           text not null unique,
+  domain        text not null,
+  kind          text not null default 'web' check (kind in ('web', 'api', 'open_data', 'search', 'founder_upload')),
+  provider      text,                     -- e.g. companies_house, 360giving, exa, jina
+  http_status   int,
+  content_hash  text,                     -- to skip pages that have not changed
+  fetched_at    timestamptz,
+  next_fetch_at timestamptz,
+  created_at    timestamptz not null default now()
+);
+
+-- Organisations that give money: funds, networks, agencies, foundations, accelerators.
+-- Geography is kept in three places, because a founder can live in one country,
+-- register in another and sell in a third:
+--   hq_country        where the funder is based
+--   invests_in        countries where a company may be registered (empty = anywhere)
+--   founder_countries where founders may live (empty = anywhere)
+--   impact_markets    markets the money must serve (empty = any)
+-- Countries are ISO 3166-1 alpha-2 codes (GB, US, NG, SA). Regions use codes
+-- such as 'EU', 'AFRICA', 'MENA', 'GLOBAL'.
+create table if not exists funders (
+  id                uuid primary key default gen_random_uuid(),
+  slug              text not null unique,
+  name              text not null,
+  category          text not null references funding_categories(slug),
+  website           text,
+  summary           text,
+  hq_country        text,
+  invests_in        text[] not null default '{}',
+  founder_countries text[] not null default '{}',
+  impact_markets    text[] not null default '{}',
+  sectors           text[] not null default '{}',
+  stages            text[] not null default '{}',   -- idea, pre_seed, seed, series_a, growth
+  cheque_currency   text,                           -- ISO 4217, as published
+  cheque_min        numeric,
+  cheque_max        numeric,
+  cheque_min_usd    numeric,
+  cheque_max_usd    numeric,
+  cheque_min_gbp    numeric,
+  cheque_max_gbp    numeric,
+  takes_cold_pitches boolean,                       -- null = unknown
+  how_to_apply      text,
+  registry_ids      jsonb not null default '{}'::jsonb, -- e.g. {"companies_house":"01234567","sec_cik":"0001"}
+  status            text not null default 'active' check (status in ('active', 'paused', 'closed', 'unknown')),
+  trust_score       int not null default 0 check (trust_score between 0 and 100),
+  last_verified_at  timestamptz,
+  next_check_due    timestamptz not null default now(),
+  created_at        timestamptz not null default now(),
+  updated_at        timestamptz not null default now()
+);
+
+-- Calls with a deadline or an intake: grant rounds, accelerator cohorts, competitions.
+create table if not exists programmes (
+  id                uuid primary key default gen_random_uuid(),
+  funder_id         uuid references funders(id) on delete cascade,
+  slug              text not null unique,
+  title             text not null,
+  category          text not null references funding_categories(slug),
+  url               text,
+  summary           text,
+  eligibility       text,
+  invests_in        text[] not null default '{}',
+  founder_countries text[] not null default '{}',
+  impact_markets    text[] not null default '{}',
+  sectors           text[] not null default '{}',
+  stages            text[] not null default '{}',
+  amount_currency   text,
+  amount_min        numeric,
+  amount_max        numeric,
+  amount_min_usd    numeric,
+  amount_max_usd    numeric,
+  amount_min_gbp    numeric,
+  amount_max_gbp    numeric,
+  equity_taken      boolean,                        -- null = unknown
+  opens_at          date,
+  deadline          date,
+  rolling           boolean not null default false,
+  status            text not null default 'open' check (status in ('upcoming', 'open', 'closed', 'unknown')),
+  trust_score       int not null default 0 check (trust_score between 0 and 100),
+  last_verified_at  timestamptz,
+  next_check_due    timestamptz not null default now(),
+  created_at        timestamptz not null default now(),
+  updated_at        timestamptz not null default now()
+);
+
+-- People at funders, only from what they publish about themselves in a work
+-- capacity (fund team pages, their own published profiles). Never scraped
+-- from LinkedIn.
+create table if not exists funder_people (
+  id               uuid primary key default gen_random_uuid(),
+  funder_id        uuid references funders(id) on delete cascade,
+  name             text not null,
+  role             text,
+  country          text,
+  sectors          text[] not null default '{}',
+  public_profile   text,                            -- a link the person published themselves
+  opted_out        boolean not null default false,
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now(),
+  unique (funder_id, name)
+);
+
+-- Investments a funder has made, from public filings and announcements.
+-- Used to prove a funder is active and what they really back.
+create table if not exists deals (
+  id               bigint generated always as identity primary key,
+  funder_id        uuid not null references funders(id) on delete cascade,
+  company_name     text not null,
+  company_country  text,
+  sector           text,
+  round            text,
+  currency         text,
+  amount           numeric,
+  amount_usd       numeric,
+  announced_on     date,
+  source_id        bigint references sources(id) on delete set null,
+  created_at       timestamptz not null default now(),
+  unique nulls not distinct (funder_id, company_name, round, announced_on)
+);
+
+-- How to reach a funder or person. Saudi Arabia (PDPL) and others need opt-in,
+-- so pitch forms and published inboxes are preferred over personal email.
+create table if not exists contact_routes (
+  id               bigint generated always as identity primary key,
+  funder_id        uuid references funders(id) on delete cascade,
+  person_id        uuid references funder_people(id) on delete cascade,
+  kind             text not null check (kind in ('pitch_form', 'application_portal', 'generic_email', 'work_email', 'published_profile', 'warm_intro_only', 'event')),
+  value            text not null,
+  consent_note     text,                            -- e.g. 'published for pitches', 'opt-in required'
+  source_id        bigint references sources(id) on delete set null,
+  verified_at      timestamptz,
+  created_at       timestamptz not null default now(),
+  check (funder_id is not null or person_id is not null),
+  unique nulls not distinct (funder_id, person_id, kind, value)
+);
+
+-- One row per claim, with where it came from. The gardener re-checks these.
+create table if not exists facts (
+  id               bigint generated always as identity primary key,
+  entity_type      text not null check (entity_type in ('funder', 'programme', 'person', 'deal')),
+  entity_id        text not null,
+  field            text not null,                   -- e.g. 'cheque_max', 'deadline', 'sectors'
+  value            jsonb not null,
+  source_id        bigint references sources(id) on delete set null,
+  quote            text,                            -- the exact words on the page
+  observed_at      timestamptz not null default now(),
+  confidence       real not null default 0.5 check (confidence between 0 and 1),
+  extracted_by     text not null default 'rule',    -- 'rule', 'api', or a model id
+  superseded_at    timestamptz
+);
+
+-- The gardener's to-do list. Workers claim jobs with FOR UPDATE SKIP LOCKED.
+create table if not exists work_queue (
+  id               bigint generated always as identity primary key,
+  kind             text not null,                   -- e.g. 'fetch_source', 'extract', 'verify_funder', 'deep_search'
+  dedupe_key       text unique,                     -- stops the same job being queued twice
+  payload          jsonb not null default '{}'::jsonb,
+  priority         int not null default 100,        -- lower runs first
+  run_after        timestamptz not null default now(),
+  attempts         int not null default 0,
+  max_attempts     int not null default 5,
+  locked_at        timestamptz,
+  locked_by        text,
+  done_at          timestamptz,
+  last_error       text,
+  created_at       timestamptz not null default now()
+);
+
+-- Daily usage per provider, so free tiers and the AI budget are never exceeded.
+create table if not exists provider_usage (
+  provider         text not null,
+  day              date not null default current_date,
+  calls            int not null default 0,
+  cost_usd         numeric not null default 0,
+  primary key (provider, day)
+);
+
+-- Exchange rates for showing every amount in USD and GBP as well as its own currency.
+create table if not exists fx_rates (
+  currency         text primary key,                -- ISO 4217
+  per_usd          numeric not null,                -- units of this currency per 1 USD
+  as_of            date not null
+);
+
+-- People and organisations who asked not to be contacted or listed.
+-- Emails and domains are stored as SHA-256 hashes of the lower-cased value.
+create table if not exists suppression_list (
+  id               bigint generated always as identity primary key,
+  kind             text not null check (kind in ('email', 'domain', 'funder', 'person')),
+  value_hash       text not null,
+  reason           text not null default 'opt_out',
+  created_at       timestamptz not null default now(),
+  unique (kind, value_hash)
+);
+
+create index if not exists funders_category_idx on funders (category);
+create index if not exists funders_check_idx on funders (next_check_due);
+create index if not exists funders_geo_idx on funders using gin (invests_in);
+create index if not exists funders_sectors_idx on funders using gin (sectors);
+create index if not exists programmes_deadline_idx on programmes (status, deadline);
+create index if not exists programmes_check_idx on programmes (next_check_due);
+create index if not exists programmes_geo_idx on programmes using gin (invests_in);
+create index if not exists deals_funder_idx on deals (funder_id, announced_on desc);
+create index if not exists facts_entity_idx on facts (entity_type, entity_id, field);
+create index if not exists sources_next_fetch_idx on sources (next_fetch_at);
+create index if not exists work_queue_ready_idx on work_queue (priority, run_after) where done_at is null;
 `;

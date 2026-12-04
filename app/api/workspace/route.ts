@@ -51,7 +51,14 @@ export async function POST(req: NextRequest) {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { id: _id, plan: _plan, outreach: _outreach, ...rest } = workspace;
   try {
-    await db.query(`update workspaces set data = $2::jsonb, updated_at = now() where id = $1`, [workspaceId, JSON.stringify(rest)]);
+    // The free export count only ever goes up: a browser can't reset it by saving a lower number.
+    await db.query(
+      `update workspaces
+          set data = jsonb_set($2::jsonb, '{exportsUsed}', to_jsonb(greatest(coalesce((data->>'exportsUsed')::int, 0), coalesce(($2::jsonb->>'exportsUsed')::int, 0)))),
+              updated_at = now()
+        where id = $1`,
+      [workspaceId, JSON.stringify(rest)],
+    );
     await syncOutreach(db, workspaceId, items, { deleteMissing: true });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Could not save" }, { status: 500 });

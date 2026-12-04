@@ -3,8 +3,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { AppConfig, Intake, Workspace } from "./types";
 
-export const FREE_MATCH_LIMIT = 3;
-export const FREE_EXPORT_LIMIT = 3;
+import { FREE_EXPORT_LIMIT, FREE_MATCH_LIMIT } from "./limits";
+
+export { FREE_EXPORT_LIMIT, FREE_MATCH_LIMIT };
 const STORAGE_KEY = "fundpatnr.workspace.v1";
 
 export const EMPTY_INTAKE: Intake = {

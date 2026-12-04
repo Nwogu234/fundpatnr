@@ -479,7 +479,9 @@ export default function Home() {
         <div className="wrap flex flex-col gap-4 py-10 text-[13px] text-ink-400 md:flex-row md:items-center md:justify-between">
           <Logo />
           <p className="max-w-xl md:text-right">
-            © {new Date().getFullYear()} FundPatnr. Practical guidance, not regulated financial or tax advice. Example investors and grants are illustrative.
+            © {new Date().getFullYear()} FundPatnr. Practical guidance, not regulated financial or tax advice. Example investors and grants are illustrative.{" "}
+            <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">Privacy</Link> ·{" "}
+            <Link href="/terms" className="underline underline-offset-2 hover:text-ink">Terms</Link>
           </p>
         </div>
       </footer>

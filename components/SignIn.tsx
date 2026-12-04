@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Logo } from "@/components/Logo";
 import { PartnerMark, PartnerNote } from "@/components/partner";
@@ -84,6 +85,10 @@ export function SignIn() {
                 {state === "sending" ? "Sending…" : "Email me a sign-in link"}
               </button>
             </form>
+            <p className="mt-3 text-xs text-ink-400">
+              By signing in you agree to our <Link href="/terms" className="underline underline-offset-2">terms</Link> and{" "}
+              <Link href="/privacy" className="underline underline-offset-2">privacy policy</Link>.
+            </p>
           </>
         )}
         {error && <p className="mt-3 text-sm text-red-600" role="alert">{error}</p>}

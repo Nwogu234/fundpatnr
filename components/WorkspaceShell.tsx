@@ -113,7 +113,9 @@ function Shell({ children }: { children: ReactNode }) {
       </header>
       <main key={path} className="anim-rise-sm mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16">{children}</main>
       <footer className="no-print mx-auto max-w-6xl px-5 pb-24 text-xs text-ink-400 sm:px-8">
-        Practical guidance, not regulated financial or tax advice. Example investors and grants are illustrative. Check every name before you write to it.
+        Practical guidance, not regulated financial or tax advice. Example investors and grants are illustrative. Check every name before you write to it.{" "}
+        <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">Privacy</Link> ·{" "}
+        <Link href="/terms" className="underline underline-offset-2 hover:text-ink">Terms</Link>
       </footer>
       <UpgradeModal />
     </div>

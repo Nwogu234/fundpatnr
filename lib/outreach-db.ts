@@ -1,6 +1,6 @@
 import "server-only";
 import type { Pool } from "pg";
-import type { OutreachItem } from "./types";
+import type { OutreachItem, OutreachReply } from "./types";
 
 export const ITEM_ID_RE = /^[\w.:-]{1,160}$/;
 const MAX_ITEMS = 300;
@@ -24,6 +24,7 @@ export interface OutreachRow {
   last_error: string | null;
   created_at: string | Date | null;
   updated_at: string | Date | null;
+  reply?: OutreachReply | null;
 }
 
 const str = (v: unknown, max = 20000) => (typeof v === "string" ? v.slice(0, max) : "");
@@ -71,6 +72,7 @@ export function rowToItem(r: OutreachRow): OutreachItem {
     createdAt: iso(r.created_at, now),
     updatedAt: iso(r.updated_at, now),
     ...(r.last_error ? { lastError: r.last_error } : {}),
+    ...(r.reply ? { reply: r.reply } : {}),
   };
 }
 

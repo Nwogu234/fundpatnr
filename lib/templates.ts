@@ -1,5 +1,5 @@
 import { BUCKETS, formatGBP, lcFirst, STATUS_LABEL } from "./briefing";
-import type { Briefing, Intake, Slide, Target } from "./types";
+import type { Briefing, Intake, InvestorSummary, Slide, Target } from "./types";
 
 const STAGE_PHRASE: Record<string, string> = {
   idea: "at the idea stage",
@@ -180,21 +180,44 @@ The project runs for [6–12] months and will deliver [2–3 concrete outputs]. 
 
 export function buildPitchSlides(intake: Intake, briefing: Briefing | null): Slide[] {
   const c = ctx(intake);
-  return [
-    { title: "1. Title", body: `${c.company}\n${c.building}\n${c.founder} · ${c.location}` },
-    { title: "2. The problem", body: "[Who has this problem?]\n[How painful / how often?]\n[What do they do about it today, and why does that fall short?]" },
-    { title: "3. The solution", body: `${c.company} is ${c.building}.\n[One screenshot or photo of the product.]\n[The single moment where users go 'oh, nice'.]` },
-    { title: "4. Why now", body: "[What changed (technology, regulation, behaviour) that makes this possible now?]" },
-    { title: "5. Traction", body: `We're ${c.stage}.\n${c.traction}\n[One customer quote.]` },
-    { title: "6. Market", body: "[Who pays, how many of them exist, and what they spend today.]\nStart small and specific: your first 1,000 customers, not 'a £50bn market'." },
-    { title: "7. Business model", body: "[How you charge: price, who pays, how often.]\n[What one customer is worth over a year.]" },
-    { title: "8. Competition", body: "[2–3 alternatives customers use today, including 'do nothing' or spreadsheets.]\n[Your one honest edge.]" },
-    { title: "9. Team", body: `${c.founder}: [why you're the right person]\n[Co-founders / advisers / key first hire]` },
+  const slides: Slide[] = [
+    { title: "1. Title", headline: `${c.company}: ${c.building}`, body: `${c.founder} · ${c.location}` },
+    { title: "2. Problem", headline: "[Who] lose [what] because [why]", body: "[How often it happens]\n[What they do about it today]\n[Why that falls short]" },
+    { title: "3. Solution", headline: `${c.company} is ${c.building}`, body: "[How it works, in one line]\n[The moment users go 'oh, nice']" },
+    { title: "4. Why now", headline: "[What changed that makes this possible now]", body: "[Technology, rule or habit that shifted]\n[Why that opens a window for us]" },
+    { title: "5. Traction", headline: `We're ${c.stage}`, body: `${c.traction}\n[One customer quote]`, stat: { value: "[number]", label: "[what it measures]" } },
+    { title: "6. Market", headline: "[Your first 1,000 customers, and what they spend today]", body: "[Who pays]\n[How many of them exist]\n[Start small and specific, not 'a £50bn market']" },
+    { title: "7. Business model", headline: "[How you charge, in one line]", body: "[Price and who pays]\n[What one customer is worth over a year]" },
+    { title: "8. Competition", headline: "[Your one honest edge]", body: "[Alternative 1, including 'do nothing' or spreadsheets]\n[Alternative 2]\n[Why customers switch to you]" },
+    { title: "9. Team", headline: `${c.founder}: [why you're the right person]`, body: "[Co-founders or advisers]\n[Key first hire]" },
     {
       title: "10. The ask",
-      body: `Raising ${c.ask}${intake.status === "uk_ltd" ? " · SEIS eligible" : ""}\nFirst spend: ${c.spend}\nMilestone it unlocks: [what's true in 12 months]${briefing ? `\nRoute: ${BUCKETS[briefing.primary].name}` : ""}`,
+      headline: `Raising ${c.ask} to ${c.spend}`,
+      body: [`First spend: ${c.spend}`, "Milestone it unlocks: [what's true in 12 months]", intake.status === "uk_ltd" ? "SEIS eligible: investors get up to 50% back in tax relief" : "", briefing ? `Route: ${BUCKETS[briefing.primary].name}` : ""]
+        .filter(Boolean)
+        .join("\n"),
+      stat: { value: c.ask, label: "raising now" },
     },
   ];
+  return slides.map((x) => ({ ...x, by: "rules" as const }));
+}
+
+/** The one-page investor summary, with the founder's details in and brackets for the rest. */
+export function buildSummary(intake: Intake): InvestorSummary {
+  const c = ctx(intake);
+  return {
+    tagline: `${c.company} is ${c.building}.`,
+    by: "rules",
+    sections: [
+      { title: "The problem", body: "[Who has the problem, how often it happens, and what it costs them today.]" },
+      { title: "Our solution", body: `${c.company} is ${c.building}. [How it works, and why it's better than what people do now.]` },
+      { title: "Traction", body: `We're ${c.stage}: ${c.traction}.` },
+      { title: "Market", body: "[Who pays, how many of them there are, and what they spend on this today.]" },
+      { title: "Business model", body: "[How you charge: price, who pays, how often.]" },
+      { title: "Team", body: `${c.founder}: [why you're the right person to build this].` },
+      { title: "The ask", body: `We're raising ${c.ask} to ${c.spend}. That gets us to [the milestone that's true in 12 months].${intake.status === "uk_ltd" ? " The company can offer SEIS tax relief." : ""}` },
+    ],
+  };
 }
 
 export function buildGrantAnswers(intake: Intake): Slide[] {

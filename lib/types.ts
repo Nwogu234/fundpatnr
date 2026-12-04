@@ -103,6 +103,41 @@ export interface OutreachItem {
 export interface Slide {
   title: string;
   body: string;
+  /** Grant answers: the form's question, if it differs from the title, and its word limit. */
+  question?: string;
+  limit?: number;
+  by?: "ai" | "rules";
+  /** Deck slides: the one sentence the slide proves, and an optional big number. The body holds the points, one per line. */
+  headline?: string;
+  stat?: { value: string; label: string };
+}
+
+/** The one-page investor summary: the whole business on a page, sent with a first email. */
+export interface InvestorSummary {
+  tagline: string;
+  sections: Slide[];
+  by?: "ai" | "rules";
+}
+
+/** What the founder tells Claude beyond the four plan answers, so the pitch can be specific. */
+export interface PitchFacts {
+  problem: string; // who has the problem, how often, what it costs them
+  solution: string; // how it works, the "oh nice" moment
+  traction: string; // numbers, pilots, quotes
+  team: string; // why them
+  market: string; // who pays, how many, what they spend
+  model: string; // pricing, who pays
+  competition: string; // alternatives and their edge
+  whyNow: string;
+  milestone: string; // what's true in 12 months
+  notes: string; // anything else, pasted notes or an old deck
+}
+
+/** The grant Claude last wrote answers for, so a rewrite keeps the same context. */
+export interface GrantBrief {
+  programme: string; // name and funder, or "" for general answers
+  about: string; // what the programme funds, from Scout or pasted by the founder
+  questions: string; // the form's questions as pasted, one per line
 }
 
 export interface Workspace {
@@ -117,6 +152,11 @@ export interface Workspace {
   outreach: OutreachItem[];
   slides: Slide[] | null;
   grantAnswers: Slide[] | null;
+  pitchFacts?: PitchFacts;
+  summary?: InvestorSummary | null;
+  grantBrief?: GrantBrief;
+  /** What would make Claude's last draft stronger, in the founder's terms. */
+  packGaps?: { deck?: string[]; grant?: string[] };
   exportsUsed: number;
   updatedAt: string;
 }

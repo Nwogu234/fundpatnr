@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { exaSearch } from "@/lib/funding/search/exa";
+import { serpapiSearch, serperSearch, tavilySearch } from "@/lib/funding/search/others";
+import { getJSON } from "@/lib/funding/readers/types";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -17,6 +19,68 @@ const CHECKS: { key: string; run: () => Promise<string> }[] = [
         objective: "Find the official page describing who can apply for Innovate UK Smart Grants and how much they award.",
       });
       return `${hits.length} results, first: ${hits[0]?.url ?? "none"}`;
+    },
+  },
+  ...[tavilySearch, serperSearch, serpapiSearch].map((p) => ({
+    key: `${p.name.toUpperCase()}_API_KEY`,
+    run: async () => {
+      const hits = await p.search({ query: "startup grants for founders in Nigeria", objective: "Find open grant programmes." });
+      return `${hits.length} results, first: ${hits[0]?.url ?? "none"}`;
+    },
+  })),
+  {
+    key: "GRANTS_GOV_API_KEY",
+    run: async () => {
+      const res = await getJSON<{ data: unknown[]; pagination_info?: { total_records?: number } }>("https://api.simpler.grants.gov/v1/opportunities/search", {
+        method: "POST",
+        headers: { "X-API-Key": process.env.GRANTS_GOV_API_KEY ?? "", "Content-Type": "application/json" },
+        body: JSON.stringify({ query: "SBIR", filters: { opportunity_status: { one_of: ["posted"] } }, pagination: { page_offset: 1, page_size: 1, sort_order: [{ order_by: "relevancy", sort_direction: "descending" }] } }),
+      });
+      return `${res.pagination_info?.total_records ?? res.data.length} open SBIR opportunities`;
+    },
+  },
+  {
+    key: "COMPANIES_HOUSE_API_KEY",
+    run: async () => {
+      const auth = Buffer.from(`${process.env.COMPANIES_HOUSE_API_KEY}:`).toString("base64");
+      const res = await getJSON<{ total_results?: number }>("https://api.company-information.service.gov.uk/search/companies?q=angel%20investment&items_per_page=1", { headers: { Authorization: `Basic ${auth}` } });
+      return `${res.total_results ?? 0} companies matched "angel investment"`;
+    },
+  },
+  {
+    key: "JINA_API_KEY",
+    run: async () => {
+      const res = await fetch("https://r.jina.ai/https://www.ukri.org/", { headers: { Accept: "text/plain", Authorization: `Bearer ${process.env.JINA_API_KEY}` }, signal: AbortSignal.timeout(30000) });
+      if (!res.ok) throw new Error(`${res.status} from Jina`);
+      return `read ${(await res.text()).length} characters`;
+    },
+  },
+  {
+    key: "FIRECRAWL_API_KEY",
+    run: async () => {
+      const res = await getJSON<{ success?: boolean; data?: { markdown?: string } }>("https://api.firecrawl.dev/v1/scrape", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${process.env.FIRECRAWL_API_KEY}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ url: "https://www.ukri.org/", formats: ["markdown"] }),
+      });
+      return `read ${res.data?.markdown?.length ?? 0} characters`;
+    },
+  },
+  {
+    key: "DIFFBOT_TOKEN",
+    run: async () => {
+      const res = await getJSON<{ objects?: unknown[]; error?: string }>(`https://api.diffbot.com/v3/analyze?token=${encodeURIComponent(process.env.DIFFBOT_TOKEN ?? "")}&url=${encodeURIComponent("https://www.ukri.org/")}`);
+      if (res.error) throw new Error(res.error);
+      return `${res.objects?.length ?? 0} objects read`;
+    },
+  },
+  {
+    key: "ANTHROPIC_API_KEY",
+    run: async () => {
+      const { extractOffers } = await import("@/lib/funding/extract");
+      const offers = await extractOffers("https://example.test/grant", "The Example Founders Grant gives up to £25,000 to early-stage startups based in Nigeria or the UK. Applications close 31 March 2027. Apply at https://example.test/apply.");
+      if (offers === null) throw new Error("extraction failed");
+      return `${offers.length} offer found: ${offers[0]?.name ?? "none"}`;
     },
   },
 ];

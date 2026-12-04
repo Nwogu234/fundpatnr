@@ -1,0 +1,87 @@
+/**
+ * Saves what the readers find. Each record becomes (or updates) a programme
+ * or funder row, a source row, and facts for the fields that came from it.
+ */
+import type { Queryable } from "./db";
+import { recordFact, toUsdGbp, upsertSource } from "./db";
+import type { FunderRecord, ProgrammeRecord, ReaderRecord } from "./readers/types";
+
+export const slugify = (s: string) =>
+  s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 120);
+
+async function funderIdByName(q: Queryable, name: string, category: string, country?: string): Promise<string> {
+  const r = await q.query<{ id: string }>(
+    `insert into funders (slug, name, category, hq_country) values ($1, $2, $3, $4)
+     on conflict (slug) do update set updated_at = now()
+     returning id`,
+    [slugify(name), name, category, country ?? null],
+  );
+  return r.rows[0].id;
+}
+
+async function saveProgramme(q: Queryable, p: ProgrammeRecord, provider: string): Promise<string> {
+  const sourceId = await upsertSource(q, { url: p.url, kind: "open_data", provider });
+  const funderId = p.funderName ? await funderIdByName(q, p.funderName, p.category, p.funderCountry) : null;
+  const min = await toUsdGbp(q, p.amountMin ?? null, p.currency ?? null);
+  const max = await toUsdGbp(q, p.amountMax ?? null, p.currency ?? null);
+  const r = await q.query<{ id: string }>(
+    `insert into programmes (funder_id, slug, title, category, url, summary, eligibility, invests_in, founder_countries,
+        impact_markets, sectors, amount_currency, amount_min, amount_max, amount_min_usd, amount_max_usd, amount_min_gbp,
+        amount_max_gbp, equity_taken, opens_at, deadline, rolling, status, last_verified_at, next_check_due)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23, now(),
+        coalesce(least($21::date, current_date + 7), current_date + 7))
+     on conflict (slug) do update set title = excluded.title, url = excluded.url,
+        summary = coalesce(excluded.summary, programmes.summary), eligibility = coalesce(excluded.eligibility, programmes.eligibility),
+        invests_in = excluded.invests_in, founder_countries = excluded.founder_countries,
+        impact_markets = excluded.impact_markets, sectors = excluded.sectors,
+        amount_currency = excluded.amount_currency, amount_min = excluded.amount_min, amount_max = excluded.amount_max,
+        amount_min_usd = excluded.amount_min_usd, amount_max_usd = excluded.amount_max_usd,
+        amount_min_gbp = excluded.amount_min_gbp, amount_max_gbp = excluded.amount_max_gbp,
+        opens_at = excluded.opens_at, deadline = excluded.deadline, rolling = excluded.rolling, status = excluded.status,
+        funder_id = coalesce(excluded.funder_id, programmes.funder_id),
+        last_verified_at = now(), next_check_due = excluded.next_check_due, updated_at = now()
+     returning id`,
+    [funderId, slugify(p.sourceKey), p.title, p.category, p.url, p.summary ?? null, p.eligibility ?? null,
+     p.investsIn ?? [], p.founderCountries ?? [], p.impactMarkets ?? [], p.sectors ?? [], p.currency ?? null,
+     p.amountMin ?? null, p.amountMax ?? null, min.usd, max.usd, min.gbp, max.gbp, p.equityTaken ?? null,
+     p.opensAt ?? null, p.deadline ?? null, p.rolling ?? false, p.status],
+  );
+  const id = r.rows[0].id;
+  const facts: [string, unknown][] = [["title", p.title], ["deadline", p.deadline], ["amount_max", p.amountMax], ["status", p.status], ["invests_in", p.investsIn]];
+  for (const [field, value] of facts) {
+    if (value !== undefined) await recordFact(q, { entityType: "programme", entityId: id, field, value, sourceId, confidence: 0.9, extractedBy: "api" });
+  }
+  return id;
+}
+
+async function saveFunder(q: Queryable, f: FunderRecord, provider: string): Promise<string> {
+  const sourceId = await upsertSource(q, { url: f.url, kind: "open_data", provider });
+  const r = await q.query<{ id: string }>(
+    `insert into funders (slug, name, category, website, summary, hq_country, invests_in, sectors, registry_ids, last_verified_at)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9, now())
+     on conflict (slug) do update set website = coalesce(excluded.website, funders.website),
+        summary = coalesce(excluded.summary, funders.summary), hq_country = coalesce(excluded.hq_country, funders.hq_country),
+        invests_in = (select array(select distinct unnest(funders.invests_in || excluded.invests_in))),
+        sectors = (select array(select distinct unnest(funders.sectors || excluded.sectors))),
+        registry_ids = funders.registry_ids || excluded.registry_ids, last_verified_at = now(), updated_at = now()
+     returning id`,
+    [slugify(f.name), f.name, f.category, f.website ?? null, f.summary ?? null, f.hqCountry ?? null,
+     f.investsIn ?? [], f.sectors ?? [], JSON.stringify(f.registryIds ?? {})],
+  );
+  const id = r.rows[0].id;
+  if (f.deal) {
+    const usd = await toUsdGbp(q, f.deal.amount ?? null, f.deal.currency ?? null);
+    await q.query(
+      `insert into deals (funder_id, company_name, company_country, round, currency, amount, amount_usd, announced_on, source_id)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict do nothing`,
+      [id, f.deal.companyName, f.deal.companyCountry ?? null, f.deal.round ?? null, f.deal.currency ?? null,
+       f.deal.amount ?? null, usd.usd, f.deal.announcedOn ?? null, sourceId],
+    );
+  }
+  await recordFact(q, { entityType: "funder", entityId: id, field: "name", value: f.name, sourceId, confidence: 0.9, extractedBy: "api" });
+  return id;
+}
+
+export function saveRecord(q: Queryable, rec: ReaderRecord, provider: string): Promise<string> {
+  return rec.kind === "programme" ? saveProgramme(q, rec, provider) : saveFunder(q, rec, provider);
+}

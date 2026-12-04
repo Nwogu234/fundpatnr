@@ -1,0 +1,41 @@
+name: Funding readers
+
+# Nightly: read free public funding sources into the database.
+# On pull requests that change a reader: a dry run that saves nothing.
+on:
+  schedule:
+    - cron: "17 2 * * *"   # 02:17 UTC every night
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "lib/funding/**"
+      - "scripts/ingest.ts"
+      - ".github/workflows/funding-readers.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: funding-readers-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Dry run (pull requests)
+        if: github.event_name == 'pull_request'
+        run: npx tsx scripts/ingest.ts --dry-run --limit=20
+      - name: Read and save (nightly)
+        if: github.event_name != 'pull_request'
+        run: npx tsx scripts/ingest.ts
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GRANTS_GOV_API_KEY: ${{ secrets.GRANTS_GOV_API_KEY }}

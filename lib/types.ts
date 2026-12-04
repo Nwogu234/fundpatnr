@@ -38,6 +38,21 @@ export interface Briefing {
   checklist: ChecklistItem[];
   sectorTags: string[];
   source?: "ai" | "rules"; // who wrote the plan
+  /** The order to do things in: what to do now, what unlocks next, and where it leads. */
+  path?: RouteStep[];
+  /** Things most first-time founders don't know that change their odds (tax reliefs, schemes). */
+  insights?: Insight[];
+}
+
+export interface RouteStep {
+  when: "now" | "next" | "later";
+  title: string;
+  detail: string;
+}
+
+export interface Insight {
+  title: string;
+  body: string;
 }
 
 export type TargetKind = "angel" | "micro_vc" | "grant";
@@ -182,6 +197,10 @@ export interface Workspace {
   grantBrief?: GrantBrief;
   /** What would make Claude's last draft stronger, in the founder's terms. */
   packGaps?: { deck?: string[]; grant?: string[] };
+  /** What FundPatnr found about the company online, checked by the founder. Used by every step. */
+  profile?: CompanyProfile;
+  /** Work FundPatnr did for a readiness step ("Help me"), keyed by step id. */
+  helpDrafts?: Record<string, HelpDraft>;
   exportsUsed: number;
   updatedAt: string;
 }
@@ -195,4 +214,60 @@ export interface AppConfig {
   signInReady: boolean;
   checkout: boolean;
   ai: boolean; // Claude is configured and accounts are on
+}
+
+/** Where a profile fact came from, so the founder can see what was found and what they typed. */
+export type FactSource = "website" | "companies_house" | "linkedin" | "founder";
+
+/** Everything FundPatnr knows about the company, gathered once and reused everywhere. */
+export interface CompanyProfile {
+  website: string;
+  linkedin: string;
+  /** About text the founder pasted from LinkedIn or anywhere else. */
+  pastedAbout: string;
+  name: string;
+  oneLiner: string; // what it is and who it's for, in one sentence
+  customer: string; // who pays or uses it
+  problem: string;
+  description: string; // a short paragraph
+  traction: string; // users, customers, revenue, pilots, as found
+  team: string; // founders and key people
+  sector: string;
+  logoUrl: string;
+  colors: string[]; // brand colours as #rrggbb, most used first
+  stageGuess: Stage | "";
+  location: string;
+  company: {
+    status: CompanyStatus | "";
+    number: string;
+    legalName: string;
+    incorporatedOn: string; // YYYY-MM-DD
+    active: boolean | null;
+    address: string;
+    officers: string[];
+    sicCodes: string[];
+  };
+  sources: Partial<Record<string, FactSource>>;
+  /** What couldn't be read, in plain English, so the founder knows why a field is empty. */
+  notes: string[];
+  foundAt: string | null;
+  confirmedAt: string | null;
+}
+
+/** One Companies House search result, for the founder to pick their company. */
+export interface CompanyMatch {
+  number: string;
+  title: string;
+  status: string;
+  incorporatedOn: string;
+  address: string;
+}
+
+export interface HelpDraft {
+  title: string;
+  text: string;
+  /** Short alternatives the founder can pick from (one-liners). */
+  options?: string[];
+  by: "ai" | "rules";
+  createdAt: string;
 }

@@ -6,7 +6,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: { default: "FundPatnr · Your AI funding partner", template: "%s · FundPatnr" },
   description:
-    "Your AI funding partner—from grounding your feet to getting in front of the right backers. Four questions tell you which money fits, who fits, and what to send them.",
+    "Your AI funding partner—from grounding your feet to getting in front of the right backers. It reads what you already have online, tells you which money fits and in what order, who fits, and what to send them.",
 };
 
 export const viewport: Viewport = { themeColor: "#F8FAFC" };

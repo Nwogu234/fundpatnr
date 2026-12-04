@@ -1,4 +1,4 @@
-import type { Bucket, BucketId, Briefing, ChecklistItem, Intake } from "./types";
+import type { Bucket, BucketId, Briefing, ChecklistItem, CompanyStatus, Insight, Intake, RouteStep } from "./types";
 
 export const BUCKETS: Record<BucketId, Bucket> = {
   seis_angels: {
@@ -90,15 +90,33 @@ export function formatGBP(n: number) {
   return `£${n}`;
 }
 
+/** Investors buy shares, so only a registered company can take their money today. */
+export function canTakeEquity(status: CompanyStatus | "") {
+  return status === "uk_ltd" || status === "global";
+}
+
+export type Region = "uk" | "us" | "nigeria" | "other";
+
+/** Where the founder's money rules come from: their company's country first, then where they live. */
+export function regionOf(intake: Pick<Intake, "status" | "location">): Region {
+  if (intake.status === "uk_ltd") return "uk";
+  const l = ` ${intake.location.toLowerCase()} `;
+  if (/\b(uk|u\.k\.|united kingdom|england|scotland|wales|northern ireland|britain|london|manchester|birmingham|leeds|bristol|glasgow|edinburgh|liverpool|cardiff|belfast|sheffield|nottingham|newcastle)\b/.test(l)) return "uk";
+  if (/\b(us|usa|u\.s\.|united states|america|new york|california|san francisco|texas|delaware|boston|chicago|seattle|austin)\b/.test(l)) return "us";
+  if (/\b(nigeria|lagos|abuja|port harcourt|ibadan|kano|enugu)\b/.test(l)) return "nigeria";
+  return intake.status === "global" ? "other" : intake.location.trim() ? "other" : "uk";
+}
+
 function pickBuckets(intake: Intake, sectors: string[]): [BucketId, BucketId] {
-  const grantFriendly = sectors.some((s) => ["climate", "health", "deeptech", "impact", "ai", "edtech"].includes(s));
+  const grantFriendly = sectors.some((s) => GRANT_SECTORS.includes(s));
   const { stage, status } = intake;
 
   if (stage === "revenue") {
-    return status === "uk_ltd" || status === "global" ? ["revenue_first", "micro_vc"] : ["revenue_first", "grants"];
+    return canTakeEquity(status) ? ["revenue_first", "micro_vc"] : ["revenue_first", "grants"];
   }
-  if (status === "sole_trader") return ["grants", "revenue_first"];
-  if (status === "pre_inc") return stage === "idea" ? ["grants", "seis_angels"] : ["seis_angels", "grants"];
+  // Without a company nobody can buy shares yet, so the best route NOW is money that doesn't need one.
+  // Angels come next, once the company (and, in the UK, SEIS) is in place.
+  if (!canTakeEquity(status)) return ["grants", "seis_angels"];
   if (stage === "idea") return grantFriendly ? ["grants", "seis_angels"] : ["seis_angels", "grants"];
   if (stage === "prototype") {
     if (grantFriendly) return ["grants", status === "global" ? "micro_vc" : "seis_angels"];
@@ -106,6 +124,86 @@ function pickBuckets(intake: Intake, sectors: string[]): [BucketId, BucketId] {
   }
   // live with users
   return status === "global" ? ["micro_vc", "seis_angels"] : ["seis_angels", "micro_vc"];
+}
+
+/** A plain name for a route in this founder's country. SEIS is UK-only, so elsewhere angels are just angels. */
+export function routeName(id: BucketId, region: Region) {
+  if (id === "seis_angels" && region !== "uk") return "Angel investors";
+  return BUCKETS[id].name;
+}
+
+/**
+ * The order to do things in. The point is sequence: what the founder can start today,
+ * what that unlocks, and where it leads, so nobody has to pick a goal they don't understand.
+ */
+export function buildPath(intake: Intake, primary: BucketId, secondary: BucketId): RouteStep[] {
+  const region = regionOf(intake);
+  const steps: RouteStep[] = [];
+  const now = routeName(primary, region);
+  const equityLater = !canTakeEquity(intake.status) && (secondary === "seis_angels" || secondary === "micro_vc");
+  steps.push({
+    when: "now",
+    title: now,
+    detail:
+      primary === "grants"
+        ? canTakeEquity(intake.status)
+          ? "Start with grants and competitions. You keep all of your company, and a win makes investors take you more seriously."
+          : "You can apply for many grants and competitions straight away, without a company and without giving away any shares."
+        : primary === "revenue_first"
+          ? "Keep growing on customer money. Every pound from a customer is a pound you don't give shares away for."
+          : primary === "micro_vc"
+            ? "You have enough to show a small fund. Start conversations now."
+            : "You can take angel money today. Start with the people most likely to get what you're building.",
+  });
+  if (equityLater) {
+    steps.push({
+      when: "next",
+      title: region === "uk" ? "Register a Ltd company, then get SEIS approval" : region === "us" ? "Set up a company investors can buy into" : "Register a company that can issue shares",
+      detail:
+        region === "uk"
+          ? "Investors can't buy shares in a sole trader. A UK Ltd costs £100 online. Then ask HMRC for SEIS advance assurance, so your angels get up to half their money back in tax relief."
+          : region === "us"
+            ? "Most US angels invest through a SAFE in a Delaware C-corp. Set that up before you pitch."
+            : region === "nigeria"
+              ? "Register a private limited company with the Corporate Affairs Commission (CAC) so investors can hold shares."
+              : "Investors buy shares, so they need a registered company to invest in.",
+    });
+    steps.push({ when: "later", title: routeName(secondary, region), detail: "With a company in place (and grant wins behind you), you go to investors from a much stronger position." });
+  } else {
+    if (primary !== "seis_angels" && region === "uk" && intake.status === "uk_ltd" && secondary === "seis_angels") {
+      steps.push({ when: "next", title: "Get SEIS approval from HMRC", detail: "Apply for SEIS advance assurance now. It takes a few weeks, and many UK angels won't invest without it." });
+    } else if (primary === "seis_angels" && region === "uk" && intake.status === "uk_ltd") {
+      steps[0] = { ...steps[0], when: "next" };
+      steps.splice(0, 0, { when: "now", title: "Get SEIS approval from HMRC", detail: "Apply for SEIS advance assurance first. It's free, takes a few weeks, and makes a yes from angels much easier." });
+    }
+    steps.push({ when: steps.some((s) => s.when === "next") ? "later" : "next", title: routeName(secondary, region), detail: BUCKETS[secondary].summary });
+  }
+  return steps;
+}
+
+/** The things most first-time founders don't know, for where they are. */
+export function buildInsights(intake: Intake): Insight[] {
+  const region = regionOf(intake);
+  const out: Insight[] = [];
+  if (region === "uk") {
+    out.push({
+      title: "SEIS: investors get up to half their money back",
+      body: "Under SEIS, a UK angel who invests in your company can claim back up to 50% of it as income tax relief. You can raise up to £250,000 this way. It's free to apply, and it's the strongest card a UK founder has with angels.",
+    });
+    if (!canTakeEquity(intake.status))
+      out.push({ title: "Sole traders can't sell shares", body: "Investors buy a slice of a company. As a sole trader there's nothing for them to buy, which is why setting up a Ltd comes before angels." });
+    out.push({ title: "R&D tax relief", body: "If you're solving a technical problem, part of what you spend on development can come back from HMRC, even before you make a profit." });
+  } else if (region === "us") {
+    out.push({ title: "SAFEs are the normal first deal", body: "Most US angels invest with a SAFE: they give you money now and get shares later, at your next priced round. It's quick and cheap to agree." });
+    out.push({ title: "SBIR grants", body: "US federal agencies give non-dilutive SBIR grants to small companies doing research and development. You keep all of your company." });
+  } else if (region === "nigeria") {
+    out.push({ title: "Register with CAC first", body: "Investors and most programmes need a company registered with the Corporate Affairs Commission. You can do it online." });
+    out.push({ title: "Money can come from anywhere", body: "Your customers are in Nigeria, but funders in the UK, the US and elsewhere back companies with impact here. FundPatnr searches all of them." });
+  } else {
+    out.push({ title: "Money can come from anywhere", body: "Funders in many countries back companies whose customers are elsewhere. FundPatnr searches beyond your own country." });
+  }
+  out.push({ title: "Grants make investors more confident", body: "A grant win means someone independent has already checked your plan. It's one of the cheapest ways to look less risky." });
+  return out.slice(0, 4);
 }
 
 function buildWhy(primary: BucketId, intake: Intake, sectors: string[]): string[] {
@@ -218,9 +316,13 @@ export function buildBriefing(intake: Intake): Briefing {
           : "Skip big VC funds for now. Their minimum cheques are bigger than what you need, and they want more traction.";
 
   const nextSteps = [
-    intake.status === "pre_inc" ? "Register a UK Ltd at Companies House (it takes about a day and costs £100 online)." : null,
+    !canTakeEquity(intake.status)
+      ? regionOf(intake) === "uk"
+        ? "When you're ready for investors, register a UK Ltd at Companies House (about a day, £100 online)."
+        : "When you're ready for investors, register a company that can issue shares."
+      : null,
     intake.status === "uk_ltd" && primary !== "revenue_first" ? "Apply for SEIS Advance Assurance with HMRC (allow 4–8 weeks)." : null,
-    "Close the gaps in 'Still to do' below, starting at the top.",
+    "Work through your readiness path below, starting with the first open step.",
     `Find your 2–5 best-fit ${primary === "grants" ? "grants and angels" : "backers"} in Who fits.`,
     "Fill in your pitch pack, then send from Outreach.",
   ].filter(Boolean) as string[];
@@ -235,5 +337,7 @@ export function buildBriefing(intake: Intake): Briefing {
     checklist: buildChecklist(intake, primary),
     sectorTags: sectors,
     source: "rules",
+    path: buildPath(intake, primary, secondary),
+    insights: buildInsights(intake),
   };
 }

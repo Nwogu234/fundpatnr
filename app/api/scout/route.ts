@@ -3,10 +3,11 @@ import { detectSectors } from "@/lib/briefing";
 import { rankTargets, scoreTarget } from "@/lib/matching";
 import { SEED_TARGETS } from "@/lib/seed";
 import { requireWorkspace } from "@/lib/auth";
-import { env, postJSON, supabase } from "@/lib/server";
+import { db, env, postJSON } from "@/lib/server";
 import type { BucketId, Channel, Intake, Stage, Target } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 interface Body {
   workspaceId?: string;
@@ -16,7 +17,7 @@ interface Body {
   fresh?: boolean;
 }
 
-/** Live scout runs allowed per workspace per rolling hour, when Supabase is connected. */
+/** Live scout runs allowed per workspace per rolling hour, when accounts are on. */
 const SCOUT_LIMITS = { free: 2, pro: 5 } as const;
 
 const KINDS = ["angel", "micro_vc", "grant"] as const;
@@ -67,7 +68,7 @@ export async function POST(req: NextRequest) {
   const { intake, primary, secondary } = body;
   if (!intake) return NextResponse.json({ error: "Missing intake" }, { status: 400 });
 
-  // With Supabase, the workspace comes from the signed-in session, not the body.
+  // With accounts on, the workspace comes from the signed-in session, not the body.
   const access = await requireWorkspace();
   if (access.mode === "denied") return access.res;
   const workspaceId = access.mode === "auth" ? access.workspaceId : undefined;
@@ -76,14 +77,12 @@ export async function POST(req: NextRequest) {
   if (access.mode === "auth" && env.scoutWebhook) {
     const limit = SCOUT_LIMITS[access.plan];
     const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-    const { count, error } = await access.db
-      .from("scout_runs")
-      .select("id", { count: "exact", head: true })
-      .eq("workspace_id", workspaceId)
-      .eq("source", "live")
-      .gte("created_at", since);
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    if ((count ?? 0) >= limit) {
+    const { rows } = await access.db.query<{ n: number }>(
+      `select count(*)::int as n from scout_runs where workspace_id = $1 and source = 'live' and created_at >= now() - interval '60 minutes'`,
+      [workspaceId],
+    );
+    const count = rows[0]?.n ?? 0;
+    if (count >= limit) {
       return NextResponse.json(
         {
           error: `You've run ${limit} live searches in the last hour${access.plan === "free" ? " (the free limit)" : ""}. Your current list is still here. Try again in a little while.`,
@@ -147,7 +146,9 @@ export async function POST(req: NextRequest) {
 }
 
 async function logScout(workspaceId: string | undefined, source: string, count: number) {
-  const db = supabase();
-  if (!db || !workspaceId) return;
-  await db.from("scout_runs").insert({ workspace_id: workspaceId, source, result_count: count }).then(() => {}, () => {});
+  const pool = db();
+  if (!pool || !workspaceId) return;
+  await pool
+    .query(`insert into scout_runs (workspace_id, source, result_count) values ($1, $2, $3)`, [workspaceId, source, count])
+    .catch((e) => console.error("scout_runs insert failed", e));
 }

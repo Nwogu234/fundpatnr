@@ -1,13 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireWorkspace } from "@/lib/auth";
 import { loadOutreach, syncOutreach, validItems } from "@/lib/outreach-db";
-import { env, postJSON, supabase, UUID_RE } from "@/lib/server";
+import { env, postJSON } from "@/lib/server";
 import type { OutreachItem } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 interface Body {
-  workspaceId?: string; // demo mode only; ignored when Supabase is connected
+  workspaceId?: string; // demo mode only; ignored when accounts are on
   plan?: "free" | "pro"; // demo mode only
   founder: { name: string; company: string };
   items: OutreachItem[];
@@ -20,7 +21,7 @@ type Result = { id: string; status: OutreachItem["status"]; error?: string };
  * (Instantly / Resend / Playwright auto-apply worker). In demo mode the
  * dispatch is simulated and every item is marked as sent/applied.
  *
- * With Supabase, the caller must be signed in: the workspace and plan come from
+ * With accounts on, the caller must be signed in: the workspace and plan come from
  * their session, and only items stored in that workspace's outreach_items are sent.
  * If the worker fails, items go back to "Draft" with an error so they can be retried.
  */
@@ -112,25 +113,26 @@ export async function POST(req: NextRequest) {
   }
 
   if (access.mode === "auth") {
-    const now = new Date().toISOString();
-    await Promise.all(
-      results.map((r) =>
-        access.db
-          .from("outreach_items")
-          .update({ status: r.status, last_error: r.error ?? null, updated_at: now })
-          .eq("id", r.id)
-          .eq("workspace_id", workspaceId)
-          .then(() => {}, () => {}),
-      ),
-    );
-  }
-
-  const db = supabase();
-  if (db && UUID_RE.test(workspaceId) && access.mode === "auth") {
-    await db
-      .from("outreach_events")
-      .insert(results.map((r) => ({ workspace_id: workspaceId, item_id: r.id, status: r.status, source, error: r.error ?? null })))
-      .then(() => {}, () => {});
+    const pool = access.db;
+    try {
+      await Promise.all(
+        results.map((r) =>
+          pool.query(`update outreach_items set status = $1, last_error = $2, updated_at = now() where id = $3 and workspace_id = $4`, [
+            r.status,
+            r.error ?? null,
+            r.id,
+            workspaceId,
+          ]),
+        ),
+      );
+      await pool.query(
+        `insert into outreach_events (workspace_id, item_id, status, source, error)
+           select $1, x.id, x.status, $2, x.error from jsonb_to_recordset($3::jsonb) as x(id text, status text, error text)`,
+        [workspaceId, source, JSON.stringify(results.map((r) => ({ id: r.id, status: r.status, error: r.error ?? null })))],
+      );
+    } catch (e) {
+      console.error("outreach status write failed", e);
+    }
   }
 
   return NextResponse.json({ source, results });

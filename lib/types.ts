@@ -109,8 +109,9 @@ export interface Workspace {
 export interface AppConfig {
   scoutLive: boolean;
   outreachLive: boolean;
-  supabase: boolean;
+  /** A database is connected, so workspaces live on the server behind sign-in. */
+  accounts: boolean;
+  /** Sign-in has everything it needs (secret + email sender). */
+  signInReady: boolean;
   checkout: boolean;
-  /** Public Supabase settings for magic-link sign-in (null in demo mode). */
-  auth: { url: string; anonKey: string } | null;
 }

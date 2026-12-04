@@ -1,70 +1,50 @@
 import "server-only";
-import { createServerClient } from "@supabase/ssr";
-import type { SupabaseClient, User } from "@supabase/supabase-js";
-import { cookies } from "next/headers";
+import type { Pool } from "pg";
 import { NextResponse } from "next/server";
-import { env, supabase } from "./server";
-
-export const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
-
-/** Cookie-bound Supabase client that reads (and refreshes) the signed-in user's session. */
-export async function authClient() {
-  const store = await cookies();
-  return createServerClient(env.supabaseUrl, anonKey, {
-    cookies: {
-      getAll: () => store.getAll(),
-      setAll: (list) => {
-        try {
-          list.forEach(({ name, value, options }) => store.set(name, value, options));
-        } catch {
-          /* called from a context that can't set cookies; the browser client refreshes instead */
-        }
-      },
-    },
-  });
-}
+import { auth } from "@/auth";
+import { db, ensureSchema, signInReady } from "./server";
 
 export type WorkspaceAccess =
   | { mode: "demo" }
   | { mode: "denied"; res: NextResponse }
-  | { mode: "auth"; db: SupabaseClient; user: User; workspaceId: string; plan: "free" | "pro" };
+  | { mode: "auth"; db: Pool; userId: number; email: string | null; workspaceId: string; plan: "free" | "pro" };
+
+const deny = (error: string, status: number): WorkspaceAccess => ({ mode: "denied", res: NextResponse.json({ error }, { status }) });
 
 /**
- * Resolves the caller's workspace from their verified Supabase session.
- * Demo mode (no Supabase configured) returns { mode: "demo" } and callers keep
- * their old localStorage behaviour. A workspaceId from the client is never trusted.
+ * Resolves the caller's workspace from their verified Auth.js session.
+ * Demo mode (no DATABASE_URL) returns { mode: "demo" } and callers keep the
+ * localStorage behaviour. A workspaceId sent by the browser is never trusted.
  */
 export async function requireWorkspace(): Promise<WorkspaceAccess> {
-  const db = supabase();
-  if (!db) return { mode: "demo" };
-  if (!anonKey) {
-    return { mode: "denied", res: NextResponse.json({ error: "Sign-in isn't configured. Set NEXT_PUBLIC_SUPABASE_ANON_KEY." }, { status: 503 }) };
-  }
-  const { data, error } = await (await authClient()).auth.getUser();
-  if (error || !data.user) {
-    return { mode: "denied", res: NextResponse.json({ error: "Please sign in." }, { status: 401 }) };
-  }
-  const user = data.user;
+  const pool = db();
+  if (!pool) return { mode: "demo" };
+  if (!signInReady()) return deny("Sign-in isn't configured. Set AUTH_SECRET, AUTH_RESEND_KEY and EMAIL_FROM.", 503);
 
-  const found = await db.from("workspaces").select("id, plan").eq("user_id", user.id).maybeSingle();
-  if (found.error) return { mode: "denied", res: NextResponse.json({ error: found.error.message }, { status: 500 }) };
-  let row = found.data as { id: string; plan: string } | null;
-
-  if (!row) {
-    const created = await db
-      .from("workspaces")
-      .insert({ id: crypto.randomUUID(), user_id: user.id, plan: "free", data: {} })
-      .select("id, plan")
-      .single();
-    if (created.error) {
-      // Two first requests can race on the unique user_id index: re-read the winner.
-      const again = await db.from("workspaces").select("id, plan").eq("user_id", user.id).maybeSingle();
-      if (!again.data) return { mode: "denied", res: NextResponse.json({ error: created.error.message }, { status: 500 }) };
-      row = again.data as { id: string; plan: string };
-    } else {
-      row = created.data as { id: string; plan: string };
-    }
+  try {
+    await ensureSchema();
+  } catch (e) {
+    return deny(`Database unavailable: ${e instanceof Error ? e.message : "error"}`, 503);
   }
 
-  return { mode: "auth", db, user, workspaceId: row.id, plan: row.plan === "pro" ? "pro" : "free" };
+  const session = await auth();
+  const userId = Number(session?.user?.id);
+  if (!session?.user || !Number.isInteger(userId)) return deny("Please sign in.", 401);
+
+  // One workspace per user. The unique index on user_id makes the insert race-safe.
+  await pool.query(
+    `insert into workspaces (id, user_id) values (gen_random_uuid(), $1) on conflict (user_id) do nothing`,
+    [userId],
+  );
+  const { rows } = await pool.query<{ id: string; plan: string }>(`select id, plan from workspaces where user_id = $1`, [userId]);
+  if (!rows[0]) return deny("Could not open your workspace.", 500);
+
+  return {
+    mode: "auth",
+    db: pool,
+    userId,
+    email: session.user.email ?? null,
+    workspaceId: rows[0].id,
+    plan: rows[0].plan === "pro" ? "pro" : "free",
+  };
 }

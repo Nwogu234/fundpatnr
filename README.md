@@ -4,7 +4,7 @@
 
 FundPatnr is a founder workspace that explains funding in plain English, scouts the 2–5 right-fit investors, first-time angels or grants, builds a pitch and grant pack from proven templates, and runs outreach and applications from one queue.
 
-Built with Next.js (App Router), TypeScript, Tailwind CSS and Supabase. **It runs with zero API keys**: every integration has a demo fallback, so you can deploy first and connect services later.
+Built with Next.js (App Router), TypeScript, Tailwind CSS, Postgres (Neon) and Auth.js. **It runs with zero API keys**: every integration has a demo fallback, so you can deploy first and connect services later.
 
 ---
 
@@ -59,37 +59,37 @@ All are optional. See `.env.example`.
 | Variable | Used for | Without it |
 |----------|----------|------------|
 | `NEXT_PUBLIC_APP_URL` | Your deployed URL; sent to outreach workers as the status `callbackUrl`. | No callback URL is sent. |
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL. | Workspace is stored in the browser only. |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public anon key for magic-link sign-in. Required whenever Supabase is configured. | With the URL set but no anon key, `/workspace` says sign-in isn't set up and the API returns 503. |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server-only key used by the API routes. **Never expose it to the browser.** | Same as above. |
+| `DATABASE_URL` | Postgres connection string (Neon). Turns on accounts: sign-in, server-stored workspaces. Tables are created automatically. | Workspace is stored in the browser only (demo mode). |
+| `AUTH_SECRET` | Auth.js secret (`openssl rand -base64 32`). | With a database but no secret, `/workspace` says sign-in isn't set up and the API returns 503. |
+| `AUTH_RESEND_KEY` | Resend API key used to send the sign-in email. | Same as above. |
+| `EMAIL_FROM` | Sender for the sign-in email, on a domain verified in Resend, e.g. `FundPatnr <login@yourdomain.com>`. | Same as above. |
 | `SCOUT_WEBHOOK_URL` | Live web scouting via Firecrawl / Perplexity / Make / n8n. | Built-in illustrative dataset, ranked by the matching engine. |
 | `OUTREACH_WEBHOOK_URL` | Dispatches emails and applications to Instantly / Resend / a Playwright auto-apply worker. | Dispatch is simulated and items are marked sent. |
 | `OUTREACH_WEBHOOK_SECRET` | Sent as `x-fundpatnr-secret` on dispatch; required on status callbacks. | Status callback route is disabled. |
 | `STRIPE_CHECKOUT_URL` | Stripe Payment Link or Checkout URL for Pro. | Upgrade modal unlocks Pro locally ("demo mode"). |
-| `STRIPE_WEBHOOK_SECRET` | Verifies `/api/stripe/webhook`, which sets the server-owned `plan` column. With Supabase, that column is the only source of Pro. | No one can be upgraded to Pro automatically (set `plan` by hand in Supabase). |
+| `STRIPE_WEBHOOK_SECRET` | Verifies `/api/stripe/webhook`, which sets the server-owned `plan` column. With accounts on, that column is the only source of Pro. | No one can be upgraded to Pro automatically (set `plan` by hand in the database). |
 
 ---
 
-## Supabase setup
+## Database and sign-in setup (Neon + Auth.js)
 
-1. Create a project at supabase.com.
-2. Open **SQL Editor** and run `supabase/migrations/0001_fundpatnr.sql`, then `supabase/migrations/0002_hardening.sql`.
-3. Copy **Project URL** → `NEXT_PUBLIC_SUPABASE_URL`, the **anon** key → `NEXT_PUBLIC_SUPABASE_ANON_KEY` and the **service_role** key → `SUPABASE_SERVICE_ROLE_KEY` (Project Settings → API).
-4. Under **Authentication → URL Configuration**, set the Site URL to your domain and add `https://<your-domain>/auth/callback` to the redirect URLs. Email magic links are on by default.
+1. In your Vercel project, open **Storage → Create Database → Neon** (or create a project at neon.tech) and connect it. This sets `DATABASE_URL`.
+2. Set `AUTH_SECRET` (`openssl rand -base64 32`).
+3. In Resend, verify a sending domain, create an API key, and set `AUTH_RESEND_KEY` and `EMAIL_FROM`.
+4. Redeploy. The tables in `db/schema.sql` are created on the first request. To create them up front instead, run `DATABASE_URL=... npm run db:migrate`.
 
-When Supabase is configured, `/workspace` asks the founder to sign in with an email link. Every API route checks the session with `supabase.auth.getUser()` and looks up the workspace owned by that user (`workspaces.user_id`). A `workspaceId` sent by the browser is ignored.
+With a database connected, `/workspace` asks the founder for their email and sends a sign-in link (Auth.js with the Resend provider, sessions stored in Postgres). Every API route checks the session with `auth()` and only touches the workspace whose `user_id` is the signed-in user. A `workspaceId` sent by the browser is ignored.
 
 Tables:
+- `users`, `sessions`, `accounts`, `verification_token`: Auth.js.
 - `workspaces`: one JSON document per founder, plus the owner (`user_id`) and a server-owned `plan` column.
-- `outreach_items`: one row per draft. The worker callback updates a single row, so it can't overwrite other changes.
+- `outreach_items`: one row per draft. The worker callback updates a single row, and a stale autosave never overwrites a newer status.
 - `scout_runs`: used to rate-limit live scouting (2 an hour on Free, 5 on Pro).
 - `outreach_events`: an audit log.
 
-RLS is on with no public policies; only the server routes (service role) can read or write, after checking the session.
+There is no row-level security: the database is only reachable from the server, and ownership is enforced in the API routes. `db/schema.sql` and `lib/schema.ts` hold the same SQL; `npm run db:check` confirms they match.
 
-> Workspaces created before `0002_hardening.sql` have no owner. See the comment at the end of that file to assign one.
-
-With no Supabase variables set, everything stays in the browser (demo mode), as before.
+With no `DATABASE_URL`, everything stays in the browser (demo mode), as before.
 
 ---
 
@@ -101,7 +101,7 @@ With no Supabase variables set, everything stays in the browser (demo mode), as 
 
 FundPatnr appends `client_reference_id=<workspace id>` (taken from the signed-in session) so the webhook can match payments to workspaces. The `?upgraded=1` return only tidies the URL and re-reads the plan; it never unlocks Pro by itself.
 
-4. **Recommended for production:** in Stripe → Developers → Webhooks, add an endpoint `https://<your-domain>/api/stripe/webhook` for the `checkout.session.completed` event, and set its signing secret as `STRIPE_WEBHOOK_SECRET` (Supabase must be connected). The webhook sets `plan = 'pro'` on the paying workspace, and `/api/outreach` then checks that server-side plan before dispatching.
+4. **Recommended for production:** in Stripe → Developers → Webhooks, add an endpoint `https://<your-domain>/api/stripe/webhook` for the `checkout.session.completed` event, and set its signing secret as `STRIPE_WEBHOOK_SECRET` (a database must be connected). The webhook sets `plan = 'pro'` on the paying workspace, and `/api/outreach` then checks that server-side plan before dispatching.
 
 > Without the webhook, the `?upgraded=1` return unlocks Pro in the browser. That's fine for launch testing but can be spoofed, so turn on the webhook before you rely on revenue.
 
@@ -172,7 +172,7 @@ If the worker returns a non-2xx status, throws, or times out (20s), nothing is q
 
 ### Status callback: `POST /api/outreach/status`
 
-Requires Supabase and `OUTREACH_WEBHOOK_SECRET`.
+Requires `DATABASE_URL` and `OUTREACH_WEBHOOK_SECRET`.
 
 ```bash
 curl -X POST https://your-app/api/outreach/status \
@@ -207,16 +207,18 @@ app/
     scout/                     Scout webhook + fallback ranking
     outreach/                  Campaign dispatch
     outreach/status/           Worker status callback
-    workspace/                 Supabase persistence
+    workspace/                 Workspace load/save for the signed-in founder
     checkout/                  Stripe checkout URL
     stripe/webhook/            Stripe webhook → marks workspace Pro
+    auth/[...nextauth]/        Auth.js sign-in routes
 components/                    Shell, upgrade modal, UI bits
 lib/
   briefing.ts                  Plain-English funding route engine
   matching.ts                  Explainable match scoring
   templates.ts                 Template vault, pitch slides, grant answers
   seed.ts                      Illustrative demo dataset
-  store.tsx                    Client workspace state (localStorage + Supabase sync)
-  server.ts                    Server env + Supabase client
-supabase/migrations/           Database schema
+  store.tsx                    Client workspace state (localStorage + server sync)
+  server.ts                    Server env, Postgres pool, auto schema
+db/schema.sql                  Database schema (also in lib/schema.ts)
+auth.ts                        Auth.js config (Resend magic link, Postgres sessions)
 ```

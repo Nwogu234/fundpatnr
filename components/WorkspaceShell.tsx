@@ -44,8 +44,8 @@ function Shell({ children }: { children: ReactNode }) {
     prevQueued.current = queued;
   }, [queued, ready]);
 
-  // With Supabase configured, the workspace is behind sign-in.
-  if (config.supabase && auth === "signed_out") return <SignIn />;
+  // With accounts on, the workspace is behind sign-in.
+  if (config.accounts && auth === "signed_out") return <SignIn />;
   if (auth === "checking")
     return (
       <div className="mx-auto max-w-6xl px-5 py-24 sm:px-8">
@@ -59,8 +59,8 @@ function Shell({ children }: { children: ReactNode }) {
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3 sm:px-8">
           <Logo href="/workspace" />
           <div className="flex items-center gap-3">
-            {!config.supabase && <span className="hidden text-xs text-ink-400 md:inline">Saved in this browser</span>}
-            {config.supabase && email && (
+            {!config.accounts && <span className="hidden text-xs text-ink-400 md:inline">Saved in this browser</span>}
+            {config.accounts && email && (
               <span className="flex items-center gap-2 text-xs text-ink-400">
                 <span className="hidden md:inline">{email}</span>
                 <button className="underline-offset-2 hover:text-ink hover:underline" onClick={() => void signOut()}>Sign out</button>

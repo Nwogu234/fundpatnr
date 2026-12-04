@@ -1,5 +1,5 @@
 import "server-only";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Pool } from "pg";
 import type { OutreachItem } from "./types";
 
 export const ITEM_ID_RE = /^[\w.:-]{1,160}$/;
@@ -22,11 +22,15 @@ export interface OutreachRow {
   approved: boolean | null;
   status: string | null;
   last_error: string | null;
-  created_at: string | null;
-  updated_at: string | null;
+  created_at: string | Date | null;
+  updated_at: string | Date | null;
 }
 
 const str = (v: unknown, max = 20000) => (typeof v === "string" ? v.slice(0, max) : "");
+const iso = (v: unknown, fallback: string) => {
+  const t = typeof v === "string" || v instanceof Date ? new Date(v) : null;
+  return t && !Number.isNaN(t.getTime()) ? t.toISOString() : fallback;
+};
 
 export function itemToRow(i: OutreachItem, workspaceId: string, now = new Date().toISOString()): OutreachRow {
   return {
@@ -44,12 +48,13 @@ export function itemToRow(i: OutreachItem, workspaceId: string, now = new Date()
     approved: !!i.approved,
     status: STATUSES.includes(i.status) ? i.status : "Draft",
     last_error: i.lastError ? str(i.lastError, 1000) : null,
-    created_at: i.createdAt || now,
-    updated_at: i.updatedAt || now,
+    created_at: iso(i.createdAt, now),
+    updated_at: iso(i.updatedAt, now),
   };
 }
 
 export function rowToItem(r: OutreachRow): OutreachItem {
+  const now = new Date().toISOString();
   return {
     id: r.id,
     targetId: r.target_id ?? "",
@@ -63,18 +68,17 @@ export function rowToItem(r: OutreachRow): OutreachItem {
     mode: r.mode === "autopilot" ? "autopilot" : "review",
     approved: !!r.approved,
     status: STATUSES.includes(r.status as OutreachItem["status"]) ? (r.status as OutreachItem["status"]) : "Draft",
-    createdAt: r.created_at ?? new Date().toISOString(),
-    updatedAt: r.updated_at ?? new Date().toISOString(),
+    createdAt: iso(r.created_at, now),
+    updatedAt: iso(r.updated_at, now),
     ...(r.last_error ? { lastError: r.last_error } : {}),
   };
 }
 
-export async function loadOutreach(db: SupabaseClient, workspaceId: string, ids?: string[]) {
-  let q = db.from("outreach_items").select("*").eq("workspace_id", workspaceId);
-  if (ids) q = q.in("id", ids);
-  const { data, error } = await q.order("created_at", { ascending: true });
-  if (error) throw new Error(error.message);
-  return ((data ?? []) as OutreachRow[]).map(rowToItem);
+export async function loadOutreach(pool: Pool, workspaceId: string, ids?: string[]) {
+  const { rows } = ids
+    ? await pool.query<OutreachRow>(`select * from outreach_items where workspace_id = $1 and id = any($2::text[]) order by created_at`, [workspaceId, ids])
+    : await pool.query<OutreachRow>(`select * from outreach_items where workspace_id = $1 order by created_at`, [workspaceId]);
+  return rows.map(rowToItem);
 }
 
 export function validItems(raw: unknown): OutreachItem[] | null {
@@ -84,37 +88,29 @@ export function validItems(raw: unknown): OutreachItem[] | null {
 }
 
 /**
- * Writes the client's copy of outreach items to outreach_items, one row each.
- * - Rows owned by another workspace are never touched (ids are global).
- * - A row is only overwritten when the client's copy is newer, so a status set
- *   by the worker callback isn't clobbered by a stale autosave.
- * - With deleteMissing, rows the client no longer has are removed.
+ * Writes the browser's copy of outreach items, one row each, in one statement:
+ * - a row owned by another workspace is never touched (ids are global);
+ * - an existing row is only overwritten when the browser's copy is newer, so a
+ *   status set by the worker callback isn't clobbered by a stale autosave.
+ * With deleteMissing, rows the browser no longer has are removed.
  */
-export async function syncOutreach(db: SupabaseClient, workspaceId: string, items: OutreachItem[], { deleteMissing = false } = {}) {
-  const ids = items.map((i) => i.id);
-  const existing = new Map<string, { workspace_id: string; updated_at: string | null }>();
-  if (ids.length) {
-    const { data, error } = await db.from("outreach_items").select("id, workspace_id, updated_at").in("id", ids);
-    if (error) throw new Error(error.message);
-    for (const r of data ?? []) existing.set(r.id as string, r as { workspace_id: string; updated_at: string | null });
-  }
-  const rows = items
-    .filter((i) => {
-      const cur = existing.get(i.id);
-      if (!cur) return true;
-      if (cur.workspace_id !== workspaceId) return false;
-      return !cur.updated_at || Date.parse(i.updatedAt) > Date.parse(cur.updated_at);
-    })
-    .map((i) => itemToRow(i, workspaceId));
+export async function syncOutreach(pool: Pool, workspaceId: string, items: OutreachItem[], { deleteMissing = false } = {}) {
+  const rows = items.map((i) => itemToRow(i, workspaceId));
   if (rows.length) {
-    const { error } = await db.from("outreach_items").upsert(rows, { onConflict: "id" });
-    if (error) throw new Error(error.message);
+    await pool.query(
+      `insert into outreach_items
+         select * from jsonb_populate_recordset(null::outreach_items, $1::jsonb)
+       on conflict (id) do update set
+         target_id = excluded.target_id, target_name = excluded.target_name, target_org = excluded.target_org,
+         kind = excluded.kind, channel = excluded.channel, contact = excluded.contact,
+         subject = excluded.subject, body = excluded.body, mode = excluded.mode, approved = excluded.approved,
+         status = excluded.status, last_error = excluded.last_error, updated_at = excluded.updated_at
+       where outreach_items.workspace_id = excluded.workspace_id
+         and (outreach_items.updated_at is null or outreach_items.updated_at < excluded.updated_at)`,
+      [JSON.stringify(rows)],
+    );
   }
   if (deleteMissing) {
-    let del = db.from("outreach_items").delete().eq("workspace_id", workspaceId);
-    if (ids.length) del = del.not("id", "in", `(${ids.map((id) => `"${id}"`).join(",")})`);
-    const { error } = await del;
-    if (error) throw new Error(error.message);
+    await pool.query(`delete from outreach_items where workspace_id = $1 and not (id = any($2::text[]))`, [workspaceId, items.map((i) => i.id)]);
   }
-  return { written: rows.length, skipped: items.length - rows.length };
 }

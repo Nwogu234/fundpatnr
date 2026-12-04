@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { supabase, UUID_RE } from "@/lib/server";
+import { db, ensureSchema, UUID_RE } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -30,10 +30,11 @@ export async function POST(req: NextRequest) {
   const event = JSON.parse(raw) as { type: string; data: { object: { client_reference_id?: string | null } } };
   if (event.type === "checkout.session.completed") {
     const id = event.data.object.client_reference_id || "";
-    const db = supabase();
-    if (db && UUID_RE.test(id)) {
+    const pool = db();
+    if (pool && UUID_RE.test(id)) {
+      await ensureSchema();
       // Update only: a payment never creates a workspace nobody owns.
-      await db.from("workspaces").update({ plan: "pro", updated_at: new Date().toISOString() }).eq("id", id);
+      await pool.query(`update workspaces set plan = 'pro', updated_at = now() where id = $1`, [id]);
     }
   }
   return NextResponse.json({ received: true });

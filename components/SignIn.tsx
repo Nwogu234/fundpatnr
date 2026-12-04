@@ -3,45 +3,49 @@
 import { useState, type FormEvent } from "react";
 import { Logo } from "@/components/Logo";
 import { PartnerMark, PartnerNote } from "@/components/partner";
-import { getBrowserSupabase } from "@/lib/supabase-browser";
+import { signIn } from "next-auth/react";
 import { useWorkspace } from "@/lib/store";
 
+// Auth.js sends errors back as /workspace?error=<code>.
 const SIGNIN_ERRORS: Record<string, string> = {
-  expired: "That link has expired or was already used. I'll send you a fresh one.",
-  missing: "That link was incomplete. Ask for a new one below.",
-  "not-configured": "Sign-in isn't set up on this server yet.",
+  Verification: "That link has expired or was already used. Ask for a fresh one below.",
+  Configuration: "Sign-in isn't set up properly on this server yet.",
+  EmailSignin: "I couldn't send the email. Check the address and try again.",
 };
+const NOT_READY = "Sign-in isn't set up on this server yet. Add AUTH_SECRET, AUTH_RESEND_KEY and EMAIL_FROM.";
 
-/** Magic-link sign-in gate shown on /workspace when Supabase is configured. */
+/** Magic-link sign-in gate shown on /workspace when accounts are on (a database is connected). */
 export function SignIn() {
   const { config } = useWorkspace();
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [error, setError] = useState<string | null>(() => {
-    if (!config.auth) return "Sign-in isn't set up on this server yet. Add NEXT_PUBLIC_SUPABASE_ANON_KEY.";
+    if (!config.signInReady) return NOT_READY;
     if (typeof window === "undefined") return null;
-    const reason = new URLSearchParams(window.location.search).get("signin");
+    const reason = new URLSearchParams(window.location.search).get("error");
     return reason ? SIGNIN_ERRORS[reason] ?? "Sign-in didn't work. Try again." : null;
   });
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!config.auth) {
-      setError("Sign-in isn't set up on this server yet. Add NEXT_PUBLIC_SUPABASE_ANON_KEY.");
+    if (!config.signInReady) {
+      setError(NOT_READY);
       setState("error");
       return;
     }
     setState("sending");
     setError(null);
-    const { error: err } = await getBrowserSupabase(config.auth.url, config.auth.anonKey).auth.signInWithOtp({
-      email: email.trim(),
-      options: { emailRedirectTo: `${window.location.origin}/auth/callback?next=/workspace` },
-    });
-    if (err) {
-      setError(err.message);
+    try {
+      const res = await signIn("resend", { email: email.trim(), redirect: false, redirectTo: "/workspace" });
+      if (res?.error) {
+        setError(SIGNIN_ERRORS[res.error] ?? "I couldn't send the email. Try again in a moment.");
+        setState("error");
+      } else {
+        setState("sent");
+      }
+    } catch {
+      setError("I couldn't reach the server. Check your connection and try again.");
       setState("error");
-    } else {
-      setState("sent");
     }
   }
 

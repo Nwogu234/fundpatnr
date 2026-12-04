@@ -58,7 +58,7 @@ interface Ctx {
   closeUpgrade: () => void;
   consumeExport: () => boolean; // returns false if gated
   isPro: boolean;
-  /** "demo" when Supabase isn't configured (localStorage only). */
+  /** "demo" when no database is configured (localStorage only). */
   auth: AuthState;
   email: string | null;
   /** Re-reads the workspace (and the server-owned plan) from /api/workspace. */
@@ -90,12 +90,12 @@ function mergeOutreach(local: Workspace["outreach"], remote: Workspace["outreach
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [ws, setWs] = useState<Workspace>(() => newWorkspace());
   const [ready, setReady] = useState(false);
-  const [config, setConfig] = useState<AppConfig>({ scoutLive: false, outreachLive: false, supabase: false, checkout: false, auth: null });
+  const [config, setConfig] = useState<AppConfig>({ scoutLive: false, outreachLive: false, accounts: false, signInReady: false, checkout: false });
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [upgradeReason, setUpgradeReason] = useState("");
   const [auth, setAuth] = useState<AuthState>("checking");
   const [email, setEmail] = useState<string | null>(null);
-  // In Supabase mode the plan comes only from the server (set by the Stripe webhook).
+  // With accounts on, the plan comes only from the server (set by the Stripe webhook).
   const [serverPlan, setServerPlan] = useState<"free" | "pro">("free");
   const [remoteLoaded, setRemoteLoaded] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -129,7 +129,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return plan;
   }, []);
 
-  // Load from localStorage, then (if Supabase is configured) from the server.
+  // Load from localStorage, then (if accounts are on) from the server.
   useEffect(() => {
     let local: Workspace | null = null;
     try {
@@ -156,7 +156,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       .then((r) => r.json())
       .then(async (c: AppConfig) => {
         setConfig(c);
-        if (!c.supabase) {
+        if (!c.accounts) {
           setAuth("demo");
           return;
         }
@@ -174,13 +174,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   // Pick up worker status changes when the founder comes back to the tab.
   useEffect(() => {
-    if (!config.supabase || auth !== "signed_in") return;
+    if (!config.accounts || auth !== "signed_in") return;
     const onFocus = () => {
       if (document.visibilityState === "visible") void loadRemote(false);
     };
     document.addEventListener("visibilitychange", onFocus);
     return () => document.removeEventListener("visibilitychange", onFocus);
-  }, [config.supabase, auth, loadRemote]);
+  }, [config.accounts, auth, loadRemote]);
 
   // Persist on change.
   useEffect(() => {
@@ -190,7 +190,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     } catch {
       /* ignore */
     }
-    if (config.supabase && auth === "signed_in" && remoteLoaded) {
+    if (config.accounts && auth === "signed_in" && remoteLoaded) {
       if (saveTimer.current) clearTimeout(saveTimer.current);
       saveTimer.current = setTimeout(() => {
         fetch("/api/workspace", {
@@ -204,24 +204,26 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           .catch(() => {});
       }, 800);
     }
-  }, [ws, ready, config.supabase, auth, remoteLoaded]);
+  }, [ws, ready, config.accounts, auth, remoteLoaded]);
 
   const refresh = useCallback(async () => {
-    if (config.supabase) await loadRemote(false);
-  }, [config.supabase, loadRemote]);
+    if (config.accounts) await loadRemote(false);
+  }, [config.accounts, loadRemote]);
 
   const signOut = useCallback(async () => {
-    if (config.auth) {
-      const { getBrowserSupabase } = await import("./supabase-browser");
-      await getBrowserSupabase(config.auth.url, config.auth.anonKey).auth.signOut().catch(() => {});
-    }
+    // Clear this browser's copy first, so the next person on this device starts clean.
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch {
       /* ignore */
     }
-    window.location.href = "/workspace";
-  }, [config.auth]);
+    if (config.accounts) {
+      const { signOut: authSignOut } = await import("next-auth/react");
+      await authSignOut({ redirectTo: "/workspace" }).catch(() => (window.location.href = "/workspace"));
+    } else {
+      window.location.href = "/workspace";
+    }
+  }, [config.accounts]);
 
   const update = useCallback((fn: (w: Workspace) => Workspace) => {
     setWs((w) => ({ ...fn(w), updatedAt: new Date().toISOString() }));
@@ -236,8 +238,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setUpgradeOpen(true);
   }, []);
 
-  // Supabase mode: only the server's plan counts. Demo mode: the browser's copy.
-  const isPro = config.supabase ? serverPlan === "pro" : ws.plan === "pro";
+  // Accounts on: only the server's plan counts. Demo mode: the browser's copy.
+  const isPro = config.accounts ? serverPlan === "pro" : ws.plan === "pro";
 
   const consumeExport = useCallback(() => {
     if (isPro) return true;

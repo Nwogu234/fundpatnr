@@ -82,6 +82,8 @@ async function runJob(q: Queryable, job: Job, log: (m: string) => void): Promise
 /** Housekeeping, then works the queue until the time budget runs out. */
 export async function garden(q: Queryable, opts: { worker: string; minutes: number; log: (m: string) => void }) {
   const { log } = opts;
+  // The budget counts from the start, housekeeping included, so the run ends inside Vercel's limit.
+  const stopAt = Date.now() + opts.minutes * 60_000;
   log(`currency rates refreshed: ${await refreshFx(q)}`);
   await backfillAmounts(q);
   const closed = await q.query(`update programmes set status = 'closed', updated_at = now() where status in ('open','upcoming') and deadline < current_date and not rolling`);
@@ -135,10 +137,11 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
   for (const f of thin.rows) await enqueue(q, "enrich_funder", { funderId: f.id, name: f.name }, { dedupeKey: `enrich:${f.id}`, priority: f.hit ? 35 : 60, once: true });
   if (thin.rows.length) log(`queued ${thin.rows.length} thin funder records to fill in`);
 
-  const stopAt = Date.now() + opts.minutes * 60_000;
   let done = 0, failed = 0;
+  // One job at a time: a page read with Claude can take a minute, so claiming five at once
+  // ran past the 300-second limit and left jobs locked for 15 minutes.
   while (Date.now() < stopAt) {
-    const jobs = await claimJobs(q, opts.worker, 5);
+    const jobs = await claimJobs(q, opts.worker, 1);
     if (!jobs.length) break;
     for (const job of jobs) {
       try { await runJob(q, job, log); await finishJob(q, job.id); done++; }

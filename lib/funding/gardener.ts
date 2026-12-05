@@ -14,6 +14,8 @@ import { backfillAmounts, refreshFx } from "./fx";
 import { enrichFunder } from "./enrich";
 import { harvestPage } from "./harvest";
 import { cachedSearch, pickPages } from "./live-scout";
+import { takeLeftoverHunts } from "./more-like";
+import { checkAlerts } from "./alerts";
 import { PREFER_OFFICIAL } from "./search/exa";
 
 /** Countries and regions the discovery searches cover, in rotation. */
@@ -105,6 +107,8 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
   await backfillAmounts(q);
   const closed = await q.query(`update programmes set status = 'closed', updated_at = now() where status in ('open','upcoming') and deadline < current_date and not rolling`);
   log(`closed ${closed.rowCount ?? 0} programmes past their deadline`);
+  // Funding alerts: each one is checked at most once a day, however often the gardener runs.
+  try { await checkAlerts(q, log); } catch (e) { log(`alerts failed: ${(e as Error).message}`); }
 
   const due = await q.query<{ url: string }>(
     `select url from programmes where url is not null and next_check_due <= now() and (status <> 'closed' or recurs is not null) order by next_check_due limit 50`);
@@ -125,6 +129,15 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
     }
   }
   if (left.rows.length) log(`queued the rest of ${left.rows.length} founder searches`);
+
+  // "More like this" searches left unfinished: the same, with the founder's reason kept.
+  const hunts = await takeLeftoverHunts(q);
+  for (const h of hunts) {
+    for (const s of h.searches) {
+      await enqueue(q, "founder_discover", { workspaceId: h.workspaceId, query: s.query, objective: s.objective, lane: h.reason }, { dedupeKey: `fdisc:${h.workspaceId}:${s.query}`, priority: 35 });
+    }
+  }
+  if (hunts.length) log(`queued the rest of ${hunts.length} "more like this" searches`);
 
   for (const url of RELOCATION_SEEDS) await enqueue(q, "read_page", { url }, { dedupeKey: `read:${url}`, priority: 15, once: true });
 

@@ -30,7 +30,7 @@ import { routedSearch } from "./search/router";
 import type { SearchHit } from "./search/types";
 
 /** Every search result is saved; one is reused for this long before searching again. */
-const CACHE_DAYS = 30;
+export const CACHE_DAYS = 30;
 /** Searches per round, and pages read per search. */
 const SEARCHES_PER_ROUND = 4;
 const PAGES_PER_SEARCH = 3;

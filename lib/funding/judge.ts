@@ -76,6 +76,8 @@ How to judge:
 - Their past deals are the best evidence. Name a deal when it is the reason.
 - Decide what the money really is. Equity investors (angels, funds, corporate venture arms, government investment funds such as national wealth or security funds) are never grants, whatever they were filed as.
 - Eligibility: equity needs a limited company, so for a sole trader or someone not yet incorporated it is after_incorporating, never "a sole trader can apply". Check country rules for grants and loans. Do not mark eligible yes unless the facts support it.
+- Moving country: if a backer needs the founder to move to take part, it is eligible only if the founder said they would move there (or anywhere). Say so in a note, and say if a visa comes with it. Otherwise judge it on fit like any other.
+- A closed round that runs again is still a real option: judge the fit, and say in a note that this is one to get ready for.
 - Stage: an investor that only does later rounds is a poor fit for an idea or prototype.
 - The score and the notes must agree. If a note says the fit is loose, the score must be under 40.
 - When "why we found them" says the founder asked for more like a named opportunity, the founder has chosen that kind of money and its conditions (such as moving to another country for the programme). Do not rule it out for place alone: judge whether they could apply if they meet those conditions, and say what the condition is in a note.
@@ -96,7 +98,7 @@ Sectors: ${t.sectors.join(", ")}
 Size: ${size}
 What they back: ${(t.thesis || "not stated").slice(0, 500)}
 Past deals and why we found them: ${deals || "none recorded"}
-Timing: ${t.timing || "not stated"}
+Timing: ${t.timing || "not stated"}${t.relocateTo?.length ? `\nFounder must move to take part: ${t.relocateTo.join(", ")}${t.visa ? " (the programme helps with the visa)" : ""}` : ""}
 Source: ${site || "unknown"}
 </backer>`;
 }
@@ -144,7 +146,7 @@ async function screenBatch(founder: string, batch: Target[], timeoutMs: number):
   const lines = batch.map((t, i) => {
     const deals = (t.evidence ?? []).slice(0, 2).map((e) => `${e.label}${e.what ? ` (${e.what})` : ""}`).join("; ");
     const asked = askedFor(t.why);
-    return `c${i + 1} | ${t.name} | ${t.label ?? t.category ?? t.kind} | in: ${t.places?.join(",") || "?"} | ${(t.thesis || t.sectors.join(", ")).slice(0, 160)}${deals ? ` | deals: ${deals}` : ""}${asked ? ` | founder asked for: ${asked.replace(MORE_LIKE_SUFFIX, "")} (they accept its conditions, such as moving country)` : ""}`;
+    return `c${i + 1} | ${t.name} | ${t.label ?? t.category ?? t.kind} | in: ${t.places?.join(",") || "?"}${t.relocateTo?.length ? ` | must move to ${t.relocateTo.join(",")}` : ""} | ${(t.thesis || t.sectors.join(", ")).slice(0, 160)}${deals ? ` | deals: ${deals}` : ""}${asked ? ` | founder asked for: ${asked.replace(MORE_LIKE_SUFFIX, "")} (they accept its conditions, such as moving country)` : ""}`;
   }).join("\n");
   try {
     const res = await haiku.beta.messages.parse({

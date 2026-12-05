@@ -17,6 +17,7 @@ export const EMPTY_INTAKE: Intake = {
   status: "",
   location: "",
   ask: 50000,
+  moveTo: "",
 };
 
 function uuid() {

@@ -236,6 +236,15 @@ export default function ScoutPage() {
     [isPro, openUpgrade, hunting, config.accounts, huntsLeft, say, celebrate, ws.intake, call, apply],
   );
 
+  // Changing where they'd move changes what fits: search again with the new answer.
+  const moveSeen = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!ready) return;
+    const m = ws.intake.moveTo ?? "";
+    if (moveSeen.current !== undefined && moveSeen.current !== m && autoRan.current) void scout(true);
+    moveSeen.current = m;
+  }, [ready, ws.intake.moveTo, scout]);
+
   useEffect(() => {
     if (!ready || !ws.briefing || autoRan.current) return;
     autoRan.current = true;
@@ -348,6 +357,13 @@ export default function ScoutPage() {
           {ws.scoutedAt && ws.scoutSource === "live" && <span className="text-xs text-ink-400">Updated {new Date(ws.scoutedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</span>}
         </div>
       </PageHeader>
+
+      {!scanning && (
+        <MoveCard
+          value={ws.intake.moveTo ?? ""}
+          onChange={(moveTo) => update((w) => ({ ...w, intake: { ...w.intake, moveTo } }))}
+        />
+      )}
 
       {!scanning && digging && !summary && (
         <div className="card mb-6 overflow-hidden">
@@ -576,6 +592,11 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock, onMoreLike, hunt
             <dd className="font-semibold">{t.channel}</dd>
           </div>
         </dl>
+        {t.relocateTo?.length ? (
+          <p className="mt-3 rounded-lg bg-mint-50 px-3 py-2 text-xs text-mint-700">
+            You&apos;d move to {t.relocateTo.map(countryName).join(" or ")} to take part{t.visa ? ", and they help with the visa" : ""}.
+          </p>
+        ) : null}
         {t.eligible === "after_incorporating" && (
           <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">You&apos;d need to register a limited company before taking this money.</p>
         )}
@@ -729,6 +750,44 @@ function MoreLikePanel({ isPro, hunts, left, hunting, note, onStart, onShow, can
         </ul>
       )}
       {note && <p className="mt-3 rounded-xl bg-ink-50 px-4 py-3 text-sm text-ink-600">{note}</p>}
+    </div>
+  );
+}
+
+const COUNTRY_NAME: Record<string, string> = {
+  CL: "Chile", BR: "Brazil", MX: "Mexico", CO: "Colombia", AR: "Argentina", PE: "Peru", UY: "Uruguay", KR: "South Korea", JP: "Japan", SG: "Singapore",
+  PT: "Portugal", ES: "Spain", FR: "France", DE: "Germany", NL: "the Netherlands", EE: "Estonia", LT: "Lithuania", IT: "Italy", IE: "Ireland",
+  GB: "the UK", US: "the US", CA: "Canada", AU: "Australia", AE: "the UAE", SA: "Saudi Arabia", TW: "Taiwan", HK: "Hong Kong",
+};
+function countryName(code: string) {
+  return COUNTRY_NAME[code] ?? code;
+}
+
+/** One small question: would they move country for the right money? Some programmes pay founders from abroad to move, with a visa. */
+function MoveCard({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(value && value !== "anywhere" && value !== "no" ? value : "");
+  const answered = !!value && !editing;
+  if (answered)
+    return (
+      <p className="mb-6 text-sm text-ink-600">
+        {value === "no" ? "Only showing money you can take where you are." : value === "anywhere" ? "Also showing programmes that pay founders to move there, anywhere in the world." : <>Also showing programmes that pay founders to move to <strong className="font-medium text-ink">{value}</strong>.</>}{" "}
+        <button className="font-medium text-mint-700 underline-offset-2 hover:underline" onClick={() => setEditing(true)}>Change</button>
+      </p>
+    );
+  const pick = (v: string) => { onChange(v); setEditing(false); };
+  return (
+    <div className="card mb-6 p-5">
+      <p className="font-display text-lg font-semibold">Would you move country for the right funding?</p>
+      <p className="mt-1 max-w-xl text-sm text-ink-600">Some governments give founders from abroad equity-free money and a visa to build there for a few months. Say yes and I&apos;ll include them.</p>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <button className="btn-ghost !py-2 text-sm" onClick={() => pick("no")}>No, I&apos;ll stay put</button>
+        <button className="btn-primary !py-2 text-sm" onClick={() => pick("anywhere")}>Yes, anywhere</button>
+        <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) pick(text.trim()); }}>
+          <input className="input !w-56 !py-2 text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder="Or where? e.g. Portugal, Latin America" aria-label="Where you'd move" />
+          <button className="btn-ghost !py-2 text-sm" disabled={!text.trim()}>Save</button>
+        </form>
+      </div>
     </div>
   );
 }

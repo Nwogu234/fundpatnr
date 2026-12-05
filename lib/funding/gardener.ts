@@ -28,7 +28,23 @@ const ASKS = [
   { q: "startup accelerator applications open", objective: "Find accelerator programmes' own pages with open applications; pull investment amount, equity taken, deadline, countries and the application link.", official: true },
   { q: "startup pitch competition prize money", objective: "Find pitch competitions and prizes for startups with open entries; pull prize amount, eligibility, deadline and entry link." },
   { q: "government startup loan or development finance for small businesses in", objective: "Find official government or development-bank finance schemes for startups; pull amount, terms, eligibility and how to apply.", official: true },
+  { q: "equity-free startup programme for international founders who relocate, with visa, in", objective: "Find official government-backed accelerators and startup programmes that give foreign founders equity-free money and a visa or residence permit to move there; pull amount, equity taken, country to move to, visa, how often it opens, deadline and the application link.", official: true },
 ];
+
+/**
+ * Official pages of well-known programmes that fund founders from abroad who move there, read
+ * first so founders open to moving see them straight away. The gardener re-reads them as usual.
+ */
+const RELOCATION_SEEDS = [
+  "https://startupchile.org/en/apply/build/",
+  "https://startupchile.org/en/apply/ignite/",
+  "https://startupchile.org/en/apply/growth/",
+  "https://k-startupgc.com/project/challenge/",
+  "https://k-startupgc.com/project/criteria/",
+];
+
+/** Discovery pauses while this many pages are already waiting to be read, so reading keeps up. */
+const MAX_WAITING_PAGES = 150;
 
 /** Searches run once for every niche a founder has searched in, so the next founder in that niche finds it all saved. */
 const NICHE_ASKS = [
@@ -38,7 +54,7 @@ const NICHE_ASKS = [
 ];
 
 export function discoveryJobs(day: number): { key: string; query: string; objective: string }[] {
-  // 6 asks x 28 places = 168 searches; 24 a day covers everything in a week.
+  // 7 asks x 28 places = 196 searches; 24 a day covers everything in about 8 days.
   const all = ASKS.flatMap((a) => PLACES.map((p) => ({ a, p })));
   return Array.from({ length: 24 }, (_, i) => all[(day * 24 + i) % all.length]).map(({ a, p }) => ({
     key: `discover:${day}:${a.q} ${p}`,
@@ -95,7 +111,7 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
   try { await checkAlerts(q, log); } catch (e) { log(`alerts failed: ${(e as Error).message}`); }
 
   const due = await q.query<{ url: string }>(
-    `select url from programmes where url is not null and next_check_due <= now() and status <> 'closed' order by next_check_due limit 50`);
+    `select url from programmes where url is not null and next_check_due <= now() and (status <> 'closed' or recurs is not null) order by next_check_due limit 50`);
   for (const r of due.rows) await enqueue(q, "recheck", { url: r.url }, { dedupeKey: `read:${r.url}`, priority: 80 });
 
   // Founders who left the page before their search finished: queue the rest of their plan.
@@ -123,8 +139,15 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
   }
   if (hunts.length) log(`queued the rest of ${hunts.length} "more like this" searches`);
 
+  for (const url of RELOCATION_SEEDS) await enqueue(q, "read_page", { url }, { dedupeKey: `read:${url}`, priority: 15, once: true });
+
+  // Each search queues up to 10 pages, far more than a day's reading, so new searches wait
+  // until the pages already found have been read. Otherwise new finds sit behind hundreds of old ones.
+  const waiting = await q.query<{ n: string }>(`select count(*) as n from work_queue where kind = 'read_page' and done_at is null and attempts < max_attempts`);
   const day = Math.floor(Date.now() / 86_400_000);
-  for (const d of discoveryJobs(day)) await enqueue(q, "discover", { query: d.query, objective: d.objective }, { dedupeKey: d.key, priority: 20, once: true });
+  if (Number(waiting.rows[0]?.n ?? 0) < MAX_WAITING_PAGES) {
+    for (const d of discoveryJobs(day)) await enqueue(q, "discover", { query: d.query, objective: d.objective }, { dedupeKey: d.key, priority: 20, once: true });
+  } else log(`discovery paused: ${waiting.rows[0].n} pages still waiting to be read`);
 
   // Every niche founders have searched in gets its own searches, once ever (up to 12 new a day).
   const niches = await q.query<{ tag: string }>(

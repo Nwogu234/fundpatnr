@@ -436,6 +436,11 @@ create table if not exists fit_checks (
   created_at    timestamptz not null default now(),
   primary key (workspace_id, target_id)
 );
+-- Programmes that need the founder to move there (e.g. a government accelerator abroad), and whether a visa comes with it.
+alter table programmes add column if not exists relocate_to text[] not null default '{}';
+alter table programmes add column if not exists visa_support boolean;
+-- How often a programme runs again (e.g. 'twice a year'), so a closed round still shows as one to get ready for.
+alter table programmes add column if not exists recurs text;
 -- "Find more like this" (Pro): a founder asks for more opportunities like one they love, and a search runs just for that kind.
 create table if not exists more_like_hunts (
   id              bigserial primary key,
@@ -453,8 +458,6 @@ create table if not exists more_like_hunts (
   updated_at      timestamptz not null default now()
 );
 create index if not exists more_like_hunts_workspace on more_like_hunts (workspace_id, created_at desc);
--- How often a programme runs again (e.g. 'twice a year'), so a closed round still shows as one to get ready for.
-alter table programmes add column if not exists recurs text;
 -- Funding alerts (Pro): programmes a founder watches, emailed when a round opens and before the deadline.
 create table if not exists funding_alerts (
   id              bigserial primary key,

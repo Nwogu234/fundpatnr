@@ -7,7 +7,7 @@
 import { detectSectors } from "../briefing";
 import { rankTargets } from "../matching";
 import type { Intake, Target } from "../types";
-import { loadCandidates, placesFor } from "./candidates";
+import { loadCandidates, moveCodesFor, placesFor, wouldMoveFor } from "./candidates";
 import type { Queryable } from "./db";
 import { judgeAndRank } from "./judge";
 
@@ -47,6 +47,11 @@ export const EVAL_PROFILES: EvalProfile[] = [
     intake: intake({ companyName: "Tutorly", building: "A peer tutoring app where sixth-formers tutor younger students at their school, paid for by parents.", stage: "idea", status: "pre_inc", location: "Leeds, United Kingdom", ask: 25000, spend: "Building the first version" }),
     niche: "consumer edtech: peer-to-peer tutoring app for UK secondary schools",
   },
+  {
+    id: "uk-mover", title: "UK software startup, sole trader, would move abroad",
+    intake: intake({ companyName: "Shiftwise", building: "Scheduling software for small care homes, so managers can fill shifts in minutes; care homes pay a monthly fee.", stage: "prototype", status: "sole_trader", location: "Birmingham, United Kingdom", ask: 60000, spend: "Finishing the product and a pilot with 5 care homes", moveTo: "Europe or Latin America" }),
+    niche: "B2B SaaS: staff scheduling for small care homes",
+  },
 ];
 
 const INVESTOR_CATEGORIES = new Set(["vc", "angel", "angel_network", "corporate", "accelerator"]);
@@ -73,7 +78,11 @@ function checks(p: EvalProfile, top: Target[], all: Target[]): Check[] {
   out.push({ name: "No investor shown as a grant", pass: !wrongType.length, detail: wrongType.map((t) => t.name).join(", ") || "ok" });
   const badEligible = cantTakeEquity ? top.filter((t) => t.kind !== "grant" && t.eligible === "yes" && t.label !== "Accelerator") : [];
   out.push({ name: "Equity needs a company first", pass: !badEligible.length, detail: badEligible.map((t) => t.name).join(", ") || (cantTakeEquity ? "ok" : "n/a (already a company)") });
-  const wrongPlace = top.filter((t) => t.places?.length && !t.places.some((x) => places.has(x)));
+  const move = moveCodesFor(p.intake);
+  // Programmes that need a move fit only founders who said they'd move there.
+  const wrongPlace = top.filter((t) => t.relocateTo?.length
+    ? !wouldMoveFor(move, t.relocateTo) && !t.relocateTo.some((x) => places.has(x))
+    : t.places?.length && !t.places.some((x) => places.has(x)));
   out.push({ name: "Nothing from places that don't fund them", pass: !wrongPlace.length, detail: wrongPlace.map((t) => `${t.name} (${t.places!.join(",")})`).join(", ") || "ok" });
   const scores = all.filter((t) => t.judged).slice(0, 20).map((t) => t.match ?? 0);
   const spread = scores.length ? Math.max(...scores) - Math.min(...scores) : 0;

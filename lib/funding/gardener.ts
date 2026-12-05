@@ -15,6 +15,7 @@ import { enrichFunder } from "./enrich";
 import { harvestPage } from "./harvest";
 import { cachedSearch, pickPages } from "./live-scout";
 import { takeLeftoverHunts } from "./more-like";
+import { checkAlerts } from "./alerts";
 import { PREFER_OFFICIAL } from "./search/exa";
 
 /** Countries and regions the discovery searches cover, in rotation. */
@@ -90,6 +91,8 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
   await backfillAmounts(q);
   const closed = await q.query(`update programmes set status = 'closed', updated_at = now() where status in ('open','upcoming') and deadline < current_date and not rolling`);
   log(`closed ${closed.rowCount ?? 0} programmes past their deadline`);
+  // Funding alerts: each one is checked at most once a day, however often the gardener runs.
+  try { await checkAlerts(q, log); } catch (e) { log(`alerts failed: ${(e as Error).message}`); }
 
   const due = await q.query<{ url: string }>(
     `select url from programmes where url is not null and next_check_due <= now() and status <> 'closed' order by next_check_due limit 50`);

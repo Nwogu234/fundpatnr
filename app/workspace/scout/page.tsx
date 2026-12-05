@@ -61,6 +61,7 @@ export default function ScoutPage() {
   const [huntsLeft, setHuntsLeft] = useState(1);
   const [hunting, setHunting] = useState<string | null>(null);
   const [huntNote, setHuntNote] = useState<string | null>(null);
+  const [watched, setWatched] = useState<Set<string>>(new Set());
   const [note, setNote] = useState<string | null>(null);
   const [summary, setSummary] = useState<ScoutSummary>(null);
   const [digging, setDigging] = useState(false);
@@ -157,6 +158,30 @@ export default function ScoutPage() {
     } catch { /* the panel still works without the history */ }
   }, []);
   useEffect(() => { if (ready && config.accounts) void loadHunts(); }, [ready, config.accounts, loadHunts]);
+
+  // Programmes the founder has an alert on (Pro), so each card shows its bell state.
+  useEffect(() => {
+    if (!ready || !config.accounts) return;
+    fetch("/api/alerts").then((r) => r.json()).then((d: { alerts?: { id: string }[] }) => {
+      if (alive.current) setWatched(new Set((d.alerts ?? []).map((a) => `programme-${a.id}`)));
+    }).catch(() => {});
+  }, [ready, config.accounts]);
+
+  /** Funding alerts (Pro): an email when the round opens, and reminders before it closes. */
+  const toggleAlert = useCallback(async (t: Target) => {
+    const on = !watched.has(t.id);
+    if (on && !isPro) { openUpgrade(`Pro watches ${t.name} for you: an email the day it opens, and reminders 14 days and 3 days before it closes.`); return; }
+    if (!config.accounts) { setNote("Alerts need an account, so I know where to email you."); return; }
+    setWatched((w) => { const n = new Set(w); if (on) n.add(t.id); else n.delete(t.id); return n; });
+    const r = await fetch("/api/alerts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ targetId: t.id, on }) }).catch(() => null);
+    const d = (await r?.json().catch(() => ({}))) as { error?: string } | undefined;
+    if (!r?.ok) {
+      setWatched((w) => { const n = new Set(w); if (on) n.delete(t.id); else n.add(t.id); return n; });
+      setNote(d?.error ?? "That alert didn't save. Try again in a moment.");
+      return;
+    }
+    if (on) say(<>I&apos;m watching {t.name}. I&apos;ll email you when it opens and before it closes.</>);
+  }, [watched, isPro, openUpgrade, config.accounts, say]);
 
   /** "Find more like this" (Pro): a search just for opportunities of the same kind. */
   const moreLike = useCallback(
@@ -304,6 +329,8 @@ export default function ScoutPage() {
         title="A short list, with a reason for every name."
         note={headerNote}
         actions={
+          <>
+          <Link href="/workspace/scout/missed" className="btn-ghost">Missed &amp; alerts</Link>
           <button
             className="btn-ghost"
             onClick={() => (summary?.limited ? openUpgrade(limitText(summary.allowance)) : scout(true))}
@@ -312,6 +339,7 @@ export default function ScoutPage() {
           >
             {scanning || digging ? "Searching…" : summary?.limited && !isPro ? "Get more searches" : "Search again"}
           </button>
+          </>
         }
       >
         Angels, pre-seed funds and grants, scored on four things: your stage, your sector, the size of your ask, and whether now is a good time for them.
@@ -402,6 +430,8 @@ export default function ScoutPage() {
                   onAdd={(el) => addToCampaign(t, el)}
                   onMoreLike={() => moreLike({ targetId: t.id }, t.name)}
                   huntingThis={hunting === t.name}
+                  watching={watched.has(t.id)}
+                  onAlert={t.id.startsWith("programme-") ? () => toggleAlert(t) : undefined}
                   isPro={isPro}
                   onUnlock={() => openUpgrade(`You're seeing your top ${FREE_MATCH_LIMIT} matches. Upgrade to see all ${ranked.length}.`)}
                 />
@@ -518,7 +548,7 @@ function sizeLabel(t: Target): string {
   return "Cheque size";
 }
 
-function TargetCard({ t, index, locked, added, onAdd, onUnlock, onMoreLike, huntingThis, isPro }: { t: Target; index: number; locked: boolean; added: boolean; onAdd: (el: Element) => void; onUnlock: () => void; onMoreLike: () => void; huntingThis: boolean; isPro: boolean }) {
+function TargetCard({ t, index, locked, added, onAdd, onUnlock, onMoreLike, huntingThis, isPro, watching, onAlert }: { t: Target; index: number; locked: boolean; added: boolean; onAdd: (el: Element) => void; onUnlock: () => void; onMoreLike: () => void; huntingThis: boolean; isPro: boolean; watching: boolean; onAlert?: () => void }) {
   const match = t.match ?? 0;
   const tone = match >= 80 ? "text-mint-700 bg-mint-50" : match >= 65 ? "text-ink bg-ink-50" : "text-ink-600 bg-ink-50";
   return (
@@ -580,8 +610,9 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock, onMoreLike, hunt
           </ul>
         )}
 
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
         <button
-          className="mt-4 inline-flex items-center gap-1.5 self-start text-xs font-medium text-ink-600 hover:text-ink"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-600 hover:text-ink"
           onClick={onMoreLike}
           disabled={huntingThis}
           title="I'll search for more opportunities of this kind, just for you"
@@ -590,6 +621,18 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock, onMoreLike, hunt
           {huntingThis ? "Finding more like this…" : "Find more like this"}
           {!isPro && <span className="chip bg-ink-50 !py-0 text-[10px] text-ink-400">Pro</span>}
         </button>
+        {onAlert && (
+          <button
+            className={`inline-flex items-center gap-1.5 text-xs font-medium ${watching ? "text-mint-700" : "text-ink-600 hover:text-ink"}`}
+            onClick={onAlert}
+            title={watching ? "Turn off this alert" : "Email me when it opens, and before it closes"}
+          >
+            <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 text-mint" fill={watching ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 8a5 5 0 0 1 10 0c0 4 1.5 5.5 1.5 5.5h-13S5 12 5 8ZM8.5 16.5a1.6 1.6 0 0 0 3 0" /></svg>
+            {watching ? "Alert on" : "Alert me"}
+            {!isPro && <span className="chip bg-ink-50 !py-0 text-[10px] text-ink-400">Pro</span>}
+          </button>
+        )}
+        </div>
 
         <div className="mt-auto flex items-center justify-between gap-2 pt-5">
           {t.sourceUrl ? (

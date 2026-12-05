@@ -453,3 +453,19 @@ create table if not exists more_like_hunts (
   updated_at      timestamptz not null default now()
 );
 create index if not exists more_like_hunts_workspace on more_like_hunts (workspace_id, created_at desc);
+-- How often a programme runs again (e.g. 'twice a year'), so a closed round still shows as one to get ready for.
+alter table programmes add column if not exists recurs text;
+-- Funding alerts (Pro): programmes a founder watches, emailed when a round opens and before the deadline.
+create table if not exists funding_alerts (
+  id              bigserial primary key,
+  workspace_id    uuid not null references workspaces(id) on delete cascade,
+  programme_id    uuid not null references programmes(id) on delete cascade,
+  seen_status     text not null default 'open',
+  seen_deadline   date,
+  reminded        int[] not null default '{}',
+  checked_at      timestamptz,
+  last_email_at   timestamptz,
+  last_email      text,
+  created_at      timestamptz not null default now(),
+  unique (workspace_id, programme_id)
+);

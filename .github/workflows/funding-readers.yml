@@ -8,7 +8,8 @@ name: Funding engine
 on:
   schedule:
     - cron: "17 2 * * *"      # open-data readers, once a night
-    - cron: "*/30 * * * *"    # gardener, every 30 minutes, all day: keeps filling the funding database
+    - cron: "7,37 * * * *"    # gardener, twice an hour off the busy :00/:30 marks (GitHub drops many scheduled runs,
+                              # so each run that does fire works the queue several times in a row)
   workflow_dispatch:
     inputs:
       task:
@@ -31,7 +32,7 @@ jobs:
   wake:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 25
     steps:
       - name: Call the engine
         env:
@@ -40,7 +41,14 @@ jobs:
           TASK: ${{ github.event.schedule == '17 2 * * *' && 'readers' || inputs.task || 'garden' }}
         run: |
           if [ -z "$CRON_SECRET" ] || [ -z "$APP_URL" ]; then echo "CRON_SECRET or APP_URL secret not set; skipping."; exit 0; fi
-          curl -sS --fail-with-body --max-time 320 -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/garden?task=$TASK"
+          rounds=1; [ "$TASK" = "garden" ] && rounds=5
+          ok=0
+          for i in $(seq 1 $rounds); do
+            echo "Round $i of $rounds"
+            if curl -sS --fail-with-body --max-time 320 -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/garden?task=$TASK"; then ok=1; fi
+            echo
+          done
+          [ "$ok" = 1 ]
 
   dry-run:
     if: github.event_name == 'pull_request'

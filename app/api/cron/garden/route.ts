@@ -36,11 +36,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: failed === 0, log: lines });
   }
   if (task === "garden" && req.nextUrl.searchParams.get("background") === "1") {
-    after(async () => { await garden(pool, { worker: `vercel-${Date.now()}`, minutes: 3, log }); });
+    after(async () => { await garden(pool, { worker: `vercel-${Date.now()}`, minutes: 2.5, log }); });
     return NextResponse.json({ ok: true, started: true }, { status: 202 });
   }
   if (task === "garden") {
-    const result = await garden(pool, { worker: `vercel-${Date.now()}`, minutes: 3, log });
+    const result = await garden(pool, { worker: `vercel-${Date.now()}`, minutes: 2.5, log });
     return NextResponse.json({ ok: true, ...result, log: lines });
   }
   return NextResponse.json({ error: "Unknown task" }, { status: 400 });

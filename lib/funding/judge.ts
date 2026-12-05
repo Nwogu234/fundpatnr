@@ -14,6 +14,7 @@ import { formatGBP } from "../briefing";
 import type { Intake, Target, TargetKind } from "../types";
 import type { Queryable } from "./db";
 import { EXTRACT_MODEL } from "./extract";
+import { MORE_LIKE_SUFFIX, askedFor } from "./more-like";
 
 /** How many candidates Claude (Opus) judges in depth per visit. */
 export const SHORTLIST = 40;
@@ -77,6 +78,7 @@ How to judge:
 - Eligibility: equity needs a limited company, so for a sole trader or someone not yet incorporated it is after_incorporating, never "a sole trader can apply". Check country rules for grants and loans. Do not mark eligible yes unless the facts support it.
 - Stage: an investor that only does later rounds is a poor fit for an idea or prototype.
 - The score and the notes must agree. If a note says the fit is loose, the score must be under 40.
+- When "why we found them" says the founder asked for more like a named opportunity, the founder has chosen that kind of money and its conditions (such as moving to another country for the programme). Do not rule it out for place alone: judge whether they could apply if they meet those conditions, and say what the condition is in a note.
 - Use only the facts given. Do not invent cheque sizes, deadlines or deals.`;
 
 /** Short ids (b1, b2...) in prompts: long database ids get mixed up. */
@@ -141,7 +143,8 @@ async function screenBatch(founder: string, batch: Target[], timeoutMs: number):
   haiku ??= new Anthropic({ maxRetries: 1 });
   const lines = batch.map((t, i) => {
     const deals = (t.evidence ?? []).slice(0, 2).map((e) => `${e.label}${e.what ? ` (${e.what})` : ""}`).join("; ");
-    return `c${i + 1} | ${t.name} | ${t.label ?? t.category ?? t.kind} | in: ${t.places?.join(",") || "?"} | ${(t.thesis || t.sectors.join(", ")).slice(0, 160)}${deals ? ` | deals: ${deals}` : ""}`;
+    const asked = askedFor(t.why);
+    return `c${i + 1} | ${t.name} | ${t.label ?? t.category ?? t.kind} | in: ${t.places?.join(",") || "?"} | ${(t.thesis || t.sectors.join(", ")).slice(0, 160)}${deals ? ` | deals: ${deals}` : ""}${asked ? ` | founder asked for: ${asked.replace(MORE_LIKE_SUFFIX, "")} (they accept its conditions, such as moving country)` : ""}`;
   }).join("\n");
   try {
     const res = await haiku.beta.messages.parse({

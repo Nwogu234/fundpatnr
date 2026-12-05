@@ -6,6 +6,7 @@ import { useWorkspace } from "@/lib/store";
 
 const PRO_FEATURES = [
   "Every matched angel, fund and grant, not just your top 3",
+  "Find more like any grant or programme you love: a search just for that kind, once a day",
   "Unlimited copies and PDF exports of your pitch pack and grant answers",
   "Send emails and applications from one queue. Check each one, or let Auto-Pilot send them",
 ];

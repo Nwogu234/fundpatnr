@@ -439,4 +439,21 @@ create table if not exists fit_checks (
   created_at    timestamptz not null default now(),
   primary key (workspace_id, target_id)
 );
+-- "Find more like this" (Pro): a founder asks for more opportunities like one they love, and a search runs just for that kind.
+create table if not exists more_like_hunts (
+  id              bigserial primary key,
+  workspace_id    uuid not null references workspaces(id) on delete cascade,
+  seed_target_id  text,
+  seed_name       text not null,
+  seed_url        text,
+  pattern         text,
+  plan            jsonb not null default '[]',
+  next_index      int not null default 0,
+  searches        int not null default 0,
+  pages           int not null default 0,
+  found           int not null default 0,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+create index if not exists more_like_hunts_workspace on more_like_hunts (workspace_id, created_at desc);
 `;

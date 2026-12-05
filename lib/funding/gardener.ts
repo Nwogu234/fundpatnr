@@ -14,6 +14,7 @@ import { backfillAmounts, refreshFx } from "./fx";
 import { enrichFunder } from "./enrich";
 import { harvestPage } from "./harvest";
 import { cachedSearch, pickPages } from "./live-scout";
+import { takeLeftoverHunts } from "./more-like";
 import { PREFER_OFFICIAL } from "./search/exa";
 
 /** Countries and regions the discovery searches cover, in rotation. */
@@ -109,6 +110,15 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
     }
   }
   if (left.rows.length) log(`queued the rest of ${left.rows.length} founder searches`);
+
+  // "More like this" searches left unfinished: the same, with the founder's reason kept.
+  const hunts = await takeLeftoverHunts(q);
+  for (const h of hunts) {
+    for (const s of h.searches) {
+      await enqueue(q, "founder_discover", { workspaceId: h.workspaceId, query: s.query, objective: s.objective, lane: h.reason }, { dedupeKey: `fdisc:${h.workspaceId}:${s.query}`, priority: 35 });
+    }
+  }
+  if (hunts.length) log(`queued the rest of ${hunts.length} "more like this" searches`);
 
   const day = Math.floor(Date.now() / 86_400_000);
   for (const d of discoveryJobs(day)) await enqueue(q, "discover", { query: d.query, objective: d.objective }, { dedupeKey: d.key, priority: 20, once: true });

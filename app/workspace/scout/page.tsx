@@ -37,6 +37,14 @@ type ScoutResponse = { source?: "live" | "demo"; results?: Target[]; note?: stri
 /** Rounds the page runs by itself while the founder is here. The rest finishes overnight. */
 const MAX_ROUNDS = 8;
 
+type HuntState = { id: number; seed: string; pattern: string | null; planned: number; done: number; searches: number; pages: number; found: number; more: boolean; createdAt: string };
+type HuntResponse = { hunt?: HuntState; note?: string | null; error?: string; upgrade?: boolean };
+/** Rounds of a "more like this" search the page runs while the founder is here. */
+const MAX_HUNT_ROUNDS = 4;
+/** The reason a "more like this" search gives everything it finds (see lib/funding/more-like.ts). */
+const ASKED_FOR = /^Like (.+), which you asked for more of$/;
+const askedFor = (t: Target) => t.why?.map((w) => w.match(ASKED_FOR)?.[1]).find(Boolean);
+
 /** Re-search on open when the list is missing, is old sample data, or is more than a day old. */
 function stale(targets: Target[], source: "demo" | "live" | null, at?: string | null): boolean {
   if (!targets.length || source !== "live" || targets.some((t) => t.illustrative)) return true;
@@ -48,13 +56,17 @@ export default function ScoutPage() {
   const { celebrate, say } = usePartner();
   const [scanning, setScanning] = useState(false);
   const [scanStep, setScanStep] = useState(0);
-  const [filter, setFilter] = useState<"all" | TargetKind>("all");
+  const [filter, setFilter] = useState<"all" | "asked" | TargetKind>("all");
+  const [hunts, setHunts] = useState<HuntState[]>([]);
+  const [huntsLeft, setHuntsLeft] = useState(1);
+  const [hunting, setHunting] = useState<string | null>(null);
+  const [huntNote, setHuntNote] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [summary, setSummary] = useState<ScoutSummary>(null);
   const [digging, setDigging] = useState(false);
   const autoRan = useRef(false);
   const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const call = useCallback(
     async (fresh: boolean, more: boolean) => {
@@ -134,6 +146,71 @@ export default function ScoutPage() {
     [ws.briefing, call, apply, dig, say],
   );
 
+  const loadHunts = useCallback(async () => {
+    try {
+      const r = await fetch("/api/scout/more-like");
+      if (!r.ok) return;
+      const d = (await r.json()) as { hunts?: HuntState[]; left?: number };
+      if (!alive.current) return;
+      setHunts(d.hunts ?? []);
+      setHuntsLeft(d.left ?? 0);
+    } catch { /* the panel still works without the history */ }
+  }, []);
+  useEffect(() => { if (ready && config.accounts) void loadHunts(); }, [ready, config.accounts, loadHunts]);
+
+  /** "Find more like this" (Pro): a search just for opportunities of the same kind. */
+  const moreLike = useCallback(
+    async (input: { targetId?: string; text?: string }, label: string) => {
+      const upsell = `Pro can ask for more like ${label}. I work out what makes it special, then search the world for others of that kind, just for you.`;
+      if (!isPro) { openUpgrade(upsell); return; }
+      if (hunting) return;
+      if (config.accounts && huntsLeft <= 0) { setHuntNote("You've used today's \"more like this\" search. It resets at midnight GMT, and everything it found stays on your list."); return; }
+      setHunting(label);
+      setHuntNote(null);
+      say(<>Looking for more like {label}. I&apos;ll add what I find to your list.</>);
+      const post = async (body: object) => {
+        const r = await fetch("/api/scout/more-like", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+        return { status: r.status, data: (await r.json().catch(() => ({}))) as HuntResponse };
+      };
+      try {
+        let res = await post({ intake: ws.intake, ...input });
+        if (!res.data.hunt) {
+          if (res.data.upgrade) openUpgrade(upsell);
+          else setHuntNote(res.data.error ?? "That search didn't start. Try again in a moment.");
+          return;
+        }
+        setHuntsLeft((n) => Math.max(0, n - 1));
+        let h = res.data.hunt;
+        setHunts((list) => [h, ...list.filter((x) => x.id !== h.id)]);
+        for (let round = 1; h.more && round < MAX_HUNT_ROUNDS && alive.current; round++) {
+          res = await post({ huntId: h.id });
+          if (!res.data.hunt) break;
+          h = res.data.hunt;
+          setHunts((list) => list.map((x) => (x.id === h.id ? h : x)));
+          if (res.data.note) setHuntNote(res.data.note);
+        }
+        if (res.data.note) setHuntNote(res.data.note);
+        // Claude ranks what the search found against the founder's profile, with everything else.
+        const ranked = await call(false, false);
+        if (ranked && Array.isArray(ranked.data.results)) {
+          apply(ranked.data);
+          const n = ranked.data.results.filter((t) => askedFor(t) === h.seed).length;
+          if (n) {
+            setFilter("asked");
+            celebrate(<>{n} like {h.seed}, ranked for you.</>);
+          } else if (!res.data.note) {
+            setHuntNote(h.more ? `Still searching for more like ${h.seed}. I'll finish tonight, and new finds appear here.` : `I didn't find one like ${h.seed} that fits you yet. The search is saved, and the database grows every night.`);
+          }
+        }
+      } catch {
+        setHuntNote("The search was interrupted. Whatever it found is saved, and I'll finish the rest tonight.");
+      } finally {
+        if (alive.current) setHunting(null);
+      }
+    },
+    [isPro, openUpgrade, hunting, config.accounts, huntsLeft, say, celebrate, ws.intake, call, apply],
+  );
+
   useEffect(() => {
     if (!ready || !ws.briefing || autoRan.current) return;
     autoRan.current = true;
@@ -154,7 +231,8 @@ export default function ScoutPage() {
 
   // Sample profiles from before live search are never shown.
   const ranked = ws.targets.filter((t) => !t.illustrative);
-  const visible = filter === "all" ? ranked : ranked.filter((t) => t.kind === filter);
+  const askedCount = ranked.filter((t) => askedFor(t)).length;
+  const visible = filter === "all" ? ranked : filter === "asked" ? ranked.filter((t) => askedFor(t)) : ranked.filter((t) => t.kind === filter);
   const unlockedIds = new Set(ranked.slice(0, FREE_MATCH_LIMIT).map((t) => t.id));
   const inCampaign = new Set(ws.outreach.map((o) => o.targetId));
 
@@ -252,6 +330,18 @@ export default function ScoutPage() {
       {!scanning && summary?.limited && <LimitCard a={summary.allowance} isPro={isPro} onUpgrade={() => openUpgrade(limitText(summary.allowance))} />}
       {!scanning && summary && (summary.searches > 0 || !!summary.fromDatabase) && <ScaleBar s={summary} digging={digging} isPro={isPro} onUpgrade={() => openUpgrade(limitText(summary.allowance))} />}
       {note && <div className="mb-6 rounded-xl bg-ink-50 px-4 py-3 text-sm text-ink-600">{note}</div>}
+      {!scanning && ws.scoutSource === "live" && (
+        <MoreLikePanel
+          isPro={isPro}
+          hunts={hunts}
+          left={huntsLeft}
+          hunting={hunting}
+          note={huntNote}
+          onStart={(text) => moreLike({ text }, text)}
+          onShow={() => setFilter("asked")}
+          canShow={askedCount > 0}
+        />
+      )}
 
       {!scanning && ranked.length === 0 && ws.scoutSource === "live" && (
         <div className="card mb-8 p-6">
@@ -285,8 +375,8 @@ export default function ScoutPage() {
       {!scanning && ranked.length > 0 && (
         <>
           <div className="mb-5 flex gap-2 overflow-x-auto pb-1">
-            {FILTERS.map((f) => {
-              const n = f.id === "all" ? ranked.length : ranked.filter((t) => t.kind === f.id).length;
+            {[...FILTERS, ...(askedCount ? [{ id: "asked" as const, label: "More like what you asked" }] : [])].map((f) => {
+              const n = f.id === "all" ? ranked.length : f.id === "asked" ? askedCount : ranked.filter((t) => t.kind === f.id).length;
               return (
                 <button
                   key={f.id}
@@ -310,6 +400,9 @@ export default function ScoutPage() {
                   locked={locked}
                   added={inCampaign.has(t.id)}
                   onAdd={(el) => addToCampaign(t, el)}
+                  onMoreLike={() => moreLike({ targetId: t.id }, t.name)}
+                  huntingThis={hunting === t.name}
+                  isPro={isPro}
                   onUnlock={() => openUpgrade(`You're seeing your top ${FREE_MATCH_LIMIT} matches. Upgrade to see all ${ranked.length}.`)}
                 />
               );
@@ -425,7 +518,7 @@ function sizeLabel(t: Target): string {
   return "Cheque size";
 }
 
-function TargetCard({ t, index, locked, added, onAdd, onUnlock }: { t: Target; index: number; locked: boolean; added: boolean; onAdd: (el: Element) => void; onUnlock: () => void }) {
+function TargetCard({ t, index, locked, added, onAdd, onUnlock, onMoreLike, huntingThis, isPro }: { t: Target; index: number; locked: boolean; added: boolean; onAdd: (el: Element) => void; onUnlock: () => void; onMoreLike: () => void; huntingThis: boolean; isPro: boolean }) {
   const match = t.match ?? 0;
   const tone = match >= 80 ? "text-mint-700 bg-mint-50" : match >= 65 ? "text-ink bg-ink-50" : "text-ink-600 bg-ink-50";
   return (
@@ -487,6 +580,17 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock }: { t: Target; i
           </ul>
         )}
 
+        <button
+          className="mt-4 inline-flex items-center gap-1.5 self-start text-xs font-medium text-ink-600 hover:text-ink"
+          onClick={onMoreLike}
+          disabled={huntingThis}
+          title="I'll search for more opportunities of this kind, just for you"
+        >
+          <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 text-mint" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="8.5" cy="8.5" r="5" /><path d="m12.5 12.5 4 4M8.5 6.5v4M6.5 8.5h4" /></svg>
+          {huntingThis ? "Finding more like this…" : "Find more like this"}
+          {!isPro && <span className="chip bg-ink-50 !py-0 text-[10px] text-ink-400">Pro</span>}
+        </button>
+
         <div className="mt-auto flex items-center justify-between gap-2 pt-5">
           {t.sourceUrl ? (
             <a href={t.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-mint-700 underline-offset-2 hover:underline" title={t.checkedAt ? `Checked ${new Date(t.checkedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : undefined}>
@@ -517,5 +621,71 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock }: { t: Target; i
         </button>
       )}
     </article>
+  );
+}
+
+function MoreLikePanel({ isPro, hunts, left, hunting, note, onStart, onShow, canShow }: {
+  isPro: boolean; hunts: HuntState[]; left: number; hunting: string | null; note: string | null;
+  onStart: (text: string) => void; onShow: () => void; canShow: boolean;
+}) {
+  const [text, setText] = useState("");
+  const latest = hunts.slice(0, 3);
+  return (
+    <div className="card mb-6 p-5 sm:p-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-mint-700">Find more like this</p>
+        <span className="chip bg-ink text-[10px] text-white">Pro</span>
+      </div>
+      <p className="mt-1.5 font-display text-lg font-semibold">Found one you love? I&apos;ll find more like it.</p>
+      <p className="mt-1 max-w-2xl text-sm text-ink-600">
+        Tap <strong className="font-medium text-ink">Find more like this</strong> on any card, or name a grant or programme you&apos;ve seen anywhere, like Start-Up Chile. I work out what makes it that kind of money (who runs it, what it gives, who can apply) and search the world for others like it, just for you.
+      </p>
+      <form
+        className="mt-4 flex flex-col gap-2 sm:flex-row"
+        onSubmit={(e) => { e.preventDefault(); if (text.trim().length >= 3) onStart(text.trim()); }}
+      >
+        <input
+          className="input flex-1"
+          placeholder="A name or link, e.g. Start-Up Chile"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          maxLength={300}
+          aria-label="A grant or programme you want more like"
+        />
+        <button className="btn-primary shrink-0" disabled={!!hunting || text.trim().length < 3}>
+          {hunting ? "Searching…" : "Find more like this"}
+        </button>
+      </form>
+      <p className="mt-2 text-xs text-ink-400">
+        {isPro
+          ? left > 0 ? "You have one of these today. It runs 10 web searches from your daily allowance and resets at midnight GMT." : "You've used today's. It resets at midnight GMT, and what it found stays on your list."
+          : "Part of Pro: one of these a day, each a 10-search hunt just for you."}
+      </p>
+
+      {latest.length > 0 && (
+        <ul className="mt-4 divide-y divide-ink-100 border-t border-ink-100">
+          {latest.map((h) => (
+            <li key={h.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold">More like {h.seed}</p>
+                {h.pattern && <p className="mt-0.5 text-xs text-ink-600">{h.pattern}</p>}
+              </div>
+              <div className="flex shrink-0 items-center gap-3 text-xs text-ink-400">
+                {hunting === h.seed || h.more ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-mint" />
+                    {h.done} of {h.planned} searches · {h.found} found
+                  </span>
+                ) : (
+                  <span>{h.planned} searches · {h.found} found</span>
+                )}
+                {canShow && <button className="font-medium text-mint-700 underline-offset-2 hover:underline" onClick={onShow}>Show them</button>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {note && <p className="mt-3 rounded-xl bg-ink-50 px-4 py-3 text-sm text-ink-600">{note}</p>}
+    </div>
   );
 }

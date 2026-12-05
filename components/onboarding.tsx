@@ -524,6 +524,11 @@ export function GapQuestions({ initial, gaps, foundSomething, onDone, onBack }: 
                 <span className="text-sm font-medium text-ink-600">Where are you based?</span>
                 <input className="input mt-1.5" value={form.location} onChange={(e) => set("location", e.target.value)} placeholder="Manchester, UK" />
               </label>
+              <label className="block">
+                <span className="text-sm font-medium text-ink-600">Would you move country for the right funding? <span className="text-ink-400">(optional)</span></span>
+                <input className="input mt-1.5" value={form.moveTo ?? ""} onChange={(e) => set("moveTo", e.target.value)} placeholder="No, anywhere, or where: e.g. Portugal, Latin America" />
+                <span className="mt-1 block text-xs text-ink-400">Some governments give founders from abroad equity-free money and a visa to build there.</span>
+              </label>
             </div>
           )}
 

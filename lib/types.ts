@@ -10,6 +10,8 @@ export interface Intake {
   status: CompanyStatus | ""; // Q4
   location: string; // Q4 (city / region)
   ask: number; // amount in GBP they'd like to raise
+  /** Would they move country for the right funding: "" not asked or no, "anywhere", or places in their words ("Portugal, Latin America"). */
+  moveTo?: string;
 }
 
 export type BucketId = "seis_angels" | "grants" | "micro_vc" | "revenue_first";
@@ -95,6 +97,12 @@ export interface Target {
   category?: string;
   /** Where it funds founders (ISO codes or regions; empty means anywhere). */
   places?: string[];
+  /** Countries the founder would have to move to, to take part (ISO codes). */
+  relocateTo?: string[];
+  /** The programme helps with a visa or residence permit. */
+  visa?: boolean;
+  /** A closed round that runs again ("twice a year"): one to get ready for. */
+  recurs?: string;
   /** Whether this founder can take this money: yes, after registering a company, or unclear. */
   eligible?: "yes" | "after_incorporating" | "unclear";
   /** Claude has judged this one against the founder's whole profile. */

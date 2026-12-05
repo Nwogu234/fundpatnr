@@ -23,6 +23,12 @@ export type ProgrammeRecord = {
   opensAt?: string;   // YYYY-MM-DD
   deadline?: string;  // YYYY-MM-DD
   rolling?: boolean;
+  /** Countries the founder must move to, to take part (e.g. an accelerator abroad). */
+  relocateTo?: string[];
+  /** True if the programme gets founders a visa or residence permit. */
+  visaSupport?: boolean;
+  /** How often it runs again, e.g. "twice a year", if the page says. */
+  recurs?: string;
   status: "upcoming" | "open" | "closed" | "unknown";
 };
 

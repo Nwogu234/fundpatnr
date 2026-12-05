@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { db } from "@/lib/server";
+import { db, ensureSchema } from "@/lib/server";
 import { EVAL_PROFILES, runEval } from "@/lib/funding/match-eval";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +22,7 @@ export async function GET(req: NextRequest) {
   const profile = EVAL_PROFILES.find((x) => x.id === id);
   if (!profile) return NextResponse.json({ profiles: EVAL_PROFILES.map((x) => ({ id: x.id, title: x.title })) });
   try {
+    await ensureSchema();
     return NextResponse.json(await runEval(pool, profile, 90_000));
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });

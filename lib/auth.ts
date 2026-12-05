@@ -3,11 +3,31 @@ import type { Pool } from "pg";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db, ensureSchema, signInReady } from "./server";
+import { FOUNDER_DAILY_SEARCHES } from "./funding/live-scout";
 
 export type WorkspaceAccess =
   | { mode: "demo" }
   | { mode: "denied"; res: NextResponse }
-  | { mode: "auth"; db: Pool; userId: number; email: string | null; workspaceId: string; plan: "free" | "pro" };
+  | { mode: "auth"; db: Pool; userId: number; email: string | null; workspaceId: string; plan: "free" | "pro"; admin: boolean };
+
+/**
+ * Admins are listed by email in the ADMIN_EMAILS server setting (comma-separated), never in the
+ * database or anything a founder can send, so nobody can make themselves an admin. An admin always
+ * has Pro without paying, and much higher limits (see ADMIN_LIMITS) so testing never gets stuck.
+ */
+export function isAdminEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  const list = (process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  return list.includes(email.trim().toLowerCase());
+}
+
+/** Admin limits: far above Pro, but still finite, so a stuck loop can't run up paid search or Claude bills. */
+export const ADMIN_LIMITS = {
+  aiPerHour: 300,
+  liveScoutsPerHour: 50,
+  moreLikePerDay: 10,
+  searchesPerDay: 300,
+} as const;
 
 const deny = (error: string, status: number): WorkspaceAccess => ({ mode: "denied", res: NextResponse.json({ error }, { status }) });
 
@@ -39,12 +59,20 @@ export async function requireWorkspace(): Promise<WorkspaceAccess> {
   const { rows } = await pool.query<{ id: string; plan: string }>(`select id, plan from workspaces where user_id = $1`, [userId]);
   if (!rows[0]) return deny("Could not open your workspace.", 500);
 
+  const email = session.user.email ?? null;
+  const admin = isAdminEmail(email);
   return {
     mode: "auth",
     db: pool,
     userId,
-    email: session.user.email ?? null,
+    email,
     workspaceId: rows[0].id,
-    plan: rows[0].plan === "pro" ? "pro" : "free",
+    plan: admin || rows[0].plan === "pro" ? "pro" : "free",
+    admin,
   };
+}
+
+/** How many web searches a day this founder may use: Free, Pro, or the admin allowance. */
+export function searchCap(access: Extract<WorkspaceAccess, { mode: "auth" }>): number {
+  return access.admin ? ADMIN_LIMITS.searchesPerDay : FOUNDER_DAILY_SEARCHES[access.plan];
 }

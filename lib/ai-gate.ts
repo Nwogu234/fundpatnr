@@ -1,6 +1,6 @@
 import "server-only";
 import { NextResponse } from "next/server";
-import type { WorkspaceAccess } from "./auth";
+import { ADMIN_LIMITS, type WorkspaceAccess } from "./auth";
 import { AI_LIMITS, aiConfigured } from "./ai";
 
 type AuthAccess = Extract<WorkspaceAccess, { mode: "auth" }>;
@@ -16,7 +16,7 @@ export async function aiGate(access: WorkspaceAccess): Promise<NextResponse | nu
     `select count(*)::int as n from ai_runs where workspace_id = $1 and created_at >= now() - interval '60 minutes'`,
     [access.workspaceId],
   );
-  if ((rows[0]?.n ?? 0) >= AI_LIMITS[access.plan]) {
+  if ((rows[0]?.n ?? 0) >= (access.admin ? ADMIN_LIMITS.aiPerHour : AI_LIMITS[access.plan])) {
     return NextResponse.json({ ai: false, error: "You've hit this hour's limit for AI writing. The built-in version is used until it resets." }, { status: 429 });
   }
   return null;

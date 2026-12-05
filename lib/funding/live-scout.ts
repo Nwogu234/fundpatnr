@@ -206,9 +206,9 @@ function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
 }
 
 /** How many of today's web searches this founder has used. Resets at midnight UTC. */
-export async function searchAllowance(q: Queryable, workspaceId: string, plan: "free" | "pro"): Promise<{ used: number; cap: number; proCap: number; plan: "free" | "pro" }> {
+export async function searchAllowance(q: Queryable, workspaceId: string, plan: "free" | "pro", cap: number = FOUNDER_DAILY_SEARCHES[plan]): Promise<{ used: number; cap: number; proCap: number; plan: "free" | "pro" }> {
   const { rows } = await q.query<{ calls: number }>(`select calls from provider_usage where provider = $1 and day = current_date`, [`founder:${workspaceId}`]);
-  return { used: rows[0]?.calls ?? 0, cap: FOUNDER_DAILY_SEARCHES[plan], proCap: FOUNDER_DAILY_SEARCHES.pro, plan };
+  return { used: rows[0]?.calls ?? 0, cap, proCap: FOUNDER_DAILY_SEARCHES.pro, plan };
 }
 
 /* ----------------------------------------------------------------- state */
@@ -265,7 +265,7 @@ export type RoundResult = { ran: number; pages: number; linked: number; problem?
  * Runs the next few searches in the founder's plan within `budgetMs`: search, read the
  * best pages, save everything and link it to the founder.
  */
-export async function runRound(q: Queryable, workspaceId: string, plan: "free" | "pro", budgetMs: number): Promise<RoundResult> {
+export async function runRound(q: Queryable, workspaceId: string, dailyCap: number, budgetMs: number): Promise<RoundResult> {
   const stopAt = Date.now() + budgetMs;
   if (!process.env.ANTHROPIC_API_KEY) {
     return { ran: 0, pages: 0, linked: 0, problem: "Claude isn't connected on this server, so I can't read new pages yet. These are the matches already in the funding database." };
@@ -289,7 +289,7 @@ export async function runRound(q: Queryable, workspaceId: string, plan: "free" |
   const results = await withTimeout(
     Promise.all(asks.map(async (a) => {
       const cached = await q.query(`select 1 from search_cache where query = $1 and created_at > now() - make_interval(days => $2)`, [searchKey(a.query), CACHE_DAYS]);
-      if (!cached.rows.length && !(await takeProviderCall(q, `founder:${workspaceId}`, FOUNDER_DAILY_SEARCHES[plan]))) { outOfAllowance = true; founderLimit = true; return { a, hits: [] as SearchHit[] }; }
+      if (!cached.rows.length && !(await takeProviderCall(q, `founder:${workspaceId}`, dailyCap))) { outOfAllowance = true; founderLimit = true; return { a, hits: [] as SearchHit[] }; }
       const r = await cachedSearch(q, a).catch((e) => ({ hits: [] as SearchHit[], error: (e as Error).message }));
       if (r.hits.length) ran++;
       else if ("error" in r && r.error) outOfAllowance = true;

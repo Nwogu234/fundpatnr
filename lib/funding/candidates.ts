@@ -22,7 +22,57 @@ const COUNTRIES: [RegExp, string, string[]][] = [
   [/\b(ireland|dublin)\b/i, "IE", ["EU", "EUROPE"]],
   [/\b(germany|berlin|munich)\b/i, "DE", ["EU", "EUROPE"]],
   [/\b(france|paris|lyon)\b/i, "FR", ["EU", "EUROPE"]],
+  [/\b(spain|madrid|barcelona)\b/i, "ES", ["EU", "EUROPE"]],
+  [/\b(portugal|lisbon|porto)\b/i, "PT", ["EU", "EUROPE"]],
+  [/\b(netherlands|holland|amsterdam|rotterdam)\b/i, "NL", ["EU", "EUROPE"]],
+  [/\b(estonia|tallinn)\b/i, "EE", ["EU", "EUROPE"]],
+  [/\b(lithuania|vilnius)\b/i, "LT", ["EU", "EUROPE"]],
+  [/\b(italy|rome|milan)\b/i, "IT", ["EU", "EUROPE"]],
+  [/\b(chile|santiago)\b/i, "CL", ["LATAM"]],
+  [/\b(brazil|brasil|s[aã]o paulo|rio de janeiro)\b/i, "BR", ["LATAM"]],
+  [/\b(mexico|méxico|mexico city|guadalajara)\b/i, "MX", ["LATAM"]],
+  [/\b(colombia|bogot[aá]|medell[ií]n)\b/i, "CO", ["LATAM"]],
+  [/\b(argentina|buenos aires)\b/i, "AR", ["LATAM"]],
+  [/\b(peru|per[uú]|lima)\b/i, "PE", ["LATAM"]],
+  [/\b(uruguay|montevideo)\b/i, "UY", ["LATAM"]],
+  [/\b(singapore)\b/i, "SG", ["ASIA"]],
+  [/\b(south korea|korea|seoul)\b/i, "KR", ["ASIA"]],
+  [/\b(japan|tokyo)\b/i, "JP", ["ASIA"]],
+  [/\b(australia|sydney|melbourne)\b/i, "AU", []],
 ];
+
+/** Regions a founder might say they'd move to, and the countries in them. */
+const REGIONS: [RegExp, string[]][] = [
+  [/\b(latin america|latam|south america|central america)\b/i, ["CL", "BR", "MX", "CO", "AR", "PE", "UY", "CR", "EC", "PA"]],
+  [/\b(europe|eu|european union)\b/i, ["ES", "PT", "NL", "EE", "LT", "IT", "FR", "DE", "IE", "BE", "AT", "DK", "SE", "FI", "PL", "CZ", "GR", "LV", "HR", "SI", "SK", "LU", "MT", "CY", "BG", "RO", "HU", "GB", "CH", "NO"]],
+  [/\b(asia|southeast asia|east asia)\b/i, ["SG", "KR", "JP", "TW", "HK", "MY", "TH", "ID", "VN", "PH"]],
+  [/\b(middle east|gulf|mena)\b/i, ["AE", "SA", "QA", "BH", "OM", "EG", "JO"]],
+  [/\b(africa)\b/i, ["NG", "KE", "ZA", "GH", "EG", "RW", "MA", "SN"]],
+];
+
+/**
+ * Where a founder would move for the right funding, as country codes, or ["ANY"] for anywhere.
+ * Empty means they'd rather stay put, so programmes that need a move aren't shown.
+ */
+export function moveCodesFor(intake: Pick<Intake, "moveTo">): string[] {
+  const m = (intake.moveTo ?? "").trim();
+  if (!m || /^(no|none|nope|stay)$/i.test(m)) return [];
+  if (/^(anywhere|any|yes|everywhere|open)$/i.test(m)) return ["ANY"];
+  const codes = new Set<string>();
+  let rest = m;
+  for (const [re, list] of REGIONS) {
+    if (re.test(rest)) { list.forEach((c) => codes.add(c)); rest = rest.replace(new RegExp(re.source, "gi"), " "); }
+  }
+  // Regions come out first, so "Latin America" isn't read as "America".
+  for (const [re, code] of COUNTRIES) if (re.test(rest)) codes.add(code);
+  return [...codes];
+}
+
+/** Whether a founder would move to take part in a programme that needs them in one of these countries. */
+export function wouldMoveFor(moveCodes: string[], relocateTo?: string[]): boolean {
+  if (!relocateTo?.length || !moveCodes.length) return false;
+  return moveCodes.includes("ANY") || relocateTo.some((c) => moveCodes.includes(c));
+}
 
 export function placesFor(intake: Intake): string[] {
   const codes = new Set<string>(["GLOBAL"]);
@@ -68,6 +118,7 @@ type Row = {
   sectors: string[]; stages: string[]; min_gbp: string | null; max_gbp: string | null; deadline: string | null;
   rolling: boolean | null; url: string | null; last_verified_at: string | null; route_kind: string | null; route_value: string | null; invests_in: string[];
   deals: DealRow[] | null; reasons: string[] | null; hit_urls: string[] | null;
+  relocate_to: string[] | null; visa_support: boolean | null; recurs: string | null; status: string | null;
 };
 
 function toTarget(r: Row): Target {
@@ -76,7 +127,10 @@ function toTarget(r: Row): Target {
   const kind: TargetKind = r.type === "funder" ? FUNDER_KIND[r.category] ?? "micro_vc" : KIND[r.category] ?? "grant";
   const channel: Channel = r.route_kind === "generic_email" || r.route_kind === "work_email" ? "Direct Cold Email" : contact || kind === "grant" ? "Application Portal" : "Warm Intro / LinkedIn";
   // An investor isn't "open all year": only programmes have application windows.
-  const timing = r.deadline ? `Closes ${new Date(r.deadline).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}` : r.type === "programme" && r.rolling ? "Open all year" : "";
+  const closedNow = r.status === "closed";
+  const timing = closedNow && r.recurs
+    ? `Closed for now. Runs ${r.recurs}, so get ready for the next round`
+    : r.deadline ? `Closes ${new Date(r.deadline).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}` : r.type === "programme" && r.rolling ? "Open all year" : "";
   const min = Math.round(Number(r.min_gbp ?? 0));
   const max = Math.round(Number(r.max_gbp ?? r.min_gbp ?? 0));
   const deals = (r.deals ?? []).filter((d) => d.company);
@@ -102,6 +156,9 @@ function toTarget(r: Row): Target {
     illustrative: false,
     source: "live",
     ...(sourceUrl ? { sourceUrl } : {}),
+    ...(r.relocate_to?.length ? { relocateTo: r.relocate_to } : {}),
+    ...(r.visa_support ? { visa: true } : {}),
+    ...(closedNow && r.recurs ? { recurs: r.recurs } : {}),
     ...(r.last_verified_at ? { checkedAt: new Date(r.last_verified_at).toISOString() } : {}),
     ...(r.reasons?.length ? { why: [...new Set(r.reasons)].slice(0, 3), foundForYou: true } : {}),
     ...(deals.length ? { evidence: deals.map((d) => ({ label: [d.company, d.round, d.on?.slice(0, 4)].filter(Boolean).join(" · "), ...(d.what ? { what: d.what } : {}), ...(d.url ? { url: d.url } : {}) })) } : {}),
@@ -113,7 +170,8 @@ const DEALS_SQL = (fid: string) => `(select json_agg(json_build_object('company'
    left join sources s on s.id = d.source_id)`;
 
 /**
- * Up to 300 open programmes and active funders that accept founders from these places,
+ * Up to 300 open programmes and active funders that accept founders from these places
+ * (or that need a move the founder said they'd make),
  * plus everything the founder's own search found, with why each fits them. Found-for-you
  * records come first.
  */
@@ -125,18 +183,23 @@ export async function loadCandidates(q: Queryable, intake: Intake, workspaceId?:
        select p.id::text, 'programme' as type, p.title as name, f.name as org, p.category, p.summary, p.sectors, p.stages,
               p.amount_min_gbp as min_gbp, p.amount_max_gbp as max_gbp, p.deadline::text, p.rolling, p.url,
               r.kind as route_kind, r.value as route_value, p.invests_in, p.trust_score, p.last_verified_at,
-              ${DEALS_SQL("p.funder_id")} as deals
+              ${DEALS_SQL("p.funder_id")} as deals, p.relocate_to, p.visa_support, p.recurs, p.status
        from programmes p
        left join funders f on f.id = p.funder_id
        left join lateral (select kind, value from contact_routes where funder_id = p.funder_id order by verified_at desc nulls last limit 1) r on true
-       where p.status in ('open', 'upcoming') and (p.deadline is null or p.deadline >= current_date)
-         and (cardinality(p.invests_in) = 0 or p.invests_in && $1::text[]
-              or exists (select 1 from hits where entity_type = 'programme' and entity_id = p.id::text))
+       where ((p.status in ('open', 'upcoming') and (p.deadline is null or p.deadline >= current_date))
+              -- A closed round that runs again is still worth getting ready for.
+              or (p.status = 'closed' and p.recurs is not null))
+         and (
+           -- Needs a move: only for founders who'd move there.
+           (cardinality(p.relocate_to) > 0 and ('ANY' = any($3::text[]) or p.relocate_to && $3::text[] or p.relocate_to && $1::text[]))
+           or (cardinality(p.relocate_to) = 0 and (cardinality(p.invests_in) = 0 or p.invests_in && $1::text[]))
+           or exists (select 1 from hits where entity_type = 'programme' and entity_id = p.id::text))
        union all
        select f.id::text, 'funder', f.name, null, f.category, f.summary, f.sectors, f.stages,
               f.cheque_min_gbp, f.cheque_max_gbp, null, null, f.website,
               r.kind, r.value, f.invests_in, f.trust_score, f.last_verified_at,
-              ${DEALS_SQL("f.id")}
+              ${DEALS_SQL("f.id")}, null::text[], null::boolean, null::text, f.status
        from funders f
        left join lateral (select kind, value from contact_routes where funder_id = f.id order by verified_at desc nulls last limit 1) r on true
        where f.status = 'active' and f.last_verified_at is not null
@@ -148,7 +211,7 @@ export async function loadCandidates(q: Queryable, intake: Intake, workspaceId?:
      left join hits h on h.entity_type = x.type and h.entity_id = x.id
      order by (h.entity_id is not null) desc, x.trust_score desc, x.last_verified_at desc nulls last
      limit 300`,
-    [places, workspaceId ?? null],
+    [places, workspaceId ?? null, moveCodesFor(intake)],
   );
   return rows.map(toTarget);
 }

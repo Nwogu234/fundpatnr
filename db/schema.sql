@@ -436,3 +436,8 @@ create table if not exists fit_checks (
   created_at    timestamptz not null default now(),
   primary key (workspace_id, target_id)
 );
+-- Programmes that need the founder to move there (e.g. a government accelerator abroad), and whether a visa comes with it.
+alter table programmes add column if not exists relocate_to text[] not null default '{}';
+alter table programmes add column if not exists visa_support boolean;
+-- How often a programme runs again (e.g. 'twice a year'), so a closed round still shows as one to get ready for.
+alter table programmes add column if not exists recurs text;

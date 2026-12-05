@@ -21,7 +21,7 @@ import { z } from "zod";
 import { ask } from "../ai";
 import { detectSectors } from "../briefing";
 import type { Intake } from "../types";
-import { placesFor } from "./candidates";
+import { moveCodesFor, placesFor } from "./candidates";
 import type { Queryable } from "./db";
 import { takeProviderCall } from "./db";
 import { harvestPage } from "./harvest";
@@ -79,7 +79,9 @@ function placeWords(intake: Intake): string {
 
 /** A key for "the same founder profile", so a changed story gets a new plan. */
 export function profileKey(intake: Intake): string {
-  const raw = [placesFor(intake).sort().join(","), (intake.building ?? "").trim().toLowerCase(), intake.stage, intake.status].join("|");
+  const move = moveCodesFor(intake).sort().join(",");
+  // Where they'd move only joins the key when set, so existing founders keep their saved judgements.
+  const raw = [placesFor(intake).sort().join(","), (intake.building ?? "").trim().toLowerCase(), intake.stage, intake.status, ...(move ? [`move:${move}`] : [])].join("|");
   return createHash("sha256").update(raw).digest("hex").slice(0, 24);
 }
 

@@ -490,6 +490,7 @@ function ProfileView({ onEditProfile, onEditAnswers }: { onEditProfile: () => vo
                 ["Set up as", STATUS_LABEL[i.status]],
                 ["Based in", i.location],
                 ["Looking for", i.ask ? formatGBP(i.ask) : ""],
+                ["Would move for funding", !i.moveTo ? "" : i.moveTo === "no" ? "No" : i.moveTo === "anywhere" ? "Yes, anywhere" : `Yes: ${i.moveTo}`],
               ].map(([k, v]) => (
                 <div key={k} className="flex justify-between gap-3 border-t border-ink-100 py-2 first:border-0">
                   <dt className="text-ink-400">{k}</dt>

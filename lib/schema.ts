@@ -109,6 +109,15 @@ create index if not exists outreach_events_workspace_idx on outreach_events (wor
 create index if not exists outreach_items_workspace_idx on outreach_items (workspace_id, created_at);
 create index if not exists ai_runs_rate_idx on ai_runs (workspace_id, created_at desc);
 
+-- Grant applications a founder has started with "Apply with me". The free plan
+-- covers one; app_key is the application's id.
+create table if not exists applications_used (
+  workspace_id  uuid not null references workspaces(id) on delete cascade,
+  app_key       text not null,
+  created_at    timestamptz not null default now(),
+  primary key (workspace_id, app_key)
+);
+
 -- ===================================================================
 -- Funding database (scout engine). Shared by every founder: one row per
 -- real funder or programme, worldwide. Every claim we show is backed by a

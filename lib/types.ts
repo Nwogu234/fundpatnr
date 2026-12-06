@@ -246,6 +246,8 @@ export interface Workspace {
   profile?: CompanyProfile;
   /** Work FundPatnr did for a readiness step ("Help me"), keyed by step id. */
   helpDrafts?: Record<string, HelpDraft>;
+  /** Grant and programme applications the founder is working on with FundPatnr ("Apply with me"). */
+  applications?: Application[];
   exportsUsed: number;
   updatedAt: string;
 }
@@ -315,4 +317,73 @@ export interface HelpDraft {
   options?: string[];
   by: "ai" | "rules";
   createdAt: string;
+}
+
+/** How a form field is answered: written by FundPatnr (write, short), picked (choice), or only the founder can fill it (you). */
+export type FieldKind = "write" | "short" | "choice" | "you";
+
+/** One question or field on an application form, with FundPatnr's draft answer. */
+export interface AppQuestion {
+  id: string;
+  section: string;
+  question: string;
+  /** Guidance the form gives under the question, trimmed. */
+  hint?: string;
+  kind: FieldKind;
+  /** Options for a choice field, as the form lists them. */
+  options?: string[];
+  limit?: { n: number; unit: "words" | "chars" };
+  answer: string;
+  /** Why this answer was picked (choice fields) or what to watch for. */
+  note?: string;
+  /** What's missing for a strong answer, each with plain steps to get it. */
+  missing?: { what: string; how: string }[];
+  by?: "ai" | "rules" | "founder";
+  done: boolean;
+}
+
+export type TaskKind = "document" | "video" | "eligibility" | "deadline" | "account" | "other";
+
+/** Something to have ready besides the written answers: a file, a video, a deadline, an account. */
+export interface AppTask {
+  id: string;
+  kind: TaskKind;
+  label: string;
+  detail: string;
+  done: boolean;
+}
+
+export interface VideoScript {
+  seconds: number;
+  /** What the form says the video must cover, if anything. */
+  brief: string;
+  parts: { from: number; to: number; say: string; show: string }[];
+  tips: string[];
+  by: "ai" | "rules";
+  createdAt: string;
+}
+
+export interface Application {
+  id: string;
+  programme: string;
+  funder: string;
+  /** The grant's page or application page. */
+  url: string;
+  /** Who fits card it came from, if any. */
+  targetId?: string;
+  about: string;
+  /** YYYY-MM-DD, when known. */
+  deadline?: string;
+  deadlineNote?: string;
+  /** Where the questions came from. */
+  source: "page" | "pasted" | "standard" | null;
+  questions: AppQuestion[];
+  tasks: AppTask[];
+  /** Things to check before spending time on it (e.g. "you must live in Chile for 6 months"). */
+  eligibility: string[];
+  video?: VideoScript;
+  status: "started" | "drafted" | "submitted";
+  submittedAt?: string;
+  createdAt: string;
+  updatedAt: string;
 }

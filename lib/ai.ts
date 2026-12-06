@@ -53,14 +53,14 @@ export async function ask<T extends z.ZodType>(
   effort: "low" | "medium" | "high",
   maxTokens = 8000,
   timeoutMs?: number,
+  model: string = AI_MODEL,
 ): Promise<z.infer<T> | null> {
   if (!aiConfigured()) return null;
   try {
     const res = await client().beta.messages.parse({
-      model: AI_MODEL,
+      model,
       max_tokens: maxTokens,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
+      ...(model === AI_MODEL ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
       system: VOICE,
       output_config: { effort, format: betaZodOutputFormat(schema) },
       messages: [{ role: "user", content: prompt }],

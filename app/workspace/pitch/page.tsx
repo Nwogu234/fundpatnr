@@ -601,6 +601,7 @@ export default function PitchPage() {
         <div className="card anim-rise-sm mb-6 p-5">
           <h3 className="font-display text-lg font-semibold">Which grant are you applying for?</h3>
           <p className="mt-1 text-sm text-ink-600">Paste the questions from the real application form and I&apos;ll answer each one, inside its word limit. Leave it empty for answers to the usual grant questions.</p>
+          <p className="mt-2 text-sm text-ink-600">Applying for a real grant now? <Link href="/workspace/apply" className="font-medium underline underline-offset-2">Apply with me</Link> reads the form from its page, drafts every answer, lists what to have ready and writes your video script.</p>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             <label className="block">
               <span className="label">Programme</span>

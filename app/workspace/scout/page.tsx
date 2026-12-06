@@ -564,6 +564,9 @@ function sizeLabel(t: Target): string {
   return "Cheque size";
 }
 
+/** Grants, programmes and anything applied to through a form get "Apply with me". */
+const canApply = (t: Target) => t.kind === "grant" || t.channel === "Application Portal" || ["grant", "accelerator", "prize", "public_finance"].includes(t.category ?? "");
+
 function TargetCard({ t, index, locked, added, onAdd, onUnlock, onMoreLike, huntingThis, isPro, watching, onAlert }: { t: Target; index: number; locked: boolean; added: boolean; onAdd: (el: Element) => void; onUnlock: () => void; onMoreLike: () => void; huntingThis: boolean; isPro: boolean; watching: boolean; onAlert?: () => void }) {
   const match = t.match ?? 0;
   const tone = match >= 80 ? "text-mint-700 bg-mint-50" : match >= 65 ? "text-ink bg-ink-50" : "text-ink-600 bg-ink-50";
@@ -642,6 +645,12 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock, onMoreLike, hunt
           {huntingThis ? "Finding more like this…" : "Find more like this"}
           {!isPro && <span className="chip bg-ink-50 !py-0 text-[10px] text-ink-400">Pro</span>}
         </button>
+        {canApply(t) && (
+          <Link href={`/workspace/apply?target=${encodeURIComponent(t.id)}`} className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-600 hover:text-ink" title="I'll draft every answer on the application form with you">
+            <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 text-mint" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 3.5h7l3 3v10H5z" /><path d="M8 10h4M8 13h4" /></svg>
+            Apply with me
+          </Link>
+        )}
         {onAlert && (
           <button
             className={`inline-flex items-center gap-1.5 text-xs font-medium ${watching ? "text-mint-700" : "text-ink-600 hover:text-ink"}`}

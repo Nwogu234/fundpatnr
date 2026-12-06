@@ -3,7 +3,7 @@ import { detectSectors } from "@/lib/briefing";
 import { rankTargets, scoreTarget } from "@/lib/matching";
 import { aiMatchReasons } from "@/lib/ai";
 import { aiGate, logAi } from "@/lib/ai-gate";
-import { requireWorkspace, type WorkspaceAccess } from "@/lib/auth";
+import { ADMIN_LIMITS, requireWorkspace, searchCap, type WorkspaceAccess } from "@/lib/auth";
 import { FREE_MATCH_LIMIT } from "@/lib/limits";
 import { db, env, postJSON } from "@/lib/server";
 import { loadCandidates } from "@/lib/funding/candidates";
@@ -85,7 +85,7 @@ export async function POST(req: NextRequest) {
 
   // Rate limit live scouting (each run costs a paid crawl).
   if (access.mode === "auth" && env.scoutWebhook) {
-    const limit = SCOUT_LIMITS[access.plan];
+    const limit = access.admin ? ADMIN_LIMITS.liveScoutsPerHour : SCOUT_LIMITS[access.plan];
     const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
     const { rows } = await access.db.query<{ n: number }>(
       `select count(*)::int as n from scout_runs where workspace_id = $1 and source = 'live' and created_at >= now() - interval '60 minutes'`,
@@ -172,7 +172,7 @@ export async function POST(req: NextRequest) {
         fromDatabase = inDatabase;
       } else if (row.next_index < row.plan.length) {
         const budget = Math.min(50_000, 100_000 - (Date.now() - started));
-        const round = await runRound(pool, workspaceId, access.plan, budget);
+        const round = await runRound(pool, workspaceId, searchCap(access), budget);
         ranRound = round.ran > 0;
         limited = !!round.limited;
         if (round.problem) note = round.problem;
@@ -182,7 +182,7 @@ export async function POST(req: NextRequest) {
       }
       const st = stateOf(row)!;
       const { rows } = await pool.query<{ n: number }>(`select count(*)::int as n from scout_hits where workspace_id = $1`, [workspaceId]);
-      const allowance = await searchAllowance(pool, workspaceId, access.plan);
+      const allowance = await searchAllowance(pool, workspaceId, access.plan, searchCap(access));
       scout = { niche: st.niche, planned: st.planned, done: st.done, searches: st.searches, pages: st.pages, found: rows[0]?.n ?? 0, checked: 0, judged: 0, ruledOut: 0, strong: 0, more: !fromDatabase && !limited && st.done < st.planned && !note, fromDatabase, limited, allowance };
     } catch (e) {
       console.error("founder search failed", e);

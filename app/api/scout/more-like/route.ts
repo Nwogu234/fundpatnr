@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requireWorkspace } from "@/lib/auth";
+import { ADMIN_LIMITS, requireWorkspace, searchCap } from "@/lib/auth";
 import { aiGate, logAi } from "@/lib/ai-gate";
 import { searchAllowance } from "@/lib/funding/live-scout";
 import { MORE_LIKE_DAILY, huntsToday, listHunts, loadHunt, loadSeed, runHuntRound, startHunt, stateOfHunt } from "@/lib/funding/more-like";
@@ -25,7 +25,7 @@ export async function GET() {
   if (access.mode === "denied") return access.res;
   if (access.mode !== "auth") return NextResponse.json({ hunts: [], left: 0, plan: "free" });
   const [hunts, used] = await Promise.all([listHunts(access.db, access.workspaceId), huntsToday(access.db, access.workspaceId)]);
-  return NextResponse.json({ hunts: hunts.map(stateOfHunt), left: Math.max(0, MORE_LIKE_DAILY[access.plan] - used), plan: access.plan });
+  return NextResponse.json({ hunts: hunts.map(stateOfHunt), left: Math.max(0, (access.admin ? ADMIN_LIMITS.moreLikePerDay : MORE_LIKE_DAILY[access.plan]) - used), plan: access.plan });
 }
 
 /** Starts a "more like this" search (Pro), or runs its next round. */
@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
     if (!hunt) return NextResponse.json({ error: "I couldn't find that search." }, { status: 404 });
   } else {
     if (!body.intake) return NextResponse.json({ error: "Missing intake" }, { status: 400 });
-    if ((await huntsToday(q, access.workspaceId)) >= MORE_LIKE_DAILY.pro) {
+    if ((await huntsToday(q, access.workspaceId)) >= (access.admin ? ADMIN_LIMITS.moreLikePerDay : MORE_LIKE_DAILY.pro)) {
       return NextResponse.json({ error: "You've used today's \"more like this\" search. It resets at midnight GMT, and everything it found stays on your list." }, { status: 429 });
     }
     const blocked = await aiGate(access);
@@ -64,12 +64,12 @@ export async function POST(req: NextRequest) {
     await logAi(access, "more_like", true);
   }
 
-  const round = await runHuntRound(q, access.workspaceId, hunt.id, access.plan, Math.min(60_000, 105_000 - (Date.now() - started)));
+  const round = await runHuntRound(q, access.workspaceId, hunt.id, searchCap(access), Math.min(60_000, 105_000 - (Date.now() - started)));
   const now = (await loadHunt(q, access.workspaceId, hunt.id)) ?? hunt;
   const state = stateOfHunt(now);
   const note = round.limited
     ? "You've used today's web searches. I'll finish this search tonight, and what I find appears in Who fits."
     : round.problem ?? null;
   if (round.limited || round.problem) state.more = false;
-  return NextResponse.json({ hunt: state, note, allowance: await searchAllowance(q, access.workspaceId, access.plan) });
+  return NextResponse.json({ hunt: state, note, allowance: await searchAllowance(q, access.workspaceId, access.plan, searchCap(access)) });
 }

@@ -19,7 +19,7 @@ import type { Intake } from "../types";
 import type { Queryable } from "./db";
 import { takeProviderCall } from "./db";
 import { harvestPage } from "./harvest";
-import { CACHE_DAYS, FOUNDER_DAILY_SEARCHES, cachedSearch, pickPages, searchKey } from "./live-scout";
+import { CACHE_DAYS, cachedSearch, pickPages, searchKey } from "./live-scout";
 import { readPage } from "./reader";
 import { PREFER_OFFICIAL } from "./search/exa";
 import type { SearchHit } from "./search/types";
@@ -178,7 +178,7 @@ function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
 export type HuntRound = { ran: number; pages: number; linked: number; limited?: boolean; problem?: string };
 
 /** Runs the next few searches of a "more like this" search within `budgetMs`. */
-export async function runHuntRound(q: Queryable, workspaceId: string, huntId: number, plan: "free" | "pro", budgetMs: number): Promise<HuntRound> {
+export async function runHuntRound(q: Queryable, workspaceId: string, huntId: number, dailyCap: number, budgetMs: number): Promise<HuntRound> {
   const stopAt = Date.now() + budgetMs;
   if (!process.env.ANTHROPIC_API_KEY) return { ran: 0, pages: 0, linked: 0, problem: "Claude isn't connected on this server, so I can't read new pages yet." };
   const claimed = await q.query<{ plan: Search[]; from_index: number; seed_name: string; created_at: string }>(
@@ -199,7 +199,7 @@ export async function runHuntRound(q: Queryable, workspaceId: string, huntId: nu
   const results = await withTimeout(
     Promise.all(asks.map(async (a) => {
       const cached = await q.query(`select 1 from search_cache where query = $1 and created_at > now() - make_interval(days => $2)`, [searchKey(a.query), CACHE_DAYS]);
-      if (!cached.rows.length && !(await takeProviderCall(q, `founder:${workspaceId}`, FOUNDER_DAILY_SEARCHES[plan]))) { founderLimit = true; return { a, hits: [] as SearchHit[] }; }
+      if (!cached.rows.length && !(await takeProviderCall(q, `founder:${workspaceId}`, dailyCap))) { founderLimit = true; return { a, hits: [] as SearchHit[] }; }
       const r = await cachedSearch(q, a).catch((e) => ({ hits: [] as SearchHit[], error: (e as Error).message }));
       if (r.hits.length) ran++;
       else if ("error" in r && r.error) outOfAllowance = true;

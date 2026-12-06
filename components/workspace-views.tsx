@@ -225,9 +225,9 @@ function Made({ ok, children }: { ok: boolean; children: ReactNode }) {
   );
 }
 
-function ToolCard({ title, gives, href, cta, children }: { title: string; gives: string; href: string; cta: string; children: ReactNode }) {
+function ToolCard({ title, gives, href, cta, children, className = "" }: { title: string; gives: string; href: string; cta: string; children: ReactNode; className?: string }) {
   return (
-    <section className="card flex flex-col p-5 sm:p-6">
+    <section className={`card flex flex-col p-5 sm:p-6 ${className}`}>
       <h2 className="font-display text-xl font-semibold tracking-tight">{title}</h2>
       <p className="mt-1 text-sm leading-relaxed text-ink-400">{gives}</p>
       <div className="mt-5 flex-1">{children}</div>
@@ -262,6 +262,7 @@ function HomeView() {
   const summary = !!ws.summary;
   const grant = !!ws.grantAnswers?.length;
   const funders = ws.targets.length;
+  const apps = ws.applications ?? [];
 
   return (
     <div>
@@ -314,7 +315,23 @@ function HomeView() {
           </ul>
         </ToolCard>
 
-        <ToolCard title="Outreach" gives="Your emails and applications to each funder, and what came back." href="/workspace/outreach" cta="Open outreach">
+        <ToolCard
+          title="Apply with me"
+          gives="Pick a grant and I'll draft every answer on its form, list what to have ready, and write your pitch video script."
+          href="/workspace/apply"
+          cta={apps.length ? "Open applications" : "Start an application"}
+        >
+          {apps.length ? (
+            <div className="flex gap-8">
+              <Stat n={apps.filter((a) => a.status !== "submitted").length} label="in progress" />
+              <Stat n={apps.filter((a) => a.status === "submitted").length} label="submitted" />
+            </div>
+          ) : (
+            <p className="text-sm text-ink-600">No applications yet. Start from any grant on Who fits, or type one in.</p>
+          )}
+        </ToolCard>
+
+        <ToolCard title="Outreach" gives="Your emails and applications to each funder, and what came back." href="/workspace/outreach" cta="Open outreach" className="md:col-span-2">
           {ws.outreach.length ? (
             <div className="flex gap-8">
               <Stat n={drafts} label="to send" />

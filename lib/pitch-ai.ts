@@ -26,7 +26,7 @@ export const FACT_LABELS: Record<keyof PitchFacts, string> = {
   notes: "Other notes",
 };
 
-function factsBlock(facts: Partial<PitchFacts> | undefined) {
+export function factsBlock(facts: Partial<PitchFacts> | undefined) {
   const lines = Object.entries(FACT_LABELS)
     .map(([k, label]) => {
       const v = (facts?.[k as keyof PitchFacts] ?? "").trim();

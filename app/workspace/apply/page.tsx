@@ -12,7 +12,9 @@ import {
   DRAFT_BATCH,
   fallbackAnswer,
   finalTasks,
+  countedApplications,
   FREE_APPLICATION_LIMIT,
+  PRO_APPLICATIONS_A_MONTH,
   newApplication,
   progressOf,
   rid,
@@ -44,15 +46,18 @@ const TASK_ICON: Record<TaskKind, string> = { document: "📄", video: "🎥", e
 
 export default function ApplyPage() {
   const { ws, update, ready, isPro, openUpgrade } = useWorkspace();
+  const { say } = usePartner();
   const [openId, setOpenId] = useState<string | null>(null);
   const handled = useRef(false);
   const apps = ws.applications ?? [];
 
-  const canStartAnother = isPro || apps.length < FREE_APPLICATION_LIMIT;
+  const used = countedApplications(apps, isPro ? "pro" : "free");
+  const canStartAnother = used < (isPro ? PRO_APPLICATIONS_A_MONTH : FREE_APPLICATION_LIMIT);
 
   const start = (init: Partial<Application>) => {
     if (!canStartAnother) {
-      openUpgrade(`The free plan covers ${FREE_APPLICATION_LIMIT} application from start to finish. Go Pro to work on as many grants as you like.`);
+      if (isPro) say(`Pro covers ${PRO_APPLICATIONS_A_MONTH} new applications every 30 days, and you've started ${PRO_APPLICATIONS_A_MONTH}. Keep going on those; a new one opens up as the oldest passes 30 days.`);
+      else openUpgrade(`The free plan covers ${FREE_APPLICATION_LIMIT} application from start to finish. Go Pro for up to ${PRO_APPLICATIONS_A_MONTH} a month.`);
       return;
     }
     const a = newApplication(init);
@@ -97,7 +102,7 @@ export default function ApplyPage() {
         title="Grant applications, drafted for you"
         note={<>Pick a grant, give me its questions, and I&apos;ll draft every answer from your profile. I&apos;ll tell you what&apos;s missing and how to get it, and list what to have ready. You paste the answers into the real form and press submit: funders want it from you, signed in as you.</>}
       />
-      <StartCard targets={ws.targets.filter(isApplyable)} apps={apps} onStart={start} locked={!canStartAnother} isPro={isPro} />
+      <StartCard targets={ws.targets.filter(isApplyable)} apps={apps} onStart={start} locked={!canStartAnother} isPro={isPro} used={used} />
 
       {apps.length > 0 && (
         <div className="mt-8 space-y-3">
@@ -139,14 +144,18 @@ function fromTarget(t: Target): Partial<Application> {
   };
 }
 
-function StartCard({ targets, apps, onStart, locked, isPro }: { targets: Target[]; apps: Application[]; onStart: (a: Partial<Application>) => void; locked: boolean; isPro: boolean }) {
+function StartCard({ targets, apps, onStart, locked, isPro, used }: { targets: Target[]; apps: Application[]; onStart: (a: Partial<Application>) => void; locked: boolean; isPro: boolean; used: number }) {
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const fresh = targets.filter((t) => !apps.some((a) => a.targetId === t.id));
   return (
     <div className="card p-5 sm:p-6">
       <h2 className="font-display text-xl font-semibold">Start an application</h2>
-      {!isPro && <p className="mt-1 text-sm text-ink-400">Free covers {FREE_APPLICATION_LIMIT} application, start to finish. Pro: as many as you like.</p>}
+      <p className="mt-1 text-sm text-ink-400">
+        {isPro
+          ? `Pro covers ${PRO_APPLICATIONS_A_MONTH} new applications every 30 days. You've started ${used}.`
+          : `Free covers ${FREE_APPLICATION_LIMIT} application, start to finish. Pro: up to ${PRO_APPLICATIONS_A_MONTH} a month.`}
+      </p>
       {fresh.length > 0 && (
         <div className="mt-4">
           <p className="text-sm font-medium">From your Who fits list</p>
@@ -178,7 +187,7 @@ function StartCard({ targets, apps, onStart, locked, isPro }: { targets: Target[
           <input className="input mt-1.5" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" inputMode="url" maxLength={1000} />
         </label>
         <button className="btn-primary self-end" disabled={!name.trim()}>
-          {locked ? "Upgrade to start another" : "Start"}
+          {locked ? (isPro ? "Monthly limit reached" : "Upgrade to start another") : "Start"}
         </button>
       </form>
     </div>

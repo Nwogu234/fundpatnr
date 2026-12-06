@@ -6,8 +6,25 @@ import type { Application, AppQuestion, AppTask, Intake, CompanyProfile } from "
  * on the funder's own site (forms need their login, their signature and their judgement).
  */
 
-/** Free founders get one application, start to finish. Pro: as many as they like. */
-export const FREE_APPLICATION_LIMIT = 1;
+/**
+ * How much "Apply with me" each plan gets. Change the numbers here and nowhere else:
+ * the server enforces them and the page reads them for its copy.
+ *   applications: new applications started (free: ever, pro: in the last 30 days)
+ *   improves: "Improve" rewrites in the last 30 days, across all applications
+ */
+export const APPLY_LIMITS = {
+  free: { applications: 1, window: "ever", improves: 15 },
+  pro: { applications: 5, window: "month", improves: 100 },
+} as const;
+export const FREE_APPLICATION_LIMIT = APPLY_LIMITS.free.applications;
+export const PRO_APPLICATIONS_A_MONTH = APPLY_LIMITS.pro.applications;
+
+/** Applications that count towards a plan's limit right now. */
+export function countedApplications(apps: { createdAt: string }[], plan: "free" | "pro"): number {
+  if (APPLY_LIMITS[plan].window === "ever") return apps.length;
+  const since = Date.now() - 30 * 86_400_000;
+  return apps.filter((a) => new Date(a.createdAt).getTime() >= since).length;
+}
 /** Questions drafted per Claude call, so each call stays well inside the time limit. */
 export const DRAFT_BATCH = 8;
 export const MAX_QUESTIONS = 60;

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { aiGate, logAi } from "@/lib/ai-gate";
-import { DRAFT_BATCH, FREE_APPLICATION_LIMIT } from "@/lib/apply";
+import { APPLY_LIMITS, DRAFT_BATCH } from "@/lib/apply";
 import { aiDraftAnswers, aiImprove, aiReadForm, aiVideoScript, type DraftContext, type DraftIn } from "@/lib/apply-ai";
 import { requireWorkspace, type WorkspaceAccess } from "@/lib/auth";
 import { readPage } from "@/lib/funding/reader";
@@ -14,20 +14,25 @@ type Auth = Extract<WorkspaceAccess, { mode: "auth" }>;
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
 
-/** Free covers one application (by its id): reading, drafting, rewrites and the video script for it. */
+/**
+ * Each plan covers a number of applications (by id): reading, drafting and the video script for each.
+ * Free counts every application ever started; Pro counts those started in the last 30 days.
+ * An application already started keeps working after the limit is reached.
+ */
 async function claim(access: Auth, key: string): Promise<NextResponse | null> {
-  if (access.plan === "pro") {
-    await access.db.query(`insert into applications_used (workspace_id, app_key) values ($1, $2) on conflict do nothing`, [access.workspaceId, key]);
-    return null;
-  }
+  const lim = APPLY_LIMITS[access.plan];
   const { rows } = await access.db.query<{ mine: boolean; others: number }>(
-    `select bool_or(app_key = $2) as mine, count(*) filter (where app_key <> $2)::int as others from applications_used where workspace_id = $1`,
-    [access.workspaceId, key],
+    `select coalesce(bool_or(app_key = $2), false) as mine,
+            count(*) filter (where app_key <> $2 and ($3::boolean or created_at >= now() - interval '30 days'))::int as others
+       from applications_used where workspace_id = $1`,
+    [access.workspaceId, key, lim.window === "ever"],
   );
-  if (!rows[0]?.mine && (rows[0]?.others ?? 0) >= FREE_APPLICATION_LIMIT) {
+  if (!rows[0]?.mine && (rows[0]?.others ?? 0) >= lim.applications) {
     return NextResponse.json(
-      { upgrade: true, error: `The free plan covers ${FREE_APPLICATION_LIMIT} application from start to finish. Upgrade to Pro to work on as many as you like.` },
-      { status: 402 },
+      access.plan === "pro"
+        ? { error: `Pro covers ${lim.applications} new applications every 30 days, and you've started ${lim.applications}. You can keep working on those; a new one opens up as the oldest passes 30 days.` }
+        : { upgrade: true, error: `The free plan covers ${lim.applications} application from start to finish. Upgrade to Pro for up to ${APPLY_LIMITS.pro.applications} a month.` },
+      { status: access.plan === "pro" ? 429 : 402 },
     );
   }
   await access.db.query(`insert into applications_used (workspace_id, app_key) values ($1, $2) on conflict do nothing`, [access.workspaceId, key]);
@@ -139,6 +144,17 @@ export async function POST(req: NextRequest) {
   if (body.kind === "improve") {
     const q = readQuestion(body.question);
     if (!q || !q.answer.trim()) return NextResponse.json({ error: "Which answer?" }, { status: 400 });
+    const { rows } = await access.db.query<{ n: number }>(
+      `select count(*)::int as n from ai_runs where workspace_id = $1 and kind = 'apply_improve' and created_at >= now() - interval '30 days'`,
+      [access.workspaceId],
+    );
+    const cap = APPLY_LIMITS[access.plan].improves;
+    if ((rows[0]?.n ?? 0) >= cap) {
+      return NextResponse.json(
+        { error: `That's ${cap} rewrites this month, the most your plan covers. You can still edit any answer by hand.` },
+        { status: 429 },
+      );
+    }
     const answer = await aiImprove(ctx, q, str(body.instruction, 300));
     await logAi(access, "apply_improve", !!answer);
     if (!answer) return NextResponse.json({ error: "I couldn't rewrite that one inside its limit. Try again, or edit it by hand." }, { status: 502 });

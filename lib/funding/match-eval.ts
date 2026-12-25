@@ -9,7 +9,10 @@ import { rankTargets } from "../matching";
 import type { Intake, Target } from "../types";
 import { loadCandidates, moveCodesFor, placesFor, wouldMoveFor } from "./candidates";
 import type { Queryable } from "./db";
+import { extractPage } from "./extract";
 import { judgeAndRank } from "./judge";
+import { cachedSearch, pickPages, planHunt, planQuick, QUICK_PAGES } from "./live-scout";
+import { readPage } from "./reader";
 
 export type EvalProfile = { id: string; title: string; intake: Intake; niche: string; story?: string; workspaceId?: string };
 
@@ -51,6 +54,16 @@ export const EVAL_PROFILES: EvalProfile[] = [
     id: "uk-mover", title: "UK software startup, sole trader, would move abroad",
     intake: intake({ companyName: "Shiftwise", building: "Scheduling software for small care homes, so managers can fill shifts in minutes; care homes pay a monthly fee.", stage: "prototype", status: "sole_trader", location: "Birmingham, United Kingdom", ask: 60000, spend: "Finishing the product and a pilot with 5 care homes", moveTo: "Europe or Latin America" }),
     niche: "B2B SaaS: staff scheduling for small care homes",
+  },
+  {
+    id: "uk-bakery", title: "UK sourdough bakery, Ltd, selling",
+    intake: intake({ companyName: "Crumb & Co", building: "A neighbourhood sourdough bakery that sells bread and cakes from a small shop and supplies local cafes.", stage: "revenue", status: "uk_ltd", location: "Sheffield, United Kingdom", ask: 25000, spend: "A second oven and an apprentice baker" }),
+    niche: "independent sourdough bakery with a shop, supplying local cafes",
+  },
+  {
+    id: "ng-sport", title: "Nigerian girls' football academy, live",
+    intake: intake({ companyName: "Bright Boots", building: "A football academy in Lagos that trains girls aged 8 to 16, paid for by monthly fees and local sponsors.", stage: "live", status: "global", location: "Lagos, Nigeria", ask: 30000, spend: "A pitch lease, coaches and kit" }),
+    niche: "grassroots sports business: girls' football academy in Lagos funded by fees and sponsors",
   },
 ];
 
@@ -116,4 +129,51 @@ export async function runEval(q: Queryable, p: EvalProfile, timeoutMs: number): 
     judgedAll: outcome.results.filter((t) => t.judged).map((t) => `${t.match} ${t.name} [${t.label}${t.eligible === "after_incorporating" ? ", needs company" : ""}]: ${t.fitNotes?.[0] ?? ""}`),
     checks: c, pass: c.every((x) => x.pass),
   };
+}
+
+/**
+ * Times the quick first look for one profile with real searches, pages and Claude, and shows what
+ * a founder would see first. Offers aren't saved; the searches are, as any search is.
+ */
+export async function runQuickEval(q: Queryable, p: EvalProfile) {
+  const started = Date.now();
+  const plan = await planQuick(p.intake);
+  const plannedMs = Date.now() - started;
+  const searched = await Promise.all(plan.searches.map(async (s) => ({ s, r: await cachedSearch(q, s) })));
+  const searchedMs = Date.now() - started;
+  const urls = [...new Set(searched.flatMap(({ r }) => pickPages(r.hits, QUICK_PAGES)))];
+  const stopAt = Date.now() + 14_000 - (searchedMs - plannedMs);
+  const pages = await Promise.all(urls.map((url) => Promise.race([
+    (async () => {
+      const page = await readPage(q, url).catch(() => null);
+      if (!page) return { url, offers: [] as Target[], note: "couldn't be fetched" };
+      const found = await extractPage(url, page.text).catch((e: Error) => e);
+      if (found instanceof Error) return { url, offers: [] as Target[], note: found.message };
+      const offers = found.offers.filter((o) => o.open_to_startups !== false && o.kind === "programme" && (!o.deadline || o.deadline >= new Date().toISOString().slice(0, 10))).map((o, i): Target => ({
+        id: `quick-${url}-${i}`, kind: "grant", label: o.category, category: o.category, places: o.countries, name: o.name, org: o.funder_name ?? "",
+        chequeMin: o.amount_min ?? 0, chequeMax: o.amount_max ?? 0, stages: ["idea", "prototype", "live", "revenue"], sectors: o.sectors.length ? o.sectors : ["generalist"],
+        requiresUkLtd: false, seis: false, channel: "Application Portal", contact: url, thesis: `${o.summary} ${o.who_can_apply ?? ""}`, timing: o.deadline ? `Closes ${o.deadline}` : "",
+        illustrative: false, source: "live", sourceUrl: url, foundForYou: true,
+      }));
+      return { url, offers, note: `${found.offers.length} offers, ${offers.length} open now to a business like this` };
+    })(),
+    new Promise<{ url: string; offers: Target[]; note: string }>((r) => setTimeout(() => r({ url, offers: [], note: "too slow, left out" }), Math.max(0, stopAt - Date.now()))),
+  ])));
+  const readMs = Date.now() - started;
+  const outcome = await judgeAndRank(q, {
+    workspaceId: "00000000-0000-0000-0000-000000000000", profileKey: `eval:${p.id}`, intake: p.intake, niche: null, story: "", allowAi: true, timeoutMs: 25_000, dryRun: true, screen: false,
+  }, pages.flatMap((x) => x.offers).slice(0, 20));
+  return {
+    profile: p.id, title: p.title, kind: plan.kind, tags: plan.tags, searches: searched.map(({ s, r }) => ({ query: s.query, hits: r.hits.length, saved: !!r.cached, error: r.error })),
+    pages: pages.map((x) => ({ url: x.url, note: x.note })),
+    shownFirst: outcome.results.filter((t) => t.judged && (t.match ?? 0) >= 40).slice(0, 5).map((t) => ({ name: t.name, org: t.org, label: t.label, match: t.match, eligible: t.eligible, why: t.fitNotes?.[0], timing: t.timing, url: t.sourceUrl })),
+    ms: { planned: plannedMs, searched: searchedMs, read: readMs, total: Date.now() - started },
+  };
+}
+
+/** The full search plan Claude writes for one profile. Runs none of it. */
+export async function runPlanEval(p: EvalProfile) {
+  const started = Date.now();
+  const plan = await planHunt(p.intake, p.story ?? "");
+  return { profile: p.id, niche: plan.niche, tags: plan.tags, ms: Date.now() - started, searches: plan.searches.map((s) => `${s.lane}: ${s.query}`) };
 }

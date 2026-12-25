@@ -229,11 +229,11 @@ export type JudgeOutcome = { results: Target[]; judged: number; judgedNow: numbe
 /**
  * Ranks rule-scored candidates with Claude. `ranked` must already be sorted by the rule score.
  * When Claude can't run (`allowAi` false, or it fails), saved judgements still apply and the
- * rest keep a capped rule score.
+ * rest keep a capped rule score. `screen: false` skips the quick screening step, for short lists.
  */
 export async function judgeAndRank(
   q: Queryable,
-  opts: { workspaceId: string; profileKey: string; intake: Intake; niche: string | null; story: string; allowAi: boolean; timeoutMs: number; dryRun?: boolean },
+  opts: { workspaceId: string; profileKey: string; intake: Intake; niche: string | null; story: string; allowAi: boolean; timeoutMs: number; dryRun?: boolean; screen?: boolean },
   ranked: Target[],
 ): Promise<JudgeOutcome> {
   // A dry run (the match test set) neither reads nor saves judgements.
@@ -243,7 +243,7 @@ export async function judgeAndRank(
   let judgedNow = 0;
   // 1. Haiku screens candidates it hasn't seen, so the shortlist isn't picked by keywords.
   const unscreened = ranked.filter((t) => !saved.has(t.id) && !screens.has(t.id)).slice(0, SCREEN_LIMIT);
-  if (opts.allowAi && unscreened.length && opts.timeoutMs > 15_000) {
+  if (opts.allowAi && opts.screen !== false && unscreened.length && opts.timeoutMs > 15_000) {
     const founder = `${founderBlock(opts.intake)}${opts.niche ? `\n<niche>${opts.niche}</niche>` : ""}`;
     const batches: Target[][] = [];
     for (let i = 0; i < unscreened.length; i += SCREEN_BATCH) batches.push(unscreened.slice(i, i + SCREEN_BATCH));

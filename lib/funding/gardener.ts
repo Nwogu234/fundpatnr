@@ -30,13 +30,13 @@ const PLACES = ["United Kingdom", "United States", "Nigeria", "Saudi Arabia", "K
   "Chile", "Brazil", "Mexico", "Colombia", "Argentina", "Latin America", "Singapore", "Indonesia", "Pakistan", "Australia", "Southeast Asia", "global"];
 /** What to look for in each place. Grants and other money that takes no equity come first and make up most of it. */
 const ASKS = [
-  { q: "startup grant open applications for founders in", objective: "Find official pages of open grant programmes that early-stage founders can apply to; skip news roundups; pull amount, eligibility country, deadline and how to apply.", official: true },
+  { q: "small business and startup grant open applications in", objective: "Find official pages of open grant programmes that founders and small businesses can apply to; skip news roundups; pull amount, eligibility country, deadline and how to apply.", official: true },
   { q: "innovation agency funding call open to small companies in", objective: "Find an innovation agency's or ministry's own page for a call that a small company can apply to alone; skip calls for universities or large consortia; pull amount, who can apply, deadline and the application link.", official: true },
-  { q: "foundation or corporate equity-free grant for startups, open call,", objective: "Find foundations' and companies' own pages offering grants or equity-free money to startups; skip roundups and closed calls; pull amount, who can apply, what the funder cares about, past winners and deadline.", official: true },
+  { q: "foundation or corporate grant for small businesses and startups, open call,", objective: "Find foundations' and companies' own pages offering grants or equity-free money to small businesses and startups; skip roundups and closed calls; pull amount, who can apply, what the funder cares about, past winners and deadline.", official: true },
   { q: "grants for women, young or underrepresented founders in", objective: "Find official pages of grants and awards reserved for women, young, migrant, disabled or minority founders; pull amount, who can apply, deadline and application link.", official: true },
-  { q: "city or regional grant for new businesses and startups in", objective: "Find city, state or regional government pages with grants or vouchers for new businesses; pull amount, area covered, who can apply and how.", official: true },
+  { q: "city or regional grant for new and small businesses in", objective: "Find city, state or regional government pages with grants or vouchers for new businesses; pull amount, area covered, who can apply and how.", official: true },
   { q: "equity-free startup programme for international founders who relocate, with visa, in", objective: "Find official government-backed accelerators and startup programmes that give foreign founders equity-free money and a visa or residence permit to move there; pull amount, equity taken, country to move to, visa, how often it opens, deadline and the application link.", official: true },
-  { q: "startup pitch competition prize money", objective: "Find pitch competitions and prizes for startups with open entries; pull prize amount, eligibility, deadline and entry link." },
+  { q: "small business awards and pitch competition prize money", objective: "Find pitch competitions and prizes for small businesses and startups with open entries; pull prize amount, eligibility, deadline and entry link." },
   { q: "startup accelerator applications open", objective: "Find accelerator programmes' own pages with open applications; pull investment amount, equity taken, deadline, countries and the application link.", official: true },
   { q: "government startup loan or development finance for small businesses in", objective: "Find official government or development-bank finance schemes for startups; pull amount, terms, eligibility and how to apply.", official: true },
   { q: "pre-seed angel investors and angel networks investing in startups in", objective: "Find angel networks and angel investors' own pages showing what they invest in; skip listicles; pull cheque size, sectors, countries and how to pitch." },
@@ -58,21 +58,35 @@ const RELOCATION_SEEDS = [
 /** Discovery pauses while this many pages are already waiting to be read, so reading keeps up. */
 const MAX_WAITING_PAGES = 150;
 
+/**
+ * Kinds of business searched for by name, so the database isn't only technology. A general grant
+ * search ranks startup money first; naming the trade is what finds its own funders.
+ */
+const INDUSTRIES = ["food and drink producers", "restaurants, cafes and street food", "sports clubs and sports businesses", "farming and rural businesses", "fashion and clothing makers", "hair, beauty and wellness businesses",
+  "music, film and creative businesses", "crafts and makers", "tourism and hospitality businesses", "independent shops", "construction and skilled trades", "small manufacturers", "childcare and education businesses", "health and social care businesses", "social enterprises"];
+
 /** Searches run once for every niche a founder has searched in, so the next founder in that niche finds it all saved. */
 const NICHE_ASKS = [
   { q: (t: string) => `${t} startup raises pre-seed or seed round led by`, objective: (t: string) => `Find news of ${t} startups raising pre-seed or seed money that names the investors.` },
   { q: (t: string) => `angel investors and venture funds investing in ${t} startups`, objective: (t: string) => `Find angels' and funds' own pages showing they invest in ${t}; pull cheque size, stage, countries and how to pitch.` },
-  { q: (t: string) => `${PREFER_OFFICIAL} grants and competitions for ${t} startups`, objective: (t: string) => `Find official grant, prize and challenge pages open to ${t} startups; pull amount, eligibility, deadline and link.` },
+  { q: (t: string) => `${PREFER_OFFICIAL} grants and competitions for ${t} businesses`, objective: (t: string) => `Find official grant, prize and challenge pages open to ${t} businesses, new or small; pull amount, eligibility, deadline and link.` },
 ];
 
 export function discoveryJobs(day: number): { key: string; query: string; objective: string }[] {
-  // 11 asks x 28 places = 308 searches; 24 a day covers everything in about 13 days.
-  // Place by place, so every day has a mix of asks instead of days of one kind.
-  const all = PLACES.flatMap((p) => ASKS.map((a) => ({ a, p })));
-  return Array.from({ length: 24 }, (_, i) => all[(day * 24 + i) % all.length]).map(({ a, p }) => ({
-    key: `discover:${day}:${a.q} ${p}`,
-    query: `${a.official ? PREFER_OFFICIAL + " " : ""}${a.q} ${p}`,
-    objective: a.objective,
+  // Place by place, so every day has a mix of asks instead of days of one kind. 24 searches a day:
+  // 14 general ones (11 asks x 28 places, about 22 days) and 10 for named kinds of business
+  // (15 kinds x 28 places, about 42 days).
+  const general = PLACES.flatMap((p) => ASKS.map((a) => ({ q: `${a.q} ${p}`, objective: a.objective, official: !!a.official })));
+  const byIndustry = PLACES.flatMap((p) => INDUSTRIES.map((n) => ({
+    q: `grants, awards and funding for ${n} in ${p}`,
+    objective: `Find official pages of grants, prizes and other funding that ${n} can apply to; skip news, roundups and closed calls; pull amount, who can apply, what the funder cares about, deadline and how to apply.`,
+    official: true,
+  })));
+  const slice = <T,>(all: T[], n: number) => Array.from({ length: n }, (_, i) => all[(day * n + i) % all.length]);
+  return [...slice(general, 14), ...slice(byIndustry, 10)].map(({ q, objective, official }) => ({
+    key: `discover:${day}:${q}`,
+    query: `${official ? PREFER_OFFICIAL + " " : ""}${q}`,
+    objective,
   }));
 }
 
@@ -125,17 +139,17 @@ async function runJob(q: Queryable, job: Job, log: (m: string) => void): Promise
     log(`${r.read ? "read" : "skip"} ${p.url}: ${r.offers} offers, ${r.deals} investors from deals`);
     return;
   }
-  if (job.kind === RADAR_JOB) {
-    await runRadarJob(q, job);
-    log(`radar find ${p.leadId} checked`);
-    return;
-  }
   if (job.kind === "read_list") {
     log(`list ${p.name}: ${await readList(q, p.name)}`);
     return;
   }
   if (job.kind === "requeue_lost_reads") {
     log(`queued ${await requeueLostReads(q)} pages that were fetched but never read`);
+    return;
+  }
+  if (job.kind === RADAR_JOB) {
+    await runRadarJob(q, job);
+    log(`radar find ${p.leadId} checked`);
     return;
   }
   if (job.kind === "enrich_funder") {

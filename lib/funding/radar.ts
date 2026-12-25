@@ -2,9 +2,13 @@
  * Checks what the social media radar found before any founder can see it.
  * A social post is only ever a lead. Nothing from the post itself is saved as funding:
  *   1. FundPatnr searches the web for the programme itself.
- *   2. The funder's site must turn up in that search too, so a made-up "grant" site
- *      in a post isn't enough. If it doesn't, the find is left out, unless the search
- *      turns up the programme's real page.
+ *   2. The funder's site must turn up in that search too, or in a second search for the
+ *      funder itself, so a made-up "grant" site in a post isn't enough. If it doesn't, the
+ *      find is left out, unless the search turns up a page on the funder's own site.
+ *      Listings and news sites that write about the programme don't count as the page to read.
+ *      A small funder may turn up in neither search. Its site is then trusted only if its
+ *      address is the funder's exact name, another site writes about the programme, and no
+ *      other site with that name turned up (which would point to a lookalike).
  *   3. The funder's own page is read like any other page, and only what it says is saved.
  * FundPatnr never opens Facebook, Instagram or Threads.
  */
@@ -43,19 +47,31 @@ export function sameSite(a: string, b: string): boolean {
 
 const COMMON = new Set(["the", "and", "for", "of", "in", "to", "a", "de", "la", "grant", "grants", "fund", "funding", "programme", "program", "startup", "startups", "award", "awards", "prize", "competition", "accelerator", "challenge", "business", "founders"]);
 
-/** The first search result that is clearly about this programme, by the distinctive words in its name. */
-export function pageFor(name: string, hits: SearchHit[]): string | null {
-  const words = [...new Set(name.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N} ]+/gu, " ").split(/\s+/))]
-    .filter((w) => w.length > 1 && !COMMON.has(w) && !/^20\d\d$/.test(w));
-  if (!words.length) return null;
-  for (const h of hits) {
-    const [url] = pickPages([h], 1);
-    if (!isOfficialLink(url ?? null)) continue;
-    const about = `${h.title ?? ""} ${h.url}`.toLowerCase().normalize("NFKD");
-    if (words.filter((w) => about.includes(w)).length / words.length >= 0.6) return url;
-  }
-  return null;
+const wordsOf = (text: string) => [...new Set(text.toLowerCase().normalize("NFKD").replace(/\p{M}+/gu, "").replace(/[^\p{L}\p{N} ]+/gu, " ").split(/\s+/))].filter(Boolean);
+
+/**
+ * True when a site's address carries the funder's whole name, such as bayer-foundation.com for
+ * Bayer Foundation. A listing or news site about the funder doesn't.
+ */
+export function isFundersSite(url: string, funder: string | null): boolean {
+  const name = wordsOf(funder ?? "").filter((w) => !["the", "and", "of", "for", "de", "la"].includes(w)).join("");
+  return name.length >= 4 && hostOf(url).split(".").some((part) => part.replace(/-/g, "") === name);
 }
+
+/** The search results that are clearly about this programme, by the distinctive words in its name. */
+function pagesAbout(name: string, hits: SearchHit[]): string[] {
+  const words = wordsOf(name).filter((w) => w.length > 1 && !COMMON.has(w) && !/^20\d\d$/.test(w));
+  if (!words.length) return [];
+  return hits.flatMap((h) => {
+    const [url] = pickPages([h], 1);
+    const about = `${h.title ?? ""} ${h.url}`.toLowerCase().normalize("NFKD");
+    return isOfficialLink(url ?? null) && words.filter((w) => about.includes(w)).length / words.length >= 0.6 ? [url] : [];
+  });
+}
+
+/** The first search result about this programme that is on the funder's own site. */
+export const pageFor = (name: string, funder: string | null, hits: SearchHit[]): string | null =>
+  pagesAbout(name, hits).find((url) => isFundersSite(url, funder)) ?? null;
 
 /** Saves Muse's finds and queues a check for each. A programme already sent in the last 60 days is skipped. */
 export async function addFinds(q: Queryable, finds: Find[]): Promise<{ added: number; repeats: number }> {
@@ -108,8 +124,19 @@ export async function checkLead(q: Queryable, id: number): Promise<LeadStatus | 
   if (!hits.length && error) throw new Error(error);
   // The link from the post counts only if our own search also finds that site.
   const given = lead.official_url;
-  const confirmed = given && pickPages(hits, 10).some((h) => sameSite(h, given));
-  const url = confirmed ? given : pageFor(lead.name, hits);
+  const turnsUp = (list: SearchHit[]) => !!given && pickPages(list, 10).some((h) => sameSite(h, given));
+  let confirmed = turnsUp(hits);
+  if (given && !confirmed && lead.funder) {
+    // Listings often crowd out the funder in a search for the programme, so look for the funder too.
+    const second = await cachedSearch(q, {
+      query: `${PREFER_OFFICIAL} ${lead.funder} official website`,
+      objective: `Find the official website of ${lead.funder}, the organisation that runs "${lead.name}". Skip news, listings and directories.`,
+    }, 0.5);
+    if (!second.hits.length && second.error) throw new Error(second.error);
+    const lookalike = pickPages([...hits, ...second.hits], 40).some((u) => isFundersSite(u, lead.funder) && !sameSite(u, given));
+    confirmed = turnsUp(second.hits) || (isFundersSite(given, lead.funder) && !lookalike && pagesAbout(lead.name, hits).length > 0);
+  }
+  const url = confirmed ? given : pageFor(lead.name, lead.funder, hits);
   if (!url) {
     await settle(q, id, "nothing", given ? `My own search didn't turn up ${hostOf(given)}, so I didn't trust it.` : "I couldn't find a page for it on a funder's own website.");
     return "nothing";

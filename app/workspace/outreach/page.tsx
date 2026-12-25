@@ -3,27 +3,11 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePartner } from "@/components/partner";
-import { CopyButton, EmptyState, Loading, LockIcon, ModeBadge, PageHeader } from "@/components/ui";
+import { CopyButton, EmptyState, HowItWorks, Loading, PageHeader } from "@/components/ui";
+import { contactUrl, EMAIL_RE, reachOf, splitOutreach } from "@/lib/reach";
 import { useWorkspace } from "@/lib/store";
-import { unfilled } from "@/lib/templates";
-import type { OutreachItem, OutreachReply, OutreachStatus, ReplyLabel } from "@/lib/types";
-
-const PIPELINE: OutreachStatus[] = ["Draft", "Queued", "Sent / Applied", "Reply / Meeting"];
-const STATUS_TONE: Record<OutreachStatus, string> = {
-  Draft: "bg-ink-50 text-ink-600",
-  Queued: "bg-white text-ink-600 ring-1 ring-ink-200",
-  "Sent / Applied": "bg-mint-50 text-mint-700",
-  "Reply / Meeting": "bg-mint text-white",
-};
-
-function readiness(o: OutreachItem) {
-  const gaps = unfilled(`${o.subject}\n${o.body}`);
-  const problems: string[] = [];
-  if (!o.contact) problems.push("add who it goes to");
-  if (gaps.length) problems.push(`fill ${gaps.length} gap${gaps.length > 1 ? "s" : ""}`);
-  if (o.body.trim().length < 40) problems.push("write a bit more");
-  return { ready: problems.length === 0, problems, gaps };
-}
+import { draftForTarget, TEMPLATES, unfilled } from "@/lib/templates";
+import type { OutreachItem, OutreachReply, OutreachStatus, ReplyLabel, Target } from "@/lib/types";
 
 const REPLY_LABEL: Record<ReplyLabel, string> = {
   interested: "Interested",
@@ -36,25 +20,45 @@ const REPLY_LABEL: Record<ReplyLabel, string> = {
   other: "Replied",
 };
 
-const isEmail = (o: OutreachItem) => o.channel === "Direct Cold Email" && o.kind !== "grant";
+const FOLLOW_UP_DAYS = 7;
+const DAY = 86_400_000;
 
 type Mailer = "gmail" | "outlook" | "mailto";
+type Group = "replied" | "todo" | "waiting" | "closed";
 
-function canDispatch(o: OutreachItem) {
-  return o.status === "Draft" && readiness(o).ready && (o.mode === "autopilot" || o.approved);
+/** Whose move it is: that decides where a message sits on the page. */
+function groupOf(o: OutreachItem): Group {
+  if (o.status === "Reply / Meeting") return o.reply?.label === "pass" || o.reply?.label === "opt_out" ? "closed" : "replied";
+  return o.status === "Sent / Applied" ? "waiting" : "todo";
 }
 
+/** What's left to do before a message can go. */
+function checks(o: OutreachItem) {
+  const gaps = unfilled(`${o.subject}\n${o.body}`);
+  const problems: string[] = [];
+  if (reachOf(o) === "email" && !EMAIL_RE.test(o.contact.trim())) problems.push("add their email address");
+  if (gaps.length) problems.push(`fill ${gaps.length} gap${gaps.length > 1 ? "s" : ""}`);
+  if (o.body.trim().length < 40) problems.push("write a bit more");
+  return { ready: problems.length === 0, problems, gaps };
+}
+
+// A sent message can't be edited, so its last change is when it went out.
+const daysSince = (o: OutreachItem) => Math.max(0, Math.floor((Date.now() - new Date(o.updatedAt).getTime()) / DAY));
+const ago = (n: number) => (n === 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`);
+
+const GROUPS: { id: Group; title: string; hint: string }[] = [
+  { id: "replied", title: "They replied", hint: "Answer these first, from your own inbox." },
+  { id: "todo", title: "Your turn", hint: "Check each message, then send it." },
+  { id: "waiting", title: "Waiting to hear back", hint: "Nothing to do yet, unless I say so." },
+  { id: "closed", title: "Closed", hint: "They said no. That's useful too: it frees you up for the next one." },
+];
+
 export default function OutreachPage() {
-  const { ws, update, ready, isPro, openUpgrade, config } = useWorkspace();
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [launching, setLaunching] = useState(false);
-  const [result, setResult] = useState<string | null>(null);
+  const { ws, update, ready, config } = useWorkspace();
   const { celebrate, say } = usePartner();
-  const sendBtn = useRef<HTMLButtonElement>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [replyAddr, setReplyAddr] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [replyOpen, setReplyOpen] = useState<string | null>(null);
-  const [replyText, setReplyText] = useState("");
 
   useEffect(() => {
     if (!config.accounts) return;
@@ -65,31 +69,24 @@ export default function OutreachPage() {
   }, [config.accounts]);
 
   if (!ready) return <Loading />;
-  if (ws.outreach.length === 0)
-    return (
-      <EmptyState
-        title="Nobody to write to yet"
-        body="Add a few backers from Who fits and I'll draft the first message for each one: an email, a LinkedIn note or a grant application. You check it, then send."
-        action={<Link href="/workspace/scout" className="btn-primary">See who fits</Link>}
-      />
-    );
 
-  const items = ws.outreach;
-  const eligible = items.filter(canDispatch);
-  const counts = PIPELINE.map((s) => items.filter((o) => o.status === s).length);
-  const withGaps = items.filter((o) => o.status === "Draft" && !readiness(o).ready).length;
-  const waitingApproval = items.filter((o) => o.status === "Draft" && o.mode === "review" && readiness(o).ready && !o.approved).length;
+  const { people, forms } = splitOutreach(ws);
+  const by = (g: Group) => people.filter((o) => groupOf(o) === g);
+  const replied = by("replied").length;
+  const todo = by("todo");
+  const nudges = by("waiting").filter((o) => daysSince(o) >= FOLLOW_UP_DAYS).length;
+  const readyToSend = todo.filter((o) => o.status === "Draft" && checks(o).ready).length;
   const note =
-    counts[3] > 0
-      ? <>You&apos;ve got {counts[3] === 1 ? "a reply" : `${counts[3]} replies`}. Answer within a day and suggest two times. Momentum matters more than polish now.</>
-      : eligible.length > 0
-        ? <>{eligible.length} ready to go. Send in the morning, Tuesday to Thursday, if you can: that&apos;s when inboxes are kindest.</>
-        : waitingApproval > 0
-          ? <>{waitingApproval} draft{waitingApproval > 1 ? "s are" : " is"} filled in and waiting for your tick. Read it once out loud, then tick Approved.</>
-          : withGaps > 0
-            ? <>Each draft has a few [brackets] for things only you know, like a real number or a name. Open one, fill them in, and it&apos;s ready.</>
-            : counts[2] > 0
-              ? <>All sent. If you hear nothing in 7 days, use the follow-up in your Pitch pack. One polite nudge is normal.</>
+    replied > 0
+      ? <>{replied === 1 ? "Someone has" : `${replied} people have`} replied. Answer within a day and suggest two times to talk.</>
+      : readyToSend > 0
+        ? <>{readyToSend === 1 ? "One message is" : `${readyToSend} messages are`} ready. Read {readyToSend === 1 ? "it" : "each one"} out loud once, then send.</>
+        : todo.length > 0
+          ? <>Your messages have a few [brackets] for things only you know, like a real number. Open one, fill them in, and it&apos;s ready to send.</>
+          : nudges > 0
+            ? <>{nudges === 1 ? "One person hasn't" : `${nudges} people haven't`} answered in a week. One polite follow-up is normal.</>
+            : people.length > 0
+              ? <>Nothing for you to do here right now. While you wait, write to someone else from <Link href="/workspace/scout" className="underline underline-offset-2">Who fits</Link>.</>
               : null;
 
   const patch = (id: string, p: Partial<OutreachItem>) =>
@@ -98,7 +95,7 @@ export default function OutreachPage() {
   /** Replaces one item with the server's copy (status, reply), keeping it in sync. */
   const fromServer = (item: OutreachItem) => update((w) => ({ ...w, outreach: w.outreach.map((o) => (o.id === item.id ? item : o)) }));
 
-  /** Opens the founder's own email with the draft filled in and a hidden Bcc to FundPatnr. */
+  /** Opens the founder's own email with the draft filled in and, when tracking is on, a hidden Bcc to FundPatnr. */
   async function sendFrom(o: OutreachItem, via: Mailer) {
     // Open the tab straight away, so the browser doesn't treat it as a pop-up.
     const tab = via === "mailto" ? null : window.open("about:blank", "_blank");
@@ -110,11 +107,11 @@ export default function OutreachPage() {
       const url = data.links[via];
       if (tab) tab.location.href = url;
       else window.location.href = url;
-      patch(o.id, { body: data.item?.body ?? o.body, status: data.item?.status ?? o.status, lastError: undefined });
+      patch(o.id, { body: data.item?.body ?? o.body, status: "Queued", lastError: undefined });
       say(
         data.tracked
-          ? "It's open in your email. Press Send there and I'll move it to Sent as soon as the hidden copy reaches me. Leave the Bcc line as it is."
-          : "It's open in your email. Press Send there, then tap \"I sent it\" so I can track it.",
+          ? "It's open in your email. Press Send there. I'll see the hidden copy arrive and mark it as sent."
+          : "It's open in your email. Press Send there, then come back and tell me it's gone.",
       );
     } catch (e) {
       tab?.close();
@@ -124,10 +121,18 @@ export default function OutreachPage() {
     }
   }
 
-  async function logReply(o: OutreachItem, action: "reply" | "sent", text = "") {
-    if (!config.accounts) {
-      if (action === "reply") patch(o.id, { status: "Reply / Meeting" });
-      else patch(o.id, { status: "Sent / Applied" });
+  async function log(o: OutreachItem, action: "reply" | "sent", text = "") {
+    const done = (item: OutreachItem) => {
+      if (action === "sent") return celebrate(`Sent to ${item.targetName}. Give it a week before you follow up.`);
+      const r = item.reply;
+      if (r?.label === "opt_out") say(`${o.targetName} asked not to be contacted. I've noted it, so I won't prepare another email to them.`);
+      else if (r?.label === "pass") say(`${o.targetName} passed. It happens to everyone. On to the next one.`);
+      else celebrate(r?.nextStep ? `${o.targetName} replied. ${r.nextStep}` : `${o.targetName} replied. Answer within a day.`, null, true);
+    };
+    // A draft's latest edits may not be saved on the server yet, so keep this browser's copy.
+    if (!config.accounts || (action === "sent" && o.status === "Draft")) {
+      patch(o.id, { status: action === "reply" ? "Reply / Meeting" : "Sent / Applied", lastError: undefined });
+      done(o);
       return;
     }
     setBusyId(o.id);
@@ -136,13 +141,7 @@ export default function OutreachPage() {
       const data = (await res.json()) as { item?: OutreachItem; error?: string };
       if (!res.ok || !data.item) throw new Error(data.error || `HTTP ${res.status}`);
       fromServer(data.item);
-      if (action === "reply") {
-        setReplyOpen(null);
-        setReplyText("");
-        const r = data.item.reply;
-        if (r?.label === "opt_out") say(`${o.targetName} asked not to be contacted. I've noted it, so they won't be drafted again.`);
-        else celebrate(r?.nextStep ? `${o.targetName} replied. ${r.nextStep}` : `${o.targetName} replied. That's the one that matters. Answer within a day.`, null, true);
-      }
+      done(data.item);
     } catch (e) {
       patch(o.id, { lastError: e instanceof Error ? e.message : "Couldn't save that" });
     } finally {
@@ -150,293 +149,331 @@ export default function OutreachPage() {
     }
   }
 
-  async function launch() {
-    if (!isPro) {
-      openUpgrade("Sending from FundPatnr is part of Pro. Your drafts are saved, so you can still copy them and send by hand.");
-      return;
-    }
-    if (eligible.length === 0) return;
-    setLaunching(true);
-    setResult(null);
-    const ids = new Set(eligible.map((o) => o.id));
-    update((w) => ({ ...w, outreach: w.outreach.map((o) => (ids.has(o.id) ? { ...o, status: "Queued", lastError: undefined } : o)) }));
-    try {
-      const res = await fetch("/api/outreach", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          workspaceId: ws.id,
-          plan: ws.plan,
-          founder: { name: ws.intake.founderName, company: ws.intake.companyName },
-          items: eligible,
-        }),
-      });
-      const data = (await res.json()) as { source?: string; results?: { id: string; status: OutreachStatus; error?: string }[]; error?: string };
-      if (!res.ok || !data.results) throw new Error(data.error || `HTTP ${res.status}`);
-      const map = new Map(data.results.map((r) => [r.id, r]));
-      const now = new Date().toISOString();
-      update((w) => ({
-        ...w,
-        outreach: w.outreach.map((o) => {
-          const r = map.get(o.id);
-          return r ? { ...o, status: r.status, lastError: r.error, updatedAt: now } : o;
-        }),
-      }));
-      const failed = data.results.filter((r) => r.error).length;
-      const firstError = data.results.find((r) => r.error)?.error;
-      setResult(
-        data.source === "live" && failed === data.results.length
-          ? `Nothing went out (${firstError}). Your drafts are back and ready to try again.`
-          : data.source === "live"
-          ? `Sent ${data.results.length - failed} to your sending service${failed ? `. ${failed} came back as drafts to try again` : ""}.`
-          : `Demo: ${data.results.length} marked as sent, but nothing left FundPatnr. Connect a sending service (OUTREACH_WEBHOOK_URL) to send for real.`,
-      );
-      const ok = data.results.length - failed;
-      if (ok > 0)
-        celebrate(
-          data.source === "live"
-            ? `${ok} on their way. That's the hard part done. I'll remind you to follow up in a week.`
-            : `${ok} marked as sent (demo). In the real thing, that's the hard part done.`,
-          sendBtn.current,
-          true,
-        );
-    } catch (e) {
-      update((w) => ({ ...w, outreach: w.outreach.map((o) => (ids.has(o.id) ? { ...o, status: "Draft", lastError: e instanceof Error ? e.message : "Failed" } : o)) }));
-      setResult("Nothing was sent. Your drafts are safe. Try again.");
-    } finally {
-      setLaunching(false);
-    }
-  }
-
   return (
     <div>
       <PageHeader
         eyebrow="Outreach"
-        title="Send it. Then see who replied."
+        title="Message investors"
         note={note}
-        actions={
-          <button ref={sendBtn} className="btn-primary" onClick={launch} disabled={launching || (isPro && eligible.length === 0)}>
-            {!isPro && <LockIcon />}
-            {launching ? "Sending…" : `Send ${eligible.length ? `${eligible.length} ready` : "ready drafts"}`}
-          </button>
-        }
+        actions={people.length > 0 && <Link href="/workspace/scout" className="btn-ghost">Add someone</Link>}
       >
-        Open a draft to edit it. Leave it on <strong className="font-medium text-ink">Review</strong> and tick Approved when you're happy, or switch to <strong className="font-medium text-ink">Auto-Pilot</strong> and it goes as soon as it has no gaps.
-        <div className="mt-3">
-          <ModeBadge live={config.outreachLive} liveLabel="Sending service connected" demoLabel="Demo: nothing is really sent" />
-        </div>
-        {replyAddr && (
-          <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-paper px-4 py-3 text-sm text-ink-600">
-            <span>
-              Got a reply? Forward it to <strong className="font-medium text-ink">{replyAddr}</strong> and I&apos;ll sort it and move it along.
-            </span>
-            <CopyButton text={replyAddr} label="Copy address" />
-          </div>
-        )}
+        For investors: angels, funds and networks. I write the first message, you send it from your own email, and this page shows who to chase and who replied. FundPatnr never sends anything for you.
       </PageHeader>
 
-      {result && <div className="anim-rise-sm mb-6 rounded-xl bg-mint-50 px-4 py-3 text-sm text-mint-700">{result}</div>}
+      <HowItWorks
+        open={!people.some((o) => groupOf(o) !== "todo")}
+        steps={[
+          { title: "I write the message", body: "Pick someone in Who fits. I draft a short note on why them, and mark the gaps only you can fill." },
+          { title: "You send it", body: "It opens in your own Gmail or Outlook, already filled in. If they don't list an email, I point you to their website or LinkedIn." },
+          { title: "They reply to you", body: "Answers land in your normal inbox. Tell me what they said here and I'll track it and suggest your next step." },
+        ]}
+        expect="The goal is a short call, not money straight away. Many people won't answer, and that's normal. A good call leads to your pitch, and a good pitch can lead to an offer."
+      />
 
-      <div className="stagger mb-8 grid grid-cols-2 gap-3 md:grid-cols-4">
-        {PIPELINE.map((s, i) => (
-          <div key={s} className={`card relative overflow-hidden p-5 ${i === 3 && counts[3] > 0 ? "border-mint" : ""}`} style={{ ["--i" as string]: i }}>
-            <p className="text-[13px] text-ink-400">{s}</p>
-            <p key={counts[i]} className="anim-bump mt-1 font-display text-4xl font-semibold tracking-tight">{counts[i]}</p>
-            <div className="absolute inset-x-0 bottom-0 h-[3px] bg-ink-50" aria-hidden>
-              <div className="h-full origin-left bg-mint transition-transform duration-700" style={{ transform: `scaleX(${items.length ? counts[i] / items.length : 0})`, transitionTimingFunction: "var(--ease-climb)" }} />
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <ul className="stagger space-y-3">
-        {items.map((o, idx) => {
-          const r = readiness(o);
-          const open = openId === o.id;
-          const isApp = o.kind === "grant" || o.channel === "Application Portal";
-          return (
-            <li key={o.id} className={`card overflow-hidden transition-shadow ${open ? "shadow-lift" : ""}`} style={{ ["--i" as string]: Math.min(idx, 8) }}>
-              <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-                <button className="group flex min-w-0 flex-1 items-start gap-3 text-left" onClick={() => setOpenId(open ? null : o.id)} aria-expanded={open}>
-                  <span className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full text-xs font-semibold ${isApp ? "bg-mint-50 text-mint-700" : "bg-ink-50 text-ink"}`}>
-                    {isApp ? "App" : o.channel === "Warm Intro / LinkedIn" ? "in" : "@"}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5 truncate font-medium">
-                      {o.targetName}
-                      <svg viewBox="0 0 20 20" className={`h-3.5 w-3.5 shrink-0 text-ink-300 transition-transform duration-300 group-hover:text-ink ${open ? "rotate-90" : ""}`} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m8 5 5 5-5 5" /></svg>
-                    </span>
-                    <span className="block truncate text-sm text-ink-400">
-                      {isApp ? "Application" : o.channel === "Warm Intro / LinkedIn" ? "LinkedIn note" : "Email"} · {o.targetOrg}
-                    </span>
-                  </span>
-                </button>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span key={String(r.ready)} className={`chip anim-pop ${r.ready ? "bg-mint-50 text-mint-700" : "bg-ink-50 text-ink-600"}`}>{r.ready ? "Ready" : "Has gaps"}</span>
-                  <span key={o.status} className={`chip anim-pop ${STATUS_TONE[o.status]}`}>{o.status}</span>
-                  <ModeToggle
-                    value={o.mode}
-                    onChange={(mode) => {
-                      if (mode === o.mode) return;
-                      patch(o.id, { mode });
-                      say(mode === "autopilot" ? "Auto-Pilot on. No tick needed: it goes with the next Send once its gaps are filled." : "Back to Review. I'll wait for your tick on this one.");
-                    }}
-                    disabled={o.status !== "Draft"}
-                  />
-                  {o.mode === "review" && o.status === "Draft" && (
-                    <label className="flex items-center gap-1.5 text-xs font-medium text-ink-600">
-                      <input
-                        type="checkbox"
-                        className="h-4 w-4 accent-[#10B981]"
-                        checked={o.approved}
-                        disabled={!r.ready}
-                        onChange={(e) => {
-                          patch(o.id, { approved: e.target.checked });
-                          if (e.target.checked) celebrate(`Approved. It goes when you press Send.`, e.currentTarget);
-                        }}
-                      />
-                      Approved
-                    </label>
-                  )}
-                </div>
-              </div>
-
-              {o.lastError && <p className="border-t border-ink-100 bg-rose-50 px-5 py-2 text-xs text-rose-700">Last try failed: {o.lastError}</p>}
-              {o.reply && <ReplyNote reply={o.reply} />}
-              {o.status === "Queued" && isEmail(o) && !o.lastError && (
-                <p className="border-t border-ink-100 bg-paper px-5 py-2 text-xs text-ink-600">
-                  Opened in your email. It moves to Sent once it goes out.{" "}
-                  <button className="font-medium text-ink underline underline-offset-4" disabled={busyId === o.id} onClick={() => logReply(o, "sent")}>
-                    I sent it
-                  </button>
-                </p>
-              )}
-
-              {open && (
-                <div className="anim-rise-sm border-t border-ink-100 bg-paper/60 p-4 sm:p-5">
-                  <label className="block">
-                    <span className="text-xs font-semibold text-ink-400">{isApp ? "Application title" : "Subject"}</span>
-                    <input className="input mt-1" value={o.subject} onChange={(e) => patch(o.id, { subject: e.target.value, approved: false })} disabled={o.status !== "Draft"} />
-                  </label>
-                  <label className="mt-3 block">
-                    <span className="text-xs font-semibold text-ink-400">{isApp ? "Application answers" : "Message"} · to {o.contact}</span>
-                    <textarea className="input mt-1 min-h-[220px] text-sm leading-relaxed" value={o.body} onChange={(e) => patch(o.id, { body: e.target.value, approved: false })} disabled={o.status !== "Draft"} />
-                  </label>
-                  {r.problems.length > 0 && (
-                    <p className="mt-2 text-xs text-ink-600">
-                      Before it can go: {r.problems.join(" · ")}
-                      {r.gaps.length > 0 && <> ({r.gaps.slice(0, 4).join(", ")}{r.gaps.length > 4 ? "…" : ""})</>}
-                    </p>
-                  )}
-                  {isEmail(o) && (o.status === "Draft" || o.status === "Queued") && (
-                    <div className="mt-4 rounded-xl border border-ink-100 bg-white p-3">
-                      <p className="text-xs font-semibold text-ink-400">Send it from your own email</p>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {(
-                          [
-                            ["gmail", "Gmail"],
-                            ["outlook", "Outlook"],
-                            ["mailto", "Other email app"],
-                          ] as const
-                        ).map(([via, label], i) => (
-                          <button
-                            key={via}
-                            className={`${i === 0 ? "btn-primary" : "btn-ghost"} !px-3 !py-1.5 text-xs`}
-                            disabled={!r.ready || busyId === o.id}
-                            onClick={() => sendFrom(o, via)}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                      <p className="mt-2 text-xs text-ink-400">
-                        {r.ready
-                          ? "It opens with everything filled in, from your own address. A hidden copy (Bcc) comes to FundPatnr so this moves to Sent by itself. A short opt-out line is added at the end."
-                          : "Fill the gaps above first."}
-                      </p>
-                    </div>
-                  )}
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <CopyButton text={`${o.subject}\n\n${o.body}`} label="Copy draft" />
-                    {(o.status === "Sent / Applied" || o.status === "Queued") && (
-                      <button className="btn-mint !px-3 !py-1.5 text-xs" onClick={() => setReplyOpen(replyOpen === o.id ? null : o.id)}>
-                        Got a reply
-                      </button>
-                    )}
-                    {o.status !== "Draft" && (
-                      <button className="btn-ghost !px-3 !py-1.5 text-xs" onClick={() => patch(o.id, { status: "Draft", approved: false })}>Move back to draft</button>
-                    )}
-                    <button
-                      className="btn-ghost !px-3 !py-1.5 text-xs text-rose-700"
-                      onClick={() => {
-                        update((w) => ({ ...w, outreach: w.outreach.filter((x) => x.id !== o.id) }));
-                        say("Removed. You can add them back from Who fits any time.");
-                      }}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                  {replyOpen === o.id && (
-                    <div className="anim-rise-sm mt-3 rounded-xl border border-ink-100 bg-white p-3">
-                      <label className="block">
-                        <span className="text-xs font-semibold text-ink-400">Paste their reply (optional) and I&apos;ll sort it</span>
-                        <textarea className="input mt-1 min-h-[120px] text-sm" value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="Thanks for reaching out…" />
-                      </label>
-                      <div className="mt-2 flex gap-2">
-                        <button className="btn-primary !px-3 !py-1.5 text-xs" disabled={busyId === o.id} onClick={() => logReply(o, "reply", replyText)}>
-                          {busyId === o.id ? "Saving…" : "Save reply"}
-                        </button>
-                        <button className="btn-ghost !px-3 !py-1.5 text-xs" onClick={() => setReplyOpen(null)}>Cancel</button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-
-      {!isPro && (
-        <p className="mt-6 text-sm text-ink-400">
-          Free lets you edit and copy every draft. <button className="font-medium text-ink underline underline-offset-4" onClick={() => openUpgrade("Sending from FundPatnr is part of Pro.")}>Upgrade</button> to send from here and track replies.
+      {forms.length > 0 && (
+        <p className="mb-8 rounded-xl bg-mint-50 px-4 py-3 text-sm text-mint-700">
+          {forms.length === 1 ? "The grant or programme you saved is" : `The ${forms.length} grants and programmes you saved are`} now in{" "}
+          <Link href="/workspace/apply" className="font-medium underline underline-offset-2">Apply</Link>, with your drafts. Those need a form, not a message.
         </p>
+      )}
+
+      {people.length === 0 ? (
+        <EmptyState
+          title="Nobody to write to yet"
+          body="Open Who fits, choose an investor and tap Write to them. Their message will be waiting here for you to check and send."
+          action={<Link href="/workspace/scout" className="btn-primary">See who fits</Link>}
+        />
+      ) : (
+        <div className="space-y-10">
+          {GROUPS.map((g) => {
+            const items = by(g.id);
+            if (!items.length) return null;
+            return (
+              <section key={g.id} aria-labelledby={`group-${g.id}`}>
+                <div className="mb-3 flex flex-wrap items-baseline gap-x-3">
+                  <h2 id={`group-${g.id}`} className="font-display text-xl font-semibold">{g.title} <span className="font-normal text-ink-400">{items.length}</span></h2>
+                  <p className="text-sm text-ink-400">{g.hint}</p>
+                </div>
+                <ul className="space-y-3">
+                  {items.map((o) => (
+                    <MessageCard
+                      key={o.id}
+                      o={o}
+                      target={ws.targets.find((t) => t.id === o.targetId)}
+                      open={openId === o.id}
+                      busy={busyId === o.id}
+                      tracked={!!replyAddr}
+                      onToggle={() => setOpenId(openId === o.id ? null : o.id)}
+                      onPatch={(p) => patch(o.id, p)}
+                      onSend={(via) => void sendFrom(o, via)}
+                      onLog={(action, text) => void log(o, action, text)}
+                      onRemove={() => {
+                        update((w) => ({ ...w, outreach: w.outreach.filter((x) => x.id !== o.id) }));
+                        say("Removed. You can write to them again from Who fits.");
+                      }}
+                    />
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      {replyAddr && people.some((o) => groupOf(o) !== "todo") && (
+        <div className="mt-10 flex flex-wrap items-center gap-2 rounded-xl border border-ink-100 bg-white px-4 py-3 text-sm text-ink-600">
+          <span>
+            Quicker than pasting: forward any reply to <strong className="break-all font-medium text-ink">{replyAddr}</strong> and I&apos;ll sort it for you.
+          </span>
+          <CopyButton text={replyAddr} label="Copy address" />
+        </div>
       )}
     </div>
   );
 }
 
-function ReplyNote({ reply }: { reply: OutreachReply }) {
-  const tone = reply.label === "opt_out" || reply.label === "pass" ? "bg-ink-50 text-ink-600" : "bg-mint-50 text-mint-700";
+/** One line on where this message stands, and the one thing to do about it. */
+function statusOf(o: OutreachItem): { line: string; cta: string; urgent: boolean } {
+  const group = groupOf(o);
+  if (group === "replied") return { line: o.reply ? REPLY_LABEL[o.reply.label] : "Replied", cta: "See next step", urgent: true };
+  if (group === "closed") return { line: o.reply ? REPLY_LABEL[o.reply.label] : "Closed", cta: "Open", urgent: false };
+  if (group === "waiting") {
+    const n = daysSince(o);
+    return n >= FOLLOW_UP_DAYS
+      ? { line: `Sent ${ago(n)}, no reply yet`, cta: "Follow up", urgent: true }
+      : { line: `Sent ${ago(n)}. Follow up in ${FOLLOW_UP_DAYS - n} day${FOLLOW_UP_DAYS - n === 1 ? "" : "s"} if it's quiet`, cta: "They replied", urgent: false };
+  }
+  if (o.status === "Queued") return { line: "Opened in your email. Did you press Send?", cta: "Yes or no", urgent: true };
+  const c = checks(o);
+  return c.ready ? { line: "Ready to send", cta: "Check and send", urgent: true } : { line: `Before you send: ${c.problems.join(", ")}`, cta: "Finish it", urgent: true };
+}
+
+function MessageCard({ o, target, open, busy, tracked, onToggle, onPatch, onSend, onLog, onRemove }: {
+  o: OutreachItem; target?: Target; open: boolean; busy: boolean; tracked: boolean;
+  onToggle: () => void; onPatch: (p: Partial<OutreachItem>) => void; onSend: (via: Mailer) => void; onLog: (action: "reply" | "sent", text?: string) => void; onRemove: () => void;
+}) {
+  const s = statusOf(o);
+  const group = groupOf(o);
   return (
-    <div className="border-t border-ink-100 px-5 py-3 text-sm">
-      <span className={`chip ${tone}`}>{REPLY_LABEL[reply.label]}</span>
-      {reply.summary && <span className="ml-2 text-ink-600">{reply.summary}</span>}
-      {reply.nextStep && <p className="mt-1 text-xs text-ink-400">Next: {reply.nextStep}</p>}
+    <li className={`card overflow-hidden transition-shadow ${open ? "shadow-lift" : ""} ${group === "replied" ? "border-mint" : ""}`}>
+      <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+        <div className="min-w-0">
+          <p className="truncate font-display text-lg font-semibold">{o.targetName}</p>
+          {o.targetOrg && <p className="truncate text-sm text-ink-400">{o.targetOrg}</p>}
+          <p className={`mt-0.5 text-sm ${s.urgent ? "text-ink-600" : "text-ink-400"}`}>{s.line}</p>
+        </div>
+        <button className={`${!open && s.urgent ? "btn-primary" : "btn-ghost"} shrink-0 !py-2 text-[13px]`} onClick={onToggle} aria-expanded={open}>
+          {open ? "Close" : s.cta}
+        </button>
+      </div>
+
+      {o.lastError && <p className="border-t border-ink-100 bg-rose-50 px-5 py-2 text-sm text-rose-700">That didn&apos;t work: {o.lastError}</p>}
+
+      {open && (
+        <div className="anim-rise-sm border-t border-ink-100 bg-paper/60 p-4 sm:p-6">
+          {o.status === "Draft" && <Composer o={o} target={target} busy={busy} tracked={tracked} onPatch={onPatch} onSend={onSend} onSent={() => onLog("sent")} />}
+
+          {o.status === "Queued" && (
+            <div>
+              <p className="text-[15px] text-ink-600">
+                {tracked ? "If you pressed Send, this moves to Waiting by itself soon after. If it doesn't, tell me:" : "Your email opened with the message filled in. Did it go?"}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button className="btn-primary !py-2 text-[13px]" disabled={busy} onClick={() => onLog("sent")}>Yes, I sent it</button>
+                <button className="btn-ghost !py-2 text-[13px]" onClick={() => onPatch({ status: "Draft" })}>No, back to the message</button>
+              </div>
+            </div>
+          )}
+
+          {group === "waiting" && <Waiting o={o} target={target} busy={busy} onReply={(text) => onLog("reply", text)} />}
+          {(group === "replied" || group === "closed") && <Replied reply={o.reply} closed={group === "closed"} />}
+
+          {o.status !== "Draft" && (
+            <details className="mt-5 text-sm">
+              <summary className="cursor-pointer font-medium text-ink-600 hover:text-ink">Your message</summary>
+              <p className="mt-3 whitespace-pre-wrap rounded-xl border border-ink-100 bg-white p-4 leading-relaxed text-ink-600">{o.body}</p>
+            </details>
+          )}
+
+          <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 border-t border-ink-100 pt-4 text-xs text-ink-400">
+            {(target?.sourceUrl) && <a href={target.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink">Where I found them ↗</a>}
+            {group === "waiting" && <button className="underline underline-offset-2 hover:text-ink" onClick={() => onPatch({ status: "Draft" })}>I haven&apos;t sent this</button>}
+            <button className="underline underline-offset-2 hover:text-ink" onClick={() => confirm(`Remove ${o.targetName}? This message will be deleted.`) && onRemove()}>Remove</button>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function StepTitle({ n, children }: { n: number; children: React.ReactNode }) {
+  return (
+    <h3 className="flex items-center gap-2.5 font-display text-lg font-semibold">
+      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-ink-50 text-sm text-ink-600">{n}</span>
+      {children}
+    </h3>
+  );
+}
+
+function Composer({ o, target, busy, tracked, onPatch, onSend, onSent }: { o: OutreachItem; target?: Target; busy: boolean; tracked: boolean; onPatch: (p: Partial<OutreachItem>) => void; onSend: (via: Mailer) => void; onSent: () => void }) {
+  const { ws } = useWorkspace();
+  const c = checks(o);
+  const reach = reachOf(o);
+  const url = contactUrl(o.contact);
+  const site = reach === "website" ? url : target?.sourceUrl ?? null;
+  const [email, setEmail] = useState("");
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const subjectRef = useRef<HTMLInputElement>(null);
+  const linkedinNote = o.channel === "Warm Intro / LinkedIn";
+  // Saved before Outreach was for people only: a one-page memo with the web address on top.
+  const oldMemo = /^PORTAL:/.test(o.body);
+
+  function showGap(gap: string) {
+    const el = o.body.includes(gap) ? bodyRef.current : subjectRef.current;
+    if (!el) return;
+    const at = el.value.indexOf(gap);
+    el.focus();
+    el.setSelectionRange(at, at + gap.length);
+  }
+
+  function rewrite() {
+    if (!confirm("Swap this memo for a short first message? The memo will be replaced.")) return;
+    const t = target ?? ({ name: o.targetName, org: o.targetOrg, kind: o.kind, channel: o.channel, contact: o.contact } as Target);
+    onPatch(draftForTarget(ws.intake, ws.briefing, t));
+  }
+
+  return (
+    <div>
+      <StepTitle n={1}>Check the message</StepTitle>
+      {oldMemo && (
+        <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          This one was written as a one-page memo, which is long for a first message.{" "}
+          <button className="font-medium underline underline-offset-2" onClick={rewrite}>Swap it for a short message</button>
+        </p>
+      )}
+      <div className="mt-4 space-y-3">
+        {reach === "email" && (
+          <label className="block text-sm">
+            <span className="font-medium">To</span>
+            <input className="input mt-1.5 text-sm" type="email" value={o.contact} onChange={(e) => onPatch({ contact: e.target.value, channel: "Direct Cold Email" })} placeholder="name@fund.com" />
+          </label>
+        )}
+        {!linkedinNote && (
+          <label className="block text-sm">
+            <span className="font-medium">Subject</span>
+            <input ref={subjectRef} className="input mt-1.5 text-sm" value={o.subject} onChange={(e) => onPatch({ subject: e.target.value })} />
+          </label>
+        )}
+        <label className="block text-sm">
+          <span className="font-medium">Message</span>
+          <textarea ref={bodyRef} className="input mt-1.5 min-h-[260px] text-sm leading-relaxed" value={o.body} onChange={(e) => onPatch({ body: e.target.value })} />
+        </label>
+      </div>
+      {c.gaps.length > 0 && (
+        <div className="mt-3 rounded-xl bg-mint-50 p-3 text-sm">
+          <p className="font-medium text-mint-700">Only you know {c.gaps.length === 1 ? "this" : "these"}. Tap one to jump to it, then type over it.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {c.gaps.map((g) => (
+              <button key={g} className="rounded-lg bg-white px-2.5 py-1.5 text-left text-[13px] text-ink-600 ring-1 ring-ink-100 hover:text-ink" onClick={() => showGap(g)}>{g}</button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="mt-8"><StepTitle n={2}>Send it yourself</StepTitle></div>
+      {!c.ready && <p className="mt-3 text-sm font-medium text-amber-800">First: {c.problems.join(", ")}.</p>}
+
+      {reach === "email" ? (
+        <div className="mt-3">
+          <div className="flex flex-wrap gap-2">
+            <button className="btn-primary !py-2 text-[13px]" disabled={!c.ready || busy} onClick={() => onSend("gmail")}>Open in Gmail</button>
+            <button className="btn-ghost !py-2 text-[13px]" disabled={!c.ready || busy} onClick={() => onSend("outlook")}>Open in Outlook</button>
+            <button className="btn-ghost !py-2 text-[13px]" disabled={!c.ready || busy} onClick={() => onSend("mailto")}>Another email app</button>
+          </div>
+          <p className="mt-3 max-w-2xl text-sm text-ink-400">
+            It opens filled in, from your own address. Nothing goes until you press Send there.{" "}
+            {tracked && "You'll see a FundPatnr address in the Bcc line: leave it in and I'll know it went. The person you're writing to can't see it. "}
+            I add one line at the end so they can say no thanks.
+          </p>
+        </div>
+      ) : (
+        <div className="mt-3 space-y-4 text-sm">
+          <p className="max-w-2xl text-[15px] text-ink-600">
+            {reach === "linkedin"
+              ? "Copy the message, open their LinkedIn, and paste it into a connection request."
+              : reach === "website"
+                ? "I don't have an email address for them. Copy the message, open their website, and look for a contact or pitch page to paste it into."
+                : "I don't have a direct contact for them. Copy the message, then look them up on LinkedIn, or ask someone you both know for an introduction."}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <CopyButton text={linkedinNote || reach === "linkedin" ? o.body : `${o.subject}\n\n${o.body}`} label="Copy message" className={c.ready ? "btn-primary" : "btn-ghost"} />
+            {reach === "linkedin" && url && <a className="btn-ghost !px-3 !py-1.5 text-xs" href={url} target="_blank" rel="noopener noreferrer">Open their LinkedIn ↗</a>}
+            {reach === "website" && site && <a className="btn-ghost !px-3 !py-1.5 text-xs" href={site} target="_blank" rel="noopener noreferrer">Open their website ↗</a>}
+            {reach === "none" && <a className="btn-ghost !px-3 !py-1.5 text-xs" href={`https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent(o.targetName)}`} target="_blank" rel="noopener noreferrer">Search LinkedIn ↗</a>}
+            <button className="btn-ghost !px-3 !py-1.5 text-xs" disabled={!c.ready} onClick={onSent}>I&apos;ve sent it</button>
+          </div>
+          <form
+            className="max-w-md"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (EMAIL_RE.test(email.trim())) onPatch({ contact: email.trim(), channel: "Direct Cold Email", ...(linkedinNote ? { subject: `${ws.intake.companyName || "Introduction"}: a quick question` } : {}) });
+            }}
+          >
+            <label className="block">
+              <span className="font-medium">Found an email address?</span>
+              <span className="mt-1.5 flex gap-2">
+                <input className="input !py-2 text-sm" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@fund.com" />
+                <button className="btn-ghost shrink-0 !py-2 text-[13px]" disabled={!EMAIL_RE.test(email.trim())}>Use it</button>
+              </span>
+            </label>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
 
-function ModeToggle({ value, onChange, disabled }: { value: OutreachItem["mode"]; onChange: (v: OutreachItem["mode"]) => void; disabled?: boolean }) {
+function Waiting({ o, target, busy, onReply }: { o: OutreachItem; target?: Target; busy: boolean; onReply: (text: string) => void }) {
+  const { ws } = useWorkspace();
+  const [text, setText] = useState("");
+  const due = daysSince(o) >= FOLLOW_UP_DAYS;
+  const t = target ?? ({ name: o.targetName, org: o.targetOrg, kind: o.kind } as Target);
+  const nudge = TEMPLATES.find((x) => x.id === "followup-nudge")!.render(ws.intake, ws.briefing, t);
   return (
-    <div className="inline-flex rounded-full border border-ink-100 bg-white p-0.5 text-xs font-medium" role="group" aria-label="Send mode">
-      {(
-        [
-          ["review", "Review"],
-          ["autopilot", "Auto-Pilot"],
-        ] as const
-      ).map(([id, label]) => (
-        <button
-          key={id}
-          type="button"
-          disabled={disabled}
-          onClick={() => onChange(id)}
-          aria-pressed={value === id}
-          className={`rounded-full px-3 py-1 transition-all duration-200 disabled:opacity-60 ${value === id ? "bg-ink text-white shadow-card" : "text-ink-600 hover:bg-ink-50"}`}
-        >
-          {label}
-        </button>
-      ))}
+    <div className="space-y-6">
+      {due && (
+        <div>
+          <h3 className="font-display text-lg font-semibold">Send one follow-up</h3>
+          <p className="mt-1 text-sm text-ink-600">Reply on top of your first message, so they see both. Fill the bracket with something new. If this gets no answer either, leave it there and write to someone else.</p>
+          <p className="mt-3 whitespace-pre-wrap rounded-xl border border-ink-100 bg-white p-4 text-sm leading-relaxed text-ink-600">{nudge}</p>
+          <div className="mt-2"><CopyButton text={nudge} label="Copy follow-up" /></div>
+        </div>
+      )}
+      <form onSubmit={(e) => { e.preventDefault(); onReply(text); }}>
+        <label className="block">
+          <span className="font-display text-lg font-semibold">Did they reply?</span>
+          <span className="mt-1 block text-sm text-ink-600">Paste what they said and I&apos;ll tell you what to do next. You can also leave it blank and just mark it.</span>
+          <textarea className="input mt-3 min-h-[110px] text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder="Thanks for reaching out…" />
+        </label>
+        <button className="btn-primary mt-2 !py-2 text-[13px]" disabled={busy}>{busy ? "Reading it…" : "They replied"}</button>
+      </form>
+    </div>
+  );
+}
+
+function Replied({ reply, closed }: { reply?: OutreachReply; closed: boolean }) {
+  return (
+    <div className="text-[15px]">
+      {reply?.summary && <p className="text-ink-600"><strong className="font-medium text-ink">What they said:</strong> {reply.summary}</p>}
+      <p className="mt-2 text-ink-600">
+        <strong className="font-medium text-ink">What to do next:</strong>{" "}
+        {reply?.nextStep || (closed ? "Thank them, then move on to the next person." : "Answer from your own inbox within a day. Suggest two times for a 20-minute call.")}
+      </p>
+      {!closed && (
+        <p className="mt-2 text-ink-600">
+          If they want to see more, send your one-page summary or deck from your <Link href="/workspace/pitch" className="underline underline-offset-2">Pitch pack</Link>.
+        </p>
+      )}
     </div>
   );
 }

@@ -3,12 +3,11 @@ import { requireWorkspace } from "@/lib/auth";
 import { isSuppressed } from "@/lib/funding/db";
 import { composeLinks, sendAddress } from "@/lib/mail-tracking";
 import { loadOutreach, syncOutreach, validItems } from "@/lib/outreach-db";
+import { EMAIL_RE } from "@/lib/reach";
 import { withOptOut } from "@/lib/templates";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-const EMAIL_RE = /^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$/;
 
 /**
  * Prepares one email for the founder to send from their own Gmail, Outlook or mail app.

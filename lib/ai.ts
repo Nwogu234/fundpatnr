@@ -176,7 +176,7 @@ For each backer, write 2 or 3 short notes (each under 18 words) on how they fit 
 
 const DraftSchema = z.object({ subject: z.string(), body: z.string() });
 
-/** Claude writes a first email or LinkedIn note. Grants and portals keep the structured templates. */
+/** Claude writes a first email or LinkedIn note. Grants and programmes are drafted in Apply. */
 export async function aiDraft(intake: Intake, briefing: Briefing | null, t: Target): Promise<{ subject: string; body: string } | null> {
   const linkedin = t.channel === "Warm Intro / LinkedIn";
   const out = await ask(

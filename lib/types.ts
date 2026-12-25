@@ -254,7 +254,6 @@ export interface Workspace {
 
 export interface AppConfig {
   scoutLive: boolean;
-  outreachLive: boolean;
   /** A database is connected, so workspaces live on the server behind sign-in. */
   accounts: boolean;
   /** Sign-in has everything it needs (secret + email sender). */
@@ -363,6 +362,8 @@ export interface VideoScript {
   createdAt: string;
 }
 
+export type ApplicationOutcome = "interview" | "won" | "no";
+
 export interface Application {
   id: string;
   programme: string;
@@ -384,6 +385,8 @@ export interface Application {
   video?: VideoScript;
   status: "started" | "drafted" | "submitted";
   submittedAt?: string;
+  /** What the funder said, once the founder hears back. */
+  outcome?: ApplicationOutcome;
   createdAt: string;
   updatedAt: string;
 }

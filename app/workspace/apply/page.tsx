@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Thinking, usePartner } from "@/components/partner";
-import { CopyButton, EmptyState, Loading, PageHeader } from "@/components/ui";
+import { CopyButton, EmptyState, HowItWorks, Loading, PageHeader } from "@/components/ui";
 import {
   applicationText,
   bracketsIn,
@@ -22,8 +22,9 @@ import {
   STANDARD_QUESTIONS,
   toQuestions,
 } from "@/lib/apply";
+import { contactUrl, isApplication, splitOutreach } from "@/lib/reach";
 import { useWorkspace } from "@/lib/store";
-import type { Application, AppQuestion, AppTask, Target, TaskKind, VideoScript, Workspace } from "@/lib/types";
+import type { Application, ApplicationOutcome, AppQuestion, AppTask, OutreachItem, Target, TaskKind, VideoScript, Workspace } from "@/lib/types";
 
 /** What the server needs to write as this founder: the plan answers, the story and a trimmed profile. */
 function contextOf(ws: Workspace, a: Application) {
@@ -40,7 +41,11 @@ function contextOf(ws: Workspace, a: Application) {
   };
 }
 
-const isApplyable = (t: Target) => t.kind === "grant" || t.channel === "Application Portal" || ["grant", "accelerator", "prize", "public_finance"].includes(t.category ?? "");
+const OUTCOME: Record<ApplicationOutcome, { label: string; next: string }> = {
+  interview: { label: "Interview", next: "Reread your answers before you talk to them: the questions usually start there. Have your numbers and your budget to hand." },
+  won: { label: "Won it", next: "Read the offer letter before you spend anything. Many grants only cover costs from an agreed start date, and pay you back after you've spent." },
+  no: { label: "Not this time", next: "Ask them for feedback. Then reuse your answers here for the next one: most of the work is already done." },
+};
 
 const TASK_ICON: Record<TaskKind, string> = { document: "📄", video: "🎥", eligibility: "✔︎", deadline: "📅", account: "🔑", other: "•" };
 
@@ -53,6 +58,8 @@ export default function ApplyPage() {
 
   const used = countedApplications(apps, isPro ? "pro" : "free");
   const canStartAnother = used < (isPro ? PRO_APPLICATIONS_A_MONTH : FREE_APPLICATION_LIMIT);
+
+  const saved = splitOutreach(ws).forms.filter((o) => !apps.some((a) => a.targetId && a.targetId === o.targetId));
 
   const start = (init: Partial<Application>) => {
     if (!canStartAnother) {
@@ -98,11 +105,33 @@ export default function ApplyPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Apply with me"
-        title="Grant applications, drafted for you"
-        note={<>Pick a grant, give me its questions, and I&apos;ll draft every answer from your profile. I&apos;ll tell you what&apos;s missing and how to get it, and list what to have ready. You paste the answers into the real form and press submit: funders want it from you, signed in as you.</>}
+        eyebrow="Apply"
+        title="Apply for grants and programmes"
+      >
+        For money you win by filling in a form: grants, accelerators, prizes. I write the answers, and you submit them on the funder&apos;s own site. Writing to an investor instead? That&apos;s <Link href="/workspace/outreach" className="underline underline-offset-2">Outreach</Link>.
+      </PageHeader>
+      <HowItWorks
+        open={!apps.some((a) => a.questions.length > 0)}
+        steps={[
+          { title: "Pick a grant", body: "Choose one from your list or type its name. Give me its questions: I can read them from its page, or you paste them." },
+          { title: "I draft every answer", body: "Written from your profile, inside each word limit. I show you what's missing, and list what to have ready, like documents or a video." },
+          { title: "You paste and submit", body: "Copy each answer into the funder's form and press submit there. The form needs your login and your word that it's true, so I can't press it for you." },
+        ]}
+        expect="You finish with a complete application, sent by you. The funder then contacts you directly, often weeks later, with a no, an interview or an offer. Tell me here and I'll help with what's next."
       />
-      <StartCard targets={ws.targets.filter(isApplyable)} apps={apps} onStart={start} locked={!canStartAnother} isPro={isPro} used={used} />
+      <StartCard targets={ws.targets.filter((t) => isApplication(t) && !saved.some((o) => o.targetId === t.id))} apps={apps} onStart={start} locked={!canStartAnother} isPro={isPro} used={used} />
+
+      {saved.length > 0 && (
+        <SavedForms
+          items={saved}
+          locked={!canStartAnother}
+          onStart={(o) => {
+            const t = ws.targets.find((x) => x.id === o.targetId);
+            start(t ? fromTarget(t) : { programme: o.targetName, funder: o.targetOrg, url: contactUrl(o.contact) ?? "", targetId: o.targetId });
+          }}
+          onRemove={(o) => confirm(`Remove ${o.targetName}? Its earlier draft will be deleted.`) && update((w) => ({ ...w, outreach: w.outreach.filter((x) => x.id !== o.id) }))}
+        />
+      )}
 
       {apps.length > 0 && (
         <div className="mt-8 space-y-3">
@@ -123,7 +152,7 @@ export default function ApplyPage() {
                     {days !== null && a.status !== "submitted" && <> · {days >= 0 ? `closes in ${days} day${days === 1 ? "" : "s"}` : "deadline passed"}</>}
                   </p>
                 </button>
-                <span className={`chip ${a.status === "submitted" ? "bg-mint text-white" : "bg-ink-50 text-ink-600"}`}>{a.status === "submitted" ? "Submitted" : a.status === "drafted" ? "Drafted" : "Started"}</span>
+                <span className={`chip ${a.status === "submitted" ? "bg-mint text-white" : "bg-ink-50 text-ink-600"}`}>{a.outcome ? OUTCOME[a.outcome].label : a.status === "submitted" ? "Submitted" : a.status === "drafted" ? "Drafted" : "Started"}</span>
                 <button className="btn-ghost !py-1.5 text-xs" onClick={() => setOpenId(a.id)}>Open</button>
               </div>
             );
@@ -131,6 +160,42 @@ export default function ApplyPage() {
         </div>
       )}
     </div>
+  );
+}
+
+/** Grants saved while Outreach still held them. Nothing is lost: the earlier draft stays readable here and inside the application. */
+function SavedForms({ items, locked, onStart, onRemove }: { items: OutreachItem[]; locked: boolean; onStart: (o: OutreachItem) => void; onRemove: (o: OutreachItem) => void }) {
+  return (
+    <div className="mt-8 space-y-3">
+      <h2 className="font-display text-lg font-semibold">Saved earlier</h2>
+      {items.map((o) => {
+        const sent = o.status === "Sent / Applied" || o.status === "Reply / Meeting";
+        return (
+          <div key={o.id} className="card p-4 sm:p-5">
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="min-w-0 flex-1">
+                <p className="font-display text-lg font-semibold">{o.targetName}</p>
+                <p className="text-sm text-ink-400">{o.status === "Reply / Meeting" ? "They replied" : sent ? "Submitted" : "Not started yet"}{o.targetOrg && ` · ${o.targetOrg}`}</p>
+              </div>
+              {!sent && <button className="btn-primary !py-2 text-[13px]" onClick={() => onStart(o)}>{locked ? "Start another" : "Start application"}</button>}
+            </div>
+            {o.reply?.summary && <p className="mt-2 text-sm text-ink-600">{o.reply.summary} {o.reply.nextStep}</p>}
+            <EarlierDraft item={o} />
+            <button className="mt-2 text-xs text-ink-400 underline underline-offset-2 hover:text-ink" onClick={() => onRemove(o)}>Remove</button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function EarlierDraft({ item }: { item: OutreachItem }) {
+  return (
+    <details className="mt-3 text-sm">
+      <summary className="cursor-pointer font-medium text-ink-600 hover:text-ink">Your earlier draft</summary>
+      <p className="mb-2 mt-3 max-h-80 overflow-y-auto whitespace-pre-wrap rounded-xl bg-paper p-4 leading-relaxed text-ink-600">{item.body}</p>
+      <CopyButton text={item.body} label="Copy draft" />
+    </details>
   );
 }
 
@@ -337,6 +402,11 @@ function ApplicationView({ app, onBack }: { app: Application; onBack: () => void
     if (data?.video) patch((a) => ({ ...a, video: data.video as VideoScript }));
   }
 
+  function heardBack(k: ApplicationOutcome) {
+    patch((a) => ({ ...a, outcome: a.outcome === k ? undefined : k }));
+    if (k !== "no" && app.outcome !== k) celebrate(k === "won" ? `You won ${app.programme || "it"}. That's money for ${company}.` : "They want to talk. That's a real step.", null, true);
+  }
+
   function submitted() {
     const now = new Date().toISOString();
     update((w) => ({
@@ -347,6 +417,7 @@ function ApplicationView({ app, onBack }: { app: Application; onBack: () => void
     celebrate(`Application sent to ${app.programme || "the funder"}. That's a real step.`, submitBtn.current, true);
   }
 
+  const earlier = app.targetId ? splitOutreach(ws).forms.find((o) => o.targetId === app.targetId) : undefined;
   const p = progressOf(app);
   const days = daysUntil(app.deadline);
   const gapsLeft = app.questions.reduce((n, q) => n + bracketsIn(q.answer).length, 0);
@@ -366,7 +437,7 @@ function ApplicationView({ app, onBack }: { app: Application; onBack: () => void
   return (
     <div>
       <button className="btn-link mb-4 text-ink-600" onClick={onBack}>← All applications</button>
-      <PageHeader eyebrow="Apply with me" title={app.programme || "Your application"}>
+      <PageHeader eyebrow="Apply" title={app.programme || "Your application"}>
         <p>
           Writing as <strong className="font-semibold text-ink">{company}</strong>.{" "}
           <Link href="/workspace/profile" className="underline underline-offset-2">Not right? Update your profile</Link> first, and every answer follows.
@@ -405,6 +476,7 @@ function ApplicationView({ app, onBack }: { app: Application; onBack: () => void
             <ul className="mt-2 space-y-1">{app.eligibility.map((e) => <li key={e} className="flex gap-2"><span>•</span>{e}</li>)}</ul>
           </div>
         )}
+        {earlier && <EarlierDraft item={earlier} />}
       </Step>
 
       {/* Step 2: the questions */}
@@ -502,9 +574,20 @@ function ApplicationView({ app, onBack }: { app: Application; onBack: () => void
       {app.questions.length > 0 && (
         <Step n={5} title="Paste and submit" done={app.status === "submitted"} last>
           {app.status === "submitted" ? (
+            <>
             <p className="text-sm text-mint-700">
               Submitted {app.submittedAt ? new Date(app.submittedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long" }) : ""}. Most funders take a few weeks. Keep this page: the answers are a head start on the next grant.
             </p>
+            <p className="mt-4 text-sm font-medium">Heard back?</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {(Object.keys(OUTCOME) as ApplicationOutcome[]).map((k) => (
+                <button key={k} aria-pressed={app.outcome === k} className={`chip !px-3 !py-1.5 text-sm ${app.outcome === k ? "bg-ink text-white" : "bg-ink-50 text-ink-600 hover:bg-ink-100"}`} onClick={() => heardBack(k)}>
+                  {OUTCOME[k].label}
+                </button>
+              ))}
+            </div>
+            {app.outcome && <p className="mt-3 max-w-2xl text-sm text-ink-600"><strong className="font-medium text-ink">What to do next:</strong> {OUTCOME[app.outcome].next}</p>}
+            </>
           ) : (
             <>
               <ol className="list-decimal space-y-1 pl-5 text-sm text-ink-600">

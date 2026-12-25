@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Logo, TAGLINE } from "@/components/Logo";
 import { CountUp, Reveal } from "@/components/motion";
 import { PartnerMark, PartnerNote } from "@/components/partner";
+import { FREE_APPLICATION_LIMIT, PRO_APPLICATIONS_A_MONTH } from "@/lib/apply";
 import { liveOpportunities, MIN_TO_SHOW, type Opportunity } from "@/lib/funding/opportunities";
 
 /** Live opportunities come from the funding database; the page is rebuilt at most once an hour. */
@@ -176,15 +177,15 @@ function PackPreview() {
 
 function QueuePreview() {
   const rows = [
-    { to: "Former clinic owner", what: "Email", status: "Meeting", tone: "bg-mint text-white" },
-    { to: "Health innovation grant", what: "Application", status: "Applied", tone: "bg-mint-50 text-mint-700" },
-    { to: "Pre-seed health fund", what: "Email", status: "Sent", tone: "bg-ink-50 text-ink-600" },
-    { to: "Angel network, North", what: "LinkedIn", status: "Draft", tone: "bg-white text-ink-400 ring-1 ring-ink-100" },
+    { to: "Former clinic owner", what: "Wants a call. Suggest two times", status: "Replied", tone: "bg-mint text-white" },
+    { to: "Seed health fund", what: "No answer yet. Send one follow-up", status: "Follow up", tone: "bg-mint-50 text-mint-700" },
+    { to: "Pre-seed health fund", what: "Sent 2 days ago", status: "Waiting", tone: "bg-ink-50 text-ink-600" },
+    { to: "Angel network, North", what: "Message written. Check it and send", status: "Your turn", tone: "bg-white text-ink-400 ring-1 ring-ink-100" },
   ];
   return (
     <Window label="Outreach">
-      <div className="grid grid-cols-4 border-b border-ink-100 text-center">
-        {[["Draft", 1], ["Sent", 1], ["Applied", 1], ["Meeting", 1]].map(([l, n]) => (
+      <div className="grid grid-cols-3 border-b border-ink-100 text-center">
+        {[["Your turn", 1], ["Waiting", 2], ["Replied", 1]].map(([l, n]) => (
           <div key={l as string} className="px-2 py-3">
             <p className="font-display text-xl font-semibold">{n}</p>
             <p className="text-[11px] text-ink-400">{l}</p>
@@ -233,8 +234,8 @@ const STEPS = [
   {
     n: "04",
     title: "Send it, then see who replied.",
-    body: "Every email and application sits in one queue. Check each one before it goes, or let FundPatnr send them for you. Replies and meetings are tracked in the same place.",
-    points: ["Review each one, or switch on Auto-Pilot", "Draft, sent, applied, replied, meeting", "Nothing sends until it's ready"],
+    body: "Messages to investors open in your own Gmail or Outlook, already written. Grant forms get every answer drafted, ready to paste in. You press the button each time, and FundPatnr shows who to chase and who replied.",
+    points: ["Nothing goes out unless you send it", "Investors in Outreach, grants in Apply", "Paste a reply and get your next step"],
     preview: <QueuePreview />,
   },
 ];
@@ -270,7 +271,7 @@ const FAQ = [
   },
   {
     q: "Do you send emails without asking me?",
-    a: "Only if you switch on Auto-Pilot. By default every message waits for you to read it and approve it.",
+    a: "No. FundPatnr writes the message, and you send it from your own email. Grant applications work the same way: it drafts the answers, and you submit the form.",
   },
   {
     q: "I'm not in the UK. Does it still work?",
@@ -495,8 +496,8 @@ export default async function Home() {
       {/* Pricing */}
       <section id="pricing" className="wrap scroll-mt-20 py-24 sm:py-32">
         <div className="mx-auto max-w-2xl text-center">
-          <h2 className="font-display text-4xl font-semibold leading-[1.05] tracking-tighter2 sm:text-5xl">Start free. Pay when you&apos;re ready to send.</h2>
-          <p className="mt-5 text-[17px] text-ink-600">The plan and your top three matches cost nothing. Upgrade when you want the full list and the outreach done for you.</p>
+          <h2 className="font-display text-4xl font-semibold leading-[1.05] tracking-tighter2 sm:text-5xl">Start free. Pay when you want more.</h2>
+          <p className="mt-5 text-[17px] text-ink-600">The plan, your top three matches, messages to them and your first grant application cost nothing. Upgrade for every match and more applications.</p>
         </div>
         <Reveal group className="mx-auto mt-14 grid max-w-4xl gap-5 md:grid-cols-2">
           <div className="card lift flex flex-col p-8" style={{ ["--i" as string]: 0 }}>
@@ -507,7 +508,9 @@ export default async function Home() {
               <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Your funding plan and readiness check</li>
               <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Your top 3 matched backers</li>
               <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Every template, with 3 copies or exports</li>
-              <li className="flex gap-3 text-ink-400"><Cross />Sending from FundPatnr</li>
+              <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Messages to send from your own email</li>
+              <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />{FREE_APPLICATION_LIMIT} grant application, every answer drafted</li>
+              <li className="flex gap-3 text-ink-400"><Cross />Every match beyond your top 3</li>
             </ul>
             <Link href="/workspace" className="btn-ghost mt-8 !py-3">Get my funding plan</Link>
           </div>
@@ -519,8 +522,8 @@ export default async function Home() {
             <ul className="mt-8 flex-1 space-y-3.5 text-[15px] text-ink-200">
               <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Every matched angel, fund and grant</li>
               <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Unlimited copies and PDF exports</li>
-              <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Send emails and applications from one queue</li>
-              <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Review each one, or switch on Auto-Pilot</li>
+              <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Up to {PRO_APPLICATIONS_A_MONTH} grant applications a month, every answer drafted</li>
+              <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Find more like any grant you love, and alerts before it closes</li>
             </ul>
             <Link href="/workspace" className="btn mt-8 bg-white !py-3 text-ink hover:bg-ink-50">Start free, upgrade inside</Link>
           </div>

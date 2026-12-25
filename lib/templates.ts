@@ -36,6 +36,14 @@ function ctx(intake: Intake) {
   return { company, founder, firstName, building, pitch, spend, ask, stage, location, traction };
 }
 
+/** "Hi Priya" for a person, "Hi Seedcamp team" for a fund or network. */
+function greetingName(t?: Target) {
+  if (!t) return "[First name]";
+  const group = t.kind !== "angel" || t.category === "angel_network" || /\b(angels?|ventures?|capital|funds?|syndicate|forum|group|network|partners|club|investments?)\b/i.test(t.name);
+  if (group) return `${t.name} team`;
+  return t.name.replace(/^(dr|mr|mrs|ms|prof)\.?\s+/i, "").split(" ")[0];
+}
+
 export interface TemplateDef {
   id: string;
   category: "Cold email" | "LinkedIn DM" | "Investor memo" | "Grant" | "Follow-up";
@@ -52,12 +60,12 @@ export const TEMPLATES: TemplateDef[] = [
     whenToUse: "Your default first email to an angel or pre-seed fund. Short, specific, one ask.",
     render: (i, _b, t) => {
       const c = ctx(i);
-      const who = t?.name.split(" ")[0] ?? "[First name]";
+      const who = greetingName(t);
       return `Subject: ${c.company}: ${c.building.split(" ").slice(0, 7).join(" ")}…
 
 Hi ${who},
 
-${t ? `I'm reaching out because your focus as ${/^[aeiou]/i.test(t.org) ? "an" : "a"} ${t.org.split(" · ")[0].toLowerCase()} lines up closely with what we're building.` : "[One line on why them, specifically.]"}
+${t?.org.includes(" · ") ? `I'm reaching out because your focus as ${/^[aeiou]/i.test(t.org) ? "an" : "a"} ${t.org.split(" · ")[0].toLowerCase()} lines up closely with what we're building.` : "[One line on why them, specifically.]"}
 
 ${c.pitch}. We're ${c.stage}: ${c.traction}.
 
@@ -78,7 +86,7 @@ ${c.founder}`;
       const c = ctx(i);
       return `Subject: [your strongest number] | ${c.company}
 
-Hi ${t?.name.split(" ")[0] ?? "[First name]"},
+Hi ${greetingName(t)},
 
 Quick one: ${c.traction}.
 
@@ -98,7 +106,7 @@ ${c.firstName}`;
     whenToUse: "Connection requests. No pitch, just a reason to accept.",
     render: (i, _b, t) => {
       const c = ctx(i);
-      return `Hi ${t?.name.split(" ")[0] ?? "[First name]"}, I'm building ${c.company} (${c.building.slice(0, 80)}${c.building.length > 80 ? "…" : ""}). ${t ? "Your backing of first-time founders stood out." : "[One genuine line about them.]"} Would love to connect and share what we're learning.`;
+      return `Hi ${greetingName(t)}, I'm building ${c.company} (${c.building.slice(0, 80)}${c.building.length > 80 ? "…" : ""}). ${t ? "Your backing of first-time founders stood out." : "[One genuine line about them.]"} Would love to connect and share what we're learning.`;
     },
   },
   {
@@ -158,7 +166,7 @@ ${c.founder} · [email] · [phone]`;
     whenToUse: "No reply after a week. Add one new piece of news.",
     render: (i, _b, t) => {
       const c = ctx(i);
-      return `Hi ${t?.name.split(" ")[0] ?? "[First name]"},
+      return `Hi ${greetingName(t)},
 
 Bumping this in case it got buried. One update since I wrote: [new user, pilot, hire or number].
 
@@ -236,19 +244,8 @@ export function buildGrantAnswers(intake: Intake): Slide[] {
   ];
 }
 
+/** The first message to an investor. Grants and programmes are drafted in Apply, not here. */
 export function draftForTarget(intake: Intake, briefing: Briefing | null, t: Target): { subject: string; body: string } {
-  const c = ctx(intake);
-  if (t.kind === "grant") {
-    const answers = buildGrantAnswers(intake);
-    return {
-      subject: `Application: ${t.name} · ${c.company}`,
-      body: `PORTAL: ${t.contact}\n\n` + answers.map((a) => `## ${a.title}\n${a.body}`).join("\n\n"),
-    };
-  }
-  if (t.channel === "Application Portal") {
-    const memo = TEMPLATES.find((x) => x.id === "memo-one-page")!;
-    return { subject: `Pitch submission: ${t.name} · ${c.company}`, body: `PORTAL: ${t.contact}\n\n${memo.render(intake, briefing, t)}` };
-  }
   if (t.channel === "Warm Intro / LinkedIn") {
     const tpl = TEMPLATES.find((x) => x.id === "linkedin-opener")!;
     return { subject: `LinkedIn note to ${t.name}`, body: tpl.render(intake, briefing, t) };

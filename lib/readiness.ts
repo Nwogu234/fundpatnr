@@ -277,12 +277,12 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
       group: "reach",
       label: "A shortlist of right-fit backers",
       why: "Ten targeted asks beat two hundred generic ones. Fit matters more than volume.",
-      how: ["Open Who fits and pick the 3 to 5 best matches.", "Add each one to Outreach."],
+      how: ["Open Who fits and pick the 3 to 5 best matches.", "For an investor, tap Write to them. For a grant or programme, tap Apply with me."],
       time: "15 minutes",
       when: "now",
       actions: [{ kind: "goto", href: "/workspace/scout", label: "See who fits" }],
     },
-    ws.outreach.length >= 2,
+    new Set([...ws.outreach.map((o) => o.targetId), ...(ws.applications ?? []).map((a) => a.targetId ?? a.id)]).size >= 2,
   );
 
   return steps.map(({ auto, ...s }) => {

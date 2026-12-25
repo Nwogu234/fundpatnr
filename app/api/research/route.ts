@@ -65,12 +65,12 @@ export async function POST(req: NextRequest) {
     }
     if (!subject) return NextResponse.json({ error: "I couldn't find that funder any more. Go back to your matches and search again." }, { status: 404 });
     const research = await startResearch(q, ws, subject, capOf(access));
-    if (!research) return NextResponse.json({ error: `That's all ${capOf(access)} of this month's deep dives. The next opens up as the oldest passes 30 days. Everything you've researched stays here.` }, { status: 429 });
+    if (!research) return NextResponse.json({ error: `You've used all ${capOf(access)} of your funder researches. You can start another 30 days after your oldest one. Everything you've already researched stays here.` }, { status: 429 });
     return NextResponse.json({ research });
   }
 
   if (body.action === "rework") {
-    if (!(await reworkResearch(q, ws, key))) return NextResponse.json({ error: `I can rework each plan ${MAX_REWORKS} times, and this one's used them.` }, { status: 429 });
+    if (!(await reworkResearch(q, ws, key))) return NextResponse.json({ error: `I can update each plan ${MAX_REWORKS} times, and you've used all ${MAX_REWORKS} for this one.` }, { status: 429 });
     return NextResponse.json({ research: await getResearch(q, ws, key) });
   }
 

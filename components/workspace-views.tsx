@@ -191,7 +191,7 @@ function CompanyStrip({ className = "" }: { className?: string }) {
   return (
     <div className={`card flex flex-wrap items-center gap-4 p-4 sm:p-5 ${className}`}>
       <LogoTile url={p?.logoUrl} name={p?.name || i.companyName} color={p?.colors[0]} size={44} />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-48">
         <p className="text-[15px] font-medium text-ink">{p?.oneLiner || i.building}</p>
         <p className="text-xs text-ink-400">
           {p?.foundAt ? "From your website" + (p.company.number ? " and Companies House" : "") + ", checked by you." : "From your answers."} I use this for your plan, matches and documents.

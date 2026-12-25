@@ -476,7 +476,7 @@ export default function PitchPage() {
                         : "That's your final design. You can still edit any slide by hand or change the style below."}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5" aria-label="Versions">
+                  <div className="flex flex-wrap items-center gap-1.5" aria-label="Versions">
                     {versions.map((v) => {
                       const current = v.slides === slides || (JSON.stringify(v.slides) === JSON.stringify(slides) && v.design.theme === design.theme && v.design.font === design.font);
                       return (
@@ -530,7 +530,7 @@ export default function PitchPage() {
             <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
               <div className="flex items-center gap-3">
                 <span className="label">Colours</span>
-                <div className="flex gap-1.5">
+                <div className="flex flex-wrap gap-1.5">
                   {design.brand && (
                     <button
                       onClick={() => setDesign({ useBrand: true })}

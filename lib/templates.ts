@@ -48,8 +48,8 @@ export const TEMPLATES: TemplateDef[] = [
   {
     id: "email-problem-first",
     category: "Cold email",
-    title: "The 5-sentence problem-first email",
-    whenToUse: "Your default first email to an angel or pre-seed fund. Short, specific, one ask.",
+    title: "First email to an investor",
+    whenToUse: "Use this for most first emails. It says what you do and asks for a 20-minute call.",
     render: (i, _b, t) => {
       const c = ctx(i);
       const who = t?.name.split(" ")[0] ?? "[First name]";
@@ -72,8 +72,8 @@ ${c.founder}`;
   {
     id: "email-traction-hook",
     category: "Cold email",
-    title: "The traction-hook email",
-    whenToUse: "When you have a number worth leading with (users, revenue, a pilot).",
+    title: "First email that opens with your results",
+    whenToUse: "Use this if you have a good number to share, such as users, sales or a trial.",
     render: (i, _b, t) => {
       const c = ctx(i);
       return `Subject: [your strongest number] | ${c.company}
@@ -95,7 +95,7 @@ ${c.firstName}`;
     id: "linkedin-opener",
     category: "LinkedIn DM",
     title: "LinkedIn connection note (under 300 characters)",
-    whenToUse: "Connection requests. No pitch, just a reason to accept.",
+    whenToUse: "Send this with a LinkedIn connection request. It introduces you and doesn't ask for money.",
     render: (i, _b, t) => {
       const c = ctx(i);
       return `Hi ${t?.name.split(" ")[0] ?? "[First name]"}, I'm building ${c.company} (${c.building.slice(0, 80)}${c.building.length > 80 ? "…" : ""}). ${t ? "Your backing of first-time founders stood out." : "[One genuine line about them.]"} Would love to connect and share what we're learning.`;
@@ -104,7 +104,7 @@ ${c.firstName}`;
   {
     id: "linkedin-followup",
     category: "LinkedIn DM",
-    title: "LinkedIn DM after they accept",
+    title: "LinkedIn message after they accept",
     whenToUse: "Send 1–2 days after they accept your connection.",
     render: (i) => {
       const c = ctx(i);
@@ -154,8 +154,8 @@ ${c.founder} · [email] · [phone]`;
   {
     id: "followup-nudge",
     category: "Follow-up",
-    title: "The polite 7-day nudge",
-    whenToUse: "No reply after a week. Add one new piece of news.",
+    title: "Follow-up email after 7 days with no reply",
+    whenToUse: "Send this once if they haven't answered in a week. Add one piece of news.",
     render: (i, _b, t) => {
       const c = ctx(i);
       return `Hi ${t?.name.split(" ")[0] ?? "[First name]"},

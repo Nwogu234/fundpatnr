@@ -65,7 +65,7 @@ export default function ApplyPage() {
     setOpenId(a.id);
   };
 
-  // Opened from a Who fits card (?target=) or a link to one application (?id=).
+  // Opened from a Funding matches card (?target=) or a link to one application (?id=).
   useEffect(() => {
     if (!ready || handled.current) return;
     handled.current = true;
@@ -158,7 +158,7 @@ function StartCard({ targets, apps, onStart, locked, isPro, used }: { targets: T
       </p>
       {fresh.length > 0 && (
         <div className="mt-4">
-          <p className="text-sm font-medium">From your Who fits list</p>
+          <p className="text-sm font-medium">Grants in your funding matches</p>
           <div className="mt-2 flex flex-wrap gap-2">
             {fresh.slice(0, 8).map((t) => (
               <button key={t.id} className="chip bg-mint-50 !px-3 !py-1.5 text-sm text-mint-700 hover:bg-mint-100" onClick={() => onStart(fromTarget(t))}>

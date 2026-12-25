@@ -376,7 +376,7 @@ create table if not exists inbound_emails (
 );
 
 -- ---------------------------------------------------------------------------
--- Live search for one founder (Who fits). Search results are cached by query so
+-- Live search for one founder (Funding matches). Search results are cached by query so
 -- founders with the same profile share one paid search; each run is logged so
 -- per-founder daily limits hold.
 -- ---------------------------------------------------------------------------

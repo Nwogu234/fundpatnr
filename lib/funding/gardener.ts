@@ -4,6 +4,7 @@
  *   read_page  read a page, have Claude pull out the offers, save them
  *   recheck    re-read a programme or funder whose check is due
  *   founder_discover  one search left over from a founder's own deep search
+ *   social_lead  check a find from the social media radar on the funder's own site
  *   enrich_funder  find and read a thin funder's own site (thesis, stages, cheque, geography)
  * Plus housekeeping: close programmes past their deadline, queue rechecks,
  * and queue the next slice of discovery searches.
@@ -16,6 +17,7 @@ import { harvestPage } from "./harvest";
 import { cachedSearch, pickPages } from "./live-scout";
 import { takeLeftoverHunts } from "./more-like";
 import { checkAlerts } from "./alerts";
+import { RADAR_JOB, runRadarJob } from "./radar";
 import { PREFER_OFFICIAL } from "./search/exa";
 
 /** Countries and regions the discovery searches cover, in rotation. */
@@ -89,6 +91,11 @@ async function runJob(q: Queryable, job: Job, log: (m: string) => void): Promise
     const r = await harvestPage(q, p.url, ctx, job.kind === "recheck" ? 0 : 5);
     if (ctx) await q.query(`update founder_scouts set pages = pages + $2, found = found + $3, updated_at = now() where workspace_id = $1`, [ctx.workspaceId, r.read ? 1 : 0, r.linked]);
     log(`${r.read ? "read" : "skip"} ${p.url}: ${r.offers} offers, ${r.deals} investors from deals`);
+    return;
+  }
+  if (job.kind === RADAR_JOB) {
+    await runRadarJob(q, job);
+    log(`radar find ${p.leadId} checked`);
     return;
   }
   if (job.kind === "enrich_funder") {

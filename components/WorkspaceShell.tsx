@@ -22,9 +22,12 @@ const NAV = [
   { href: "/workspace/profile", label: "Profile" },
 ];
 
+/** Only the FundPatnr team sees this one. */
+const ADMIN_NAV = { href: "/workspace/radar", label: "Radar" };
+
 function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const { isPro, openUpgrade, ws, config, ready, auth, email, signOut } = useWorkspace();
+  const { isPro, admin, openUpgrade, ws, config, ready, auth, email, signOut } = useWorkspace();
   const queued = ws.outreach.length;
 
   // Bump the outreach badge whenever something new lands in it.
@@ -66,7 +69,7 @@ function Shell({ children }: { children: ReactNode }) {
         </div>
         <nav className="mx-auto max-w-6xl px-5 sm:px-8" aria-label="Workspace">
           <div className="-mb-px flex gap-1 overflow-x-auto">
-            {NAV.map((n) => {
+            {(admin ? [...NAV, ADMIN_NAV] : NAV).map((n) => {
               const active = n.href === "/workspace" ? path === "/workspace" : path.startsWith(n.href);
               return (
                 <Link

@@ -14,7 +14,7 @@ export async function GET() {
   const access = await requireWorkspace();
   if (access.mode === "demo") return NextResponse.json({ workspace: null, demo: true });
   if (access.mode === "denied") return access.res;
-  const { db, workspaceId, email, plan } = access;
+  const { db, workspaceId, email, plan, admin } = access;
 
   try {
     const { rows } = await db.query<{ data: Partial<Workspace>; updated_at: Date }>(`select data, updated_at from workspaces where id = $1`, [workspaceId]);
@@ -26,6 +26,7 @@ export async function GET() {
       fresh,
       id: workspaceId,
       plan,
+      admin,
       workspace: fresh
         ? null
         : { ...stored, id: workspaceId, plan, outreach, updatedAt: stored.updatedAt ?? rows[0].updated_at.toISOString() },

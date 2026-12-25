@@ -60,6 +60,8 @@ interface Ctx {
   closeUpgrade: () => void;
   consumeExport: () => boolean; // returns false if gated
   isPro: boolean;
+  /** True for the FundPatnr team, as decided by the server. */
+  admin: boolean;
   /** "demo" when no database is configured (localStorage only). */
   auth: AuthState;
   email: string | null;
@@ -76,6 +78,7 @@ interface RemoteResponse {
   id?: string;
   plan?: "free" | "pro";
   email?: string | null;
+  admin?: boolean;
 }
 
 /** Keeps whichever copy of each outreach item is newer, so worker updates show up. */
@@ -99,6 +102,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [email, setEmail] = useState<string | null>(null);
   // With accounts on, the plan comes only from the server (set by the Stripe webhook).
   const [serverPlan, setServerPlan] = useState<"free" | "pro">("free");
+  const [admin, setAdmin] = useState(false);
   const [remoteLoaded, setRemoteLoaded] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Founders use FundPatnr on a phone and a laptop at once. These track whether this device has
@@ -129,6 +133,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     // Nothing unsaved here, and nothing changed while we were asking: the server's copy is the newest.
     const takeRemote = initial || (!dirty.current && before.edits === edits.current && before.saves === saves.current);
     if (!remote.workspace) dirty.current = true;
+    setAdmin(remote.admin === true);
     setWs((cur) => {
       if (remote.workspace) {
         if (takeRemote) return { ...remote.workspace, plan };
@@ -299,6 +304,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         closeUpgrade: () => setUpgradeOpen(false),
         consumeExport,
         isPro,
+        admin,
         auth,
         email,
         refresh,

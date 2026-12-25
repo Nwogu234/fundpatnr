@@ -4,6 +4,7 @@
  * (investors shown as grants, money they can't take, every card at 97%, a score that
  * disagrees with its own reasons). Run through /api/dev/match-eval on a preview deployment.
  */
+import { aiBriefing } from "../ai";
 import { detectSectors } from "../briefing";
 import { rankTargets } from "../matching";
 import { hasPrefs, isLiked, orderForPrefs, typeOf } from "../prefs";
@@ -267,6 +268,14 @@ export async function runQuickEval(q: Queryable, p: EvalProfile) {
     shownFirst: outcome.results.filter((t) => t.judged && (t.match ?? 0) >= 40).slice(0, 5).map((t) => ({ name: t.name, org: t.org, label: t.label, match: t.match, eligible: t.eligible, why: t.fitNotes?.[0], timing: t.timing, url: t.sourceUrl })),
     ms: { planned: plannedMs, searched: searchedMs, read: readMs, total: Date.now() - started },
   };
+}
+
+/** The funding plan Claude writes for one profile: as they answered, and with only their own words to go on. */
+export async function runBriefEval(p: EvalProfile) {
+  const started = Date.now();
+  const wordsOnly = { ...p.intake, prefs: { likes: [], avoids: [], words: p.intake.prefs?.words || "I'd like a grant. I don't want a loan." } };
+  const [answered, words] = await Promise.all([aiBriefing(p.intake), aiBriefing(wordsOnly)]);
+  return { profile: p.id, ms: Date.now() - started, answered, words: words && { prefs: words.prefs, primary: words.briefing.primary, secondary: words.briefing.secondary, headline: words.briefing.headline, source: words.briefing.source } };
 }
 
 /** The full search plan Claude writes for one profile. Runs none of it. */

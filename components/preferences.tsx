@@ -106,8 +106,8 @@ export function PrefsCard({ onSave }: { onSave: (p: FundingPrefs) => void }) {
 }
 
 const ROUTE_TITLE = {
-  few: (w: string) => `Few strong matches for ${w} so far, so go for this too`,
-  refused: (w: string) => `Keep applying for ${w}, and go for this too`,
+  few: (w: string) => `I haven't found many ${w} that match your business yet, so apply for this too`,
+  refused: (w: string) => `Keep going for ${w}, and apply for this too`,
   waiting: (w: string) => `Something to apply for while you wait to hear about ${w}`,
 };
 

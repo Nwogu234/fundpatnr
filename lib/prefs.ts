@@ -154,11 +154,11 @@ export function checkRoute(ws: Pick<Workspace, "intake" | "targets" | "scoutedAt
   const backup = targets.find((t) => t.backup && !started.has(t.id)) ?? pickBackup(targets, p, started);
   const result = (status: RouteCheck["status"], message: string) => ({ status, wanted, message, backup });
 
-  if (refused >= 2) return result("refused", `${refused} funders have said no so far. That is normal, and you can keep applying for ${wanted}. Try something else at the same time, so you aren't relying on one kind of funding.`);
+  if (refused >= 2) return result("refused", `${refused} funders have said no so far. That is normal, and you can keep going for ${wanted}. Try something else at the same time, so you aren't relying on one kind of funding.`);
   if (waiting) return result("waiting", `You're waiting to hear back from ${waiting} funder${waiting === 1 ? "" : "s"}. Decisions can take weeks or months, so apply for something else while you wait.`);
   const good = goodLiked(targets, p);
   if (ws.scoutedAt && targets.some((t) => t.judged) && good < ENOUGH_LIKED)
-    return result("few", `I've found ${good === 0 ? "no strong matches" : good === 1 ? "only 1 strong match" : `only ${good} strong matches`} for ${wanted} so far. I'll keep looking for more. Go for other funding at the same time.`);
+    return result("few", `${good === 0 ? "None is" : good === 1 ? "Only 1 is" : `Only ${good} are`} a strong match so far (65% or more). I'll keep looking for more. Go for other funding at the same time, because a small amount still helps.`);
   return null;
 }
 

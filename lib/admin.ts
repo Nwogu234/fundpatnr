@@ -113,12 +113,15 @@ export type Founders = { list: Founder[]; reached: Record<Step, number>; neverSi
 
 const has = (path: string) => `(case when jsonb_typeof(${path}) = 'array' then jsonb_array_length(${path}) else 0 end) > 0`;
 
+/** The pitch page fills in a starter outline by itself, so a deck only counts once Claude has written it. */
+const DECK_WRITTEN = `(case when jsonb_typeof(w.data->'slides') = 'array' then exists (select 1 from jsonb_array_elements(w.data->'slides') s where s->>'by' = 'ai') else false end)`;
+
 async function founderRows(q: Queryable): Promise<Founder[]> {
   const { rows } = await q.query<{ email: string; tier: "free" | "pro"; joined: Date; seen: Date } & Record<Step, boolean>>(
     `select u.email, w.plan as tier, w.created_at as joined, w.updated_at as seen,
             coalesce(w.data->'intake'->>'building', '') <> '' as story,
             coalesce(jsonb_typeof(w.data->'briefing'), 'null') = 'object' as plan,
-            ${has("w.data->'targets'")} as matches, ${has("w.data->'slides'")} as deck, ${has("w.data->'applications'")} as apply,
+            ${has("w.data->'targets'")} as matches, ${DECK_WRITTEN} as deck, ${has("w.data->'applications'")} as apply,
             exists (select 1 from outreach_items o where o.workspace_id = w.id and o.status in ('Sent / Applied', 'Reply / Meeting'))
               or (case when jsonb_typeof(w.data->'applications') = 'array' then exists (select 1 from jsonb_array_elements(w.data->'applications') a where a->>'status' = 'submitted') else false end) as sent,
             exists (select 1 from outreach_items o where o.workspace_id = w.id and o.status = 'Reply / Meeting') as reply

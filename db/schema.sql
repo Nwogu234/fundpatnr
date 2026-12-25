@@ -520,3 +520,17 @@ create table if not exists blocked_pages (
   url         text primary key,
   created_at  timestamptz not null default now()
 );
+-- Which countries a founder has signed in from: the country only, worked out by our host, never an IP address or a town.
+create table if not exists founder_countries_seen (
+  user_id     integer not null references users(id) on delete cascade,
+  country     text not null,
+  first_seen  date not null default current_date,
+  last_seen   date not null default current_date,
+  primary key (user_id, country)
+);
+-- How a founder says they heard about us. Asked once; 'skipped' means they'd rather not say.
+create table if not exists heard_from (
+  user_id     integer primary key references users(id) on delete cascade,
+  answer      text not null,
+  created_at  timestamptz not null default now()
+);

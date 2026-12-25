@@ -1,5 +1,6 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { requireWorkspace } from "@/lib/auth";
+import { noteCountry } from "@/lib/origins";
 import { loadOutreach, syncOutreach, validItems } from "@/lib/outreach-db";
 import type { Workspace } from "@/lib/types";
 
@@ -10,11 +11,13 @@ export const runtime = "nodejs";
  * Returns the signed-in founder's workspace. The id comes from their session,
  * never from the query string. Outreach is read from the outreach_items table.
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   const access = await requireWorkspace();
   if (access.mode === "demo") return NextResponse.json({ workspace: null, demo: true });
   if (access.mode === "denied") return access.res;
-  const { db, workspaceId, email, plan, admin } = access;
+  const { db, userId, workspaceId, email, plan, admin } = access;
+  const country = req.headers.get("x-vercel-ip-country");
+  after(() => noteCountry(db, userId, country));
 
   try {
     const { rows } = await db.query<{ data: Partial<Workspace>; updated_at: Date }>(`select data, updated_at from workspaces where id = $1`, [workspaceId]);

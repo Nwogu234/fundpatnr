@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
+import { HeardFrom } from "@/components/heard-from";
 import { FoundStep, GapQuestions, LogoTile, SourcesStep, emptyProfile, fmtDate, gapsFor } from "@/components/onboarding";
 import { PartnerNote, Thinking, usePartner } from "@/components/partner";
 import { ReadinessPath } from "@/components/readiness";
@@ -169,7 +170,12 @@ export function WorkspaceHub({ view }: { view: WorkspaceView }) {
   };
   if (view === "plan") return <PlanView onEditAnswers={editAnswers} />;
   if (view === "profile") return <ProfileView onEditProfile={editProfile} onEditAnswers={editAnswers} />;
-  return <HomeView />;
+  return (
+    <>
+      <HomeView />
+      <HeardFrom />
+    </>
+  );
 }
 
 function Summary() {

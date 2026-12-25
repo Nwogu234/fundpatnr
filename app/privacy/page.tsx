@@ -24,6 +24,9 @@ export default function PrivacyPage() {
           <li><strong className="text-ink">Copies of outreach emails and replies</strong>, only when you send from your own email with FundPatnr&apos;s hidden copy (Bcc) in place, or forward a reply to your FundPatnr address. We use them to mark what was sent and to sort replies; Claude reads a forwarded reply to say what kind it is. If a backer asks not to be contacted, we record that so no founder on FundPatnr drafts to them again.</li>
           <li><strong className="text-ink">Usage records</strong> we need to run the service fairly: when you run a search, generate a draft or send outreach, and whether it worked.</li>
           <li><strong className="text-ink">Which steps you&apos;ve reached</strong>, such as having a plan or starting a pitch deck, and when you were last active. The FundPatnr team looks at this, next to your email address, to see where people get stuck and fix it. We don&apos;t read what you wrote to do this.</li>
+          <li><strong className="text-ink">The country you sign in from</strong>, which our host works out from your connection. We keep the country and the dates, not your IP address or your town.</li>
+          <li><strong className="text-ink">How you heard about us</strong>, if you choose to tell us.</li>
+          <li><strong className="text-ink">Totals across founders</strong>, such as how much has been applied for, which funders reply, and which kinds of business have little funding open to them. The team sees totals here, not names.</li>
           <li><strong className="text-ink">Payment status</strong>, if you upgrade. Card details go straight to our payment provider; we never see or store them.</li>
         </ul>
         <p>We don&apos;t sell your data, and we don&apos;t use it for advertising.</p>
@@ -32,7 +35,7 @@ export default function PrivacyPage() {
       <Section heading="Why we use it, and our legal basis">
         <ul className="list-disc space-y-2 pl-5">
           <li>To provide the service you signed up for: your funding plan, matches, drafts and outreach (performance of a contract).</li>
-          <li>To keep the service secure, prevent abuse, fix problems and see where people get stuck (legitimate interests).</li>
+          <li>To keep the service secure, prevent abuse, fix problems, see where people get stuck and where founders come from (legitimate interests).</li>
           <li>To meet legal obligations, such as keeping payment records (legal obligation).</li>
         </ul>
       </Section>

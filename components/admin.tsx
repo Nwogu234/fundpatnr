@@ -11,6 +11,7 @@ const NAV = [
   { href: "/admin/radar", label: "Radar" },
   { href: "/admin/add", label: "Add a grant" },
   { href: "/admin/founders", label: "Founders" },
+  { href: "/admin/funders", label: "Funders" },
   { href: "/admin/costs", label: "Costs" },
 ];
 

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { aiDraft } from "@/lib/ai";
 import { aiGate, logAi } from "@/lib/ai-gate";
 import { requireWorkspace } from "@/lib/auth";
+import { proofBlock } from "@/lib/proof-db";
 import { isApplication } from "@/lib/reach";
 import type { Briefing, Intake, Target } from "@/lib/types";
 
@@ -22,7 +23,7 @@ export async function POST(req: NextRequest) {
   const blocked = await aiGate(access);
   if (blocked || access.mode !== "auth") return blocked ?? NextResponse.json({ ai: false }, { status: 404 });
 
-  const draft = await aiDraft(intake, body.briefing ?? null, target);
+  const draft = await aiDraft(intake, body.briefing ?? null, target, await proofBlock(access));
   await logAi(access, "draft", !!draft);
   if (!draft) return NextResponse.json({ ai: false, error: "Claude couldn't write this draft." }, { status: 502 });
   return NextResponse.json({ ai: true, ...draft });

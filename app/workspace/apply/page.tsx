@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Thinking, usePartner } from "@/components/partner";
+import { WhyYouStrip } from "@/components/why-you";
 import { CopyButton, EmptyState, HowItWorks, Loading, PageHeader } from "@/components/ui";
 import { SpeakArea, SpeakInput } from "@/components/SpeakField";
 import {
@@ -509,6 +510,8 @@ function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: bool
           ]}
         />
       )}
+
+      {stage === "answers" && <WhyYouStrip use="every answer about you and your team" />}
 
       {stage === "questions" && (
       <>

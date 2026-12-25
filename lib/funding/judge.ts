@@ -76,6 +76,7 @@ How to judge:
 - Their past deals are the best evidence. Name a deal when it is the reason.
 - Decide what the money really is. Equity investors (angels, funds, corporate venture arms, government investment funds such as national wealth or security funds) are never grants, whatever they were filed as.
 - Eligibility: equity needs a limited company, so for a sole trader or someone not yet incorporated it is after_incorporating, never "a sole trader can apply". Check country rules for grants and loans. Do not mark eligible yes unless the facts support it.
+- A directory, comparison site or guide that only lists or introduces other funders gives no money itself: eligible = no.
 - Moving country: if a backer needs the founder to move to take part, it is eligible only if the founder said they would move there (or anywhere). Say so in a note, and say if a visa comes with it. Otherwise judge it on fit like any other.
 - A closed round that runs again is still a real option: judge the fit, and say in a note that this is one to get ready for.
 - Stage: an investor that only does later rounds is a poor fit for an idea or prototype.

@@ -8,6 +8,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy policy"
+      updated="25 December 2026"
       intro="This explains what FundPatnr collects, why, who helps us run the service, and the choices you have. We keep it short and plain on purpose. If anything is unclear, email us."
     >
       <Section heading="Who we are">
@@ -22,6 +23,7 @@ export default function PrivacyPage() {
           <li><strong className="text-ink">What you tell us about your project</strong>: your answers to the plan questions (what you&apos;re building, stage, location, how much you want to raise), and anything you write or edit in your workspace, such as drafts and pitch answers.</li>
           <li><strong className="text-ink">Copies of outreach emails and replies</strong>, only when you send from your own email with FundPatnr&apos;s hidden copy (Bcc) in place, or forward a reply to your FundPatnr address. We use them to mark what was sent and to sort replies; Claude reads a forwarded reply to say what kind it is. If a backer asks not to be contacted, we record that so no founder on FundPatnr drafts to them again.</li>
           <li><strong className="text-ink">Usage records</strong> we need to run the service fairly: when you run a search, generate a draft or send outreach, and whether it worked.</li>
+          <li><strong className="text-ink">Which steps you&apos;ve reached</strong>, such as having a plan or starting a pitch deck, and when you were last active. The FundPatnr team looks at this, next to your email address, to see where people get stuck and fix it. We don&apos;t read what you wrote to do this.</li>
           <li><strong className="text-ink">Payment status</strong>, if you upgrade. Card details go straight to our payment provider; we never see or store them.</li>
         </ul>
         <p>We don&apos;t sell your data, and we don&apos;t use it for advertising.</p>
@@ -30,7 +32,7 @@ export default function PrivacyPage() {
       <Section heading="Why we use it, and our legal basis">
         <ul className="list-disc space-y-2 pl-5">
           <li>To provide the service you signed up for: your funding plan, matches, drafts and outreach (performance of a contract).</li>
-          <li>To keep the service secure, prevent abuse and fix problems (legitimate interests).</li>
+          <li>To keep the service secure, prevent abuse, fix problems and see where people get stuck (legitimate interests).</li>
           <li>To meet legal obligations, such as keeping payment records (legal obligation).</li>
         </ul>
       </Section>

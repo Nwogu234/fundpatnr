@@ -33,7 +33,7 @@ export async function loadBrief(q: Queryable): Promise<Brief> {
         where p.created_at > now() - interval '24 hours' and p.status in ('open', 'upcoming') and (p.deadline is null or p.deadline >= current_date)
         order by p.amount_max_gbp desc nulls last, p.created_at desc limit 6`),
     q.query<{ status: string; n: string }>(`select status, count(*) as n from social_leads where created_at > now() - interval '24 hours' group by status`),
-    founderRows(q),
+    founderRows(q).then((all) => all.filter((f) => !f.you)),
     q.query<{ open: string; cost: string; last: Date | null }>(
       `select (select count(*) from programmes where status = 'open' and (deadline is null or deadline >= current_date)) as open,
               (select coalesce(sum(cost_usd), 0) from claude_usage where day = current_date) as cost,

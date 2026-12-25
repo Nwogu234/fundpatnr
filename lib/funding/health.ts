@@ -54,8 +54,8 @@ export function problemsIn(s: Signals): Problem[] {
 export async function readSignals(q: Queryable): Promise<Signals> {
   const { rows } = await q.query<Record<keyof Signals, string | null>>(
     `with finds as (
-       select distinct f.source_id, max(f.observed_at) as at from facts f
-        where f.extracted_by like 'claude%' and f.field <> 'profile' and f.observed_at >= current_date - 1 and f.source_id is not null
+       select distinct f.source_id, max(f.observed_at) as at from facts f join sources s on s.id = f.source_id
+        where s.kind = 'web' and f.field <> 'profile' and f.observed_at >= current_date - 1
         group by f.source_id),
      failing as (
        select last_error from work_queue where done_at is null and last_error is not null and attempts < max_attempts

@@ -65,8 +65,9 @@ export function takesFounder(intake: Intake, places: string[], relocate: string[
 /** Reads the page now and offers what's open on it to the founders it takes. Throws with a plain reason if it can't. */
 export async function addLink(q: Queryable, url: string): Promise<LinkResult> {
   if (!isOfficialLink(url)) throw new Error("That's a social post, a short link or a form, not a funder's own page. Open it, find the funder's website, and paste that link instead.");
-  // Pasting a link again is how the admin puts back a page they took out.
-  await q.query(`delete from blocked_pages where url = $1`, [url]);
+  // Pasting a link again is how the admin puts back a page they took out: forget the last read, so it is read afresh.
+  const back = await q.query(`delete from blocked_pages where url = $1 returning url`, [url]);
+  if (back.rows.length) await q.query(`update sources set content_hash = null where url = $1`, [url]);
   const r = await harvestPage(q, url, undefined, 0);
   if (!r.read) throw new Error("I couldn't open that page. It may block automatic readers. Try the programme's main page.");
   const found = await offersFrom(q, url);

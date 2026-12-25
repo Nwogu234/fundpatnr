@@ -22,7 +22,7 @@ const NAV = [
 ];
 
 /** Only the FundPatnr team sees this one. */
-const ADMIN_NAV = { href: "/workspace/radar", label: "Radar" };
+const ADMIN_NAV = { href: "/admin", label: "Admin" };
 
 function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();

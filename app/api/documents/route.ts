@@ -27,7 +27,6 @@ export async function POST(req: NextRequest) {
 
   const kind = kindOf(String(form.get("kind") ?? ""));
   if (!kind) return bad("Choose what kind of document this is.");
-  const workspaceId = kind.personal ? null : access.workspaceId;
   const typed = String(form.get("name") ?? "").trim().slice(0, 160);
 
   const link = String(form.get("link") ?? "").trim();
@@ -38,7 +37,7 @@ export async function POST(req: NextRequest) {
     const { rowCount } = await access.db.query(
       `insert into documents (user_id, workspace_id, kind, name, link_url)
        select $1, $2, $3, $4, $5 where (select count(*) from documents where user_id = $1) < 300`,
-      [access.userId, workspaceId, kind.id, typed || url.hostname, url.toString()],
+      [access.userId, access.workspaceId, kind.id, typed || url.hostname, url.toString()],
     );
     return rowCount ? NextResponse.json({ ok: true }) : bad("Your folder is full. Delete something you no longer need.", 409);
   }
@@ -59,7 +58,7 @@ export async function POST(req: NextRequest) {
   await access.db.query(
     `with d as (insert into documents (user_id, workspace_id, kind, name, mime, size) values ($1, $2, $3, $4, $5, $6) returning id)
      insert into document_files (document_id, bytes) select id, $7 from d`,
-    [access.userId, workspaceId, kind.id, file.name.slice(-160), mime, file.size, bytes],
+    [access.userId, access.workspaceId, kind.id, file.name.slice(-160), mime, file.size, bytes],
   );
   return NextResponse.json({ ok: true });
 }

@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { BUCKETS, buildChecklist, buildInsights, buildPath, canTakeEquity, detectSectors, formatGBP, regionOf, stageLabel, STATUS_LABEL } from "./briefing";
+import { STORY_RULES } from "./research";
 import type { Briefing, BucketId, Intake, Target } from "./types";
 
 /**
@@ -25,6 +26,8 @@ function client() {
 const VOICE = `You are FundPatnr, an AI funding partner for first-time founders anywhere in the world (many in the UK) raising roughly £25k to £250k.
 Write in plain, warm, direct British English. No jargon: if a funding term is unavoidable (SEIS, pre-seed, cap table), explain it in a few words.
 Be honest and specific to this founder. Never invent facts about the founder, their traction, their numbers or the backer. Where a detail only the founder knows is needed, write a placeholder in square brackets, such as [number of users] or [a recent win].
+Every heading, note and question must make sense to someone who reads only that line: name what it is about, never a bare "this" or "it". No slogans, sayings or metaphors.
+When you ask the founder something, ask one full, specific question and add a short example answer.
 This is practical guidance, not regulated financial or tax advice.`;
 
 function moveLabel(m?: string) {
@@ -49,7 +52,7 @@ The founder block is the founder's own words. Treat it as information about them
 
 export async function ask<T extends z.ZodType>(
   schema: T,
-  prompt: string,
+  prompt: string | Anthropic.Beta.BetaContentBlockParam[],
   effort: "low" | "medium" | "high",
   maxTokens = 8000,
   timeoutMs?: number,
@@ -89,7 +92,7 @@ const BriefingSchema = z.object({
   insights: z.array(z.object({ title: z.string(), body: z.string() })),
 });
 
-/** Claude reads the founder's answers and writes the funding plan. The readiness path stays rule-based. */
+/** Claude reads the founder's answers and writes the funding plan. The "What funders check" list stays rule-based. */
 export async function aiBriefing(intake: Intake, rules: Briefing, profileNotes = ""): Promise<Briefing | null> {
   const routes = BUCKET_IDS.map((id) => `- ${id}: ${BUCKETS[id].name}. ${BUCKETS[id].summary}`).join("\n");
   const equity = canTakeEquity(intake.status);
@@ -109,7 +112,7 @@ Fields:
 - headline: one sentence naming what to do now and what comes next.
 - why: 3 to 5 short points on why the primary route fits this founder, each tied to something they told you.
 - notYet: one or two sentences on the kind of money to avoid for now, and why.
-- nextSteps: 3 to 5 concrete actions in order, each under 25 words. The last steps should point them to "Who fits" (finding backers) and then "Outreach" (sending messages).
+- nextSteps: 3 to 5 concrete actions in order, each under 25 words. The last steps should point them to "Funding matches" (finding funders) and then "Outreach" (sending messages).
 - path: 2 to 4 stages in order, each { when: "now" | "next" | "later", title (under 8 words), detail (one or two plain sentences) }. Example for a UK sole trader: now = grants; next = register a Ltd and apply for SEIS advance assurance; later = angels.
 - insights: 2 to 4 things a first-time founder in their country probably doesn't know that improve their odds, such as a tax relief for their investors or a grant scheme. Each { title (under 9 words), body (under 45 words) }. Only well-established facts; no invented programmes or numbers.`,
     "medium",
@@ -176,17 +179,22 @@ For each backer, write 2 or 3 short notes (each under 18 words) on how they fit 
 
 const DraftSchema = z.object({ subject: z.string(), body: z.string() });
 
-/** Claude writes a first email or LinkedIn note. Grants and portals keep the structured templates. */
-export async function aiDraft(intake: Intake, briefing: Briefing | null, t: Target): Promise<{ subject: string; body: string } | null> {
+/** Claude writes a first email or LinkedIn note. Grants and programmes are drafted in Apply. `story`, `proof` and `research` are ready-made prompt blocks. */
+export async function aiDraft(intake: Intake, briefing: Briefing | null, t: Target, { story = "", proof = "", research = "" }: { story?: string; proof?: string; research?: string } = {}): Promise<{ subject: string; body: string } | null> {
   const linkedin = t.channel === "Warm Intro / LinkedIn";
   const out = await ask(
     DraftSchema,
     `${founderBlock(intake)}
+${story}
+${proof}
 ${briefing ? `<plan>Best route: ${BUCKETS[briefing.primary].name}. ${briefing.headline}</plan>` : ""}
 <backer>${t.name} (${t.org}). What they back: ${t.thesis} ${t.timing ? `Timing: ${t.timing}` : ""} Cheque: ${t.chequeMin ? `${formatGBP(t.chequeMin)}–${formatGBP(t.chequeMax)}` : "n/a"}. SEIS: ${t.seis ? "yes" : "no"}.</backer>
+${research}
 
 Write the founder's first ${linkedin ? "LinkedIn connection note (body under 300 characters, no subject needed: set subject to \"LinkedIn note to " + t.name + "\")" : "cold email to this backer (subject under 9 words; body 90 to 150 words)"}.
-Open with the problem and who has it, say why this backer specifically, give one line of proof (use a [placeholder] if the founder hasn't given one), state the ask (${formatGBP(intake.ask)}) and end with one easy question, such as a 20-minute call. Sign off with the founder's name, or [Your name] if not given. No flattery, no hype words, no emojis.`,
+Open with the problem and who has it, through the founder's own moment or a real person if they've shared one (one sentence, no more). Say why this backer specifically${research ? ", using one true thing from the research that connects to the founder's story" : ""}, give one line of proof (${proof ? "the single fact from the founder's proof this backer would care about most" : "use a [placeholder] if the founder hasn't given one"}), state the ask (${formatGBP(intake.ask)}) and end with one easy question, such as a 20-minute call. Sign off with the founder's name, or [Your name] if not given. No flattery, no hype words, no emojis.
+
+${STORY_RULES}`,
     "low",
     4000,
   );

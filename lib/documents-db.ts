@@ -12,8 +12,8 @@ type Access = Extract<WorkspaceAccess, { mode: "auth" }>;
 /** All uploads together stop here, so documents can never fill the database the whole app runs on. */
 export const TOTAL_STORAGE = 400 * 1024 * 1024;
 
-/** An owner check in one place: this founder's, and either about them or in the business they have open. */
-const MINE = `user_id = $1 and (workspace_id is null or workspace_id = $2)`;
+/** The owner check, in one place: this founder's, and in the business they have open. */
+const MINE = `user_id = $1 and workspace_id = $2`;
 
 export async function listDocuments(a: Access): Promise<StoredDocument[]> {
   const { rows } = await a.db.query(
@@ -39,18 +39,18 @@ export async function storageUsed(a: Access): Promise<number> {
 
 export async function findDocument(a: Access, id: string) {
   if (!UUID_RE.test(id)) return null;
-  const { rows } = await a.db.query<{ id: string; workspace_id: string | null; link_url: string | null }>(
-    `select id, workspace_id, link_url from documents where ${MINE} and id = $3`,
+  const { rows } = await a.db.query<{ id: string; link_url: string | null }>(
+    `select id, link_url from documents where ${MINE} and id = $3`,
     [a.userId, a.workspaceId, id],
   );
   return rows[0] ?? null;
 }
 
 /** Switches a link on (or returns the one already on). The caller has checked the document is theirs. */
-export async function startShare(a: Access, doc: string, workspaceId: string | null): Promise<DocumentShare> {
+export async function startShare(a: Access, doc: string): Promise<DocumentShare> {
   await a.db.query(
     `insert into document_shares (token, user_id, workspace_id, doc) values ($1, $2, $3, $4) on conflict do nothing`,
-    [randomBytes(24).toString("base64url"), a.userId, workspaceId, doc],
+    [randomBytes(24).toString("base64url"), a.userId, a.workspaceId, doc],
   );
   const share = (await listShares(a)).find((s) => s.doc === doc);
   if (!share) throw new Error("Could not make the link");
@@ -81,11 +81,9 @@ async function liveShare(token: string): Promise<ShareRow | null> {
   if (!pool || !/^[\w-]{32}$/.test(token)) return null;
   await ensureSchema();
   const { rows } = await pool.query<ShareRow>(
-    // archived_at arrives with multiple businesses; reading it through jsonb works with or without the column.
     `select s.user_id, s.doc, case when s.doc like 'file:%' then null else w.data end as data
-       from document_shares s left join workspaces w on w.id = s.workspace_id
-      where s.token = $1 and s.revoked_at is null
-        and (s.workspace_id is null or (w.id is not null and ((to_jsonb(w) - 'data'::text) ->> 'archived_at') is null))`,
+       from document_shares s join workspaces w on w.id = s.workspace_id
+      where s.token = $1 and s.revoked_at is null and w.archived_at is null`,
     [token],
   );
   return rows[0] ?? null;

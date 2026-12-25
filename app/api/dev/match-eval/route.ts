@@ -1,14 +1,17 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, after, type NextRequest } from "next/server";
 import { db, ensureSchema } from "@/lib/server";
-import { EVAL_PROFILES, runEval } from "@/lib/funding/match-eval";
+import { EVAL_PROFILES, runEval, runPlanEval, runQuickEval } from "@/lib/funding/match-eval";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 /**
  * Runs the matching test set for one founder profile (?p=drone-hire), or lists them.
- * Nothing is saved. Open on preview deployments (which Vercel keeps private);
+ * No founder's data changes. A run takes 2 to 4 minutes, so it carries on in the background and
+ * lands in match_eval_runs; ?run=<id> shows the result.
+ * Add &quick=1 for the quick first look with live searches, or &plan=1 for the full search plan.
+ * Open on preview deployments (which Vercel keeps private);
  * elsewhere it needs `Authorization: Bearer CRON_SECRET`.
  */
 export async function GET(req: NextRequest) {
@@ -19,11 +22,24 @@ export async function GET(req: NextRequest) {
   if (!pool) return NextResponse.json({ error: "No database configured" }, { status: 503 });
   if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: "ANTHROPIC_API_KEY isn't set for this environment" }, { status: 503 });
   const id = req.nextUrl.searchParams.get("p");
+  const run = req.nextUrl.searchParams.get("run");
   const profile = EVAL_PROFILES.find((x) => x.id === id);
-  if (!profile) return NextResponse.json({ profiles: EVAL_PROFILES.map((x) => ({ id: x.id, title: x.title })) });
   try {
     await ensureSchema();
-    return NextResponse.json(await runEval(pool, profile, 90_000));
+    if (run && /^\d{1,15}$/.test(run)) {
+      const { rows } = await pool.query(`select id, profile, commit_sha, result, created_at from match_eval_runs where id = $1`, [run]);
+      return NextResponse.json(rows[0] ?? { error: "No such run" }, { status: rows[0] ? 200 : 404 });
+    }
+    if (!profile) return NextResponse.json({ profiles: EVAL_PROFILES.map((x) => ({ id: x.id, title: x.title })) });
+    const quick = req.nextUrl.searchParams.get("quick");
+    const plan = req.nextUrl.searchParams.get("plan");
+    const { rows } = await pool.query<{ id: string }>(`insert into match_eval_runs (profile, commit_sha) values ($1, $2) returning id`, [profile.id, process.env.VERCEL_GIT_COMMIT_SHA ?? null]);
+    after(async () => {
+      const job = quick ? runQuickEval(pool, profile) : plan ? runPlanEval(profile) : runEval(pool, profile, 90_000);
+      const result = await job.catch((e: Error) => ({ error: e.message }));
+      await pool.query(`update match_eval_runs set result = $2::jsonb where id = $1`, [rows[0].id, JSON.stringify(result)]);
+    });
+    return NextResponse.json({ run: rows[0].id }, { status: 202 });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }

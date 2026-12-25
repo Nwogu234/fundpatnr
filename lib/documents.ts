@@ -16,19 +16,17 @@ export interface DocKind {
   label: string;
   hint: string;
   group: string;
-  /** About the founder, not one business, so it shows in every business they run. */
-  personal?: boolean;
 }
 
 export const DOC_KINDS: DocKind[] = [
   { id: "registration", group: "Company papers", label: "Company registration", hint: "Your certificate of incorporation, or your country's version of it." },
-  { id: "ownership", group: "Company papers", label: "Who owns what", hint: "A list of shareholders and their percentages. Investors call it a cap table." },
+  { id: "ownership", group: "Company papers", label: "Who owns the company", hint: "A list of shareholders and their percentages. Investors call it a cap table." },
   { id: "agreements", group: "Company papers", label: "Agreements", hint: "Shareholder or co-founder agreements, contracts, patents and trademarks." },
   { id: "tax", group: "Company papers", label: "Tax approvals", hint: "For example SEIS advance assurance in the UK. Skip it if your country has nothing like it." },
   { id: "forecast", group: "Money", label: "Financial forecast", hint: "What you expect to earn and spend over the next 12 to 18 months." },
   { id: "accounts", group: "Money", label: "Accounts", hint: "Your latest accounts or management figures, if you're already trading." },
-  { id: "cv", group: "People and proof", label: "CVs", hint: "Yours and your co-founders'. Most grants ask for them.", personal: true },
-  { id: "letter", group: "People and proof", label: "Letters", hint: "Recommendations, letters of support, or a customer saying they'd buy." },
+  { id: "cv", group: "People and proof", label: "CVs", hint: "Yours and your co-founders'. Most grants ask for them." },
+  { id: "letter", group: "People and proof", label: "Recommendation and support letters", hint: "From partners, past clients or mentors, or a customer saying they'd buy." },
   { id: "other", group: "Anything else", label: "Other documents", hint: "Business plan, certificates, product photos, anything a form asks for." },
 ];
 export const kindOf = (id: string) => DOC_KINDS.find((k) => k.id === id);

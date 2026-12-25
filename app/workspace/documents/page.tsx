@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { SpeakInput } from "@/components/SpeakField";
 import { usePartner } from "@/components/partner";
 import { CopyButton, EmptyState, Loading, LockIcon, PageHeader } from "@/components/ui";
 import {
@@ -180,6 +181,11 @@ export default function DocumentsPage() {
             {d.exists && share(d.id, d.name, d.gaps)}
           </li>
         ))}
+        <li className="p-4 sm:px-5">
+          <Row name="Why invest in you" detail="Your answer to the question every investor asks.">
+            <Link href="/workspace/why-you" className="btn-ghost !px-3 !py-1.5 text-xs">Open</Link>
+          </Row>
+        </li>
         {apps.map((a) => (
           <li key={a.id} className="p-4 sm:px-5">
             <Row name={a.programme || "Application"} sub={a.status === "submitted" ? "Sent" : "In progress"} good={a.status === "submitted"} detail="Your answers for this application.">
@@ -331,7 +337,7 @@ function LinkForm({ busy, onSave }: { busy: boolean; onSave: (name: string, link
   const [link, setLink] = useState("");
   return (
     <form className="anim-rise-sm mt-3 flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); void onSave(name, link); }}>
-      <input className="input !py-2 text-sm sm:max-w-[220px]" placeholder="Name" aria-label="Name" value={name} maxLength={160} onChange={(e) => setName(e.target.value)} />
+      <SpeakInput wrap="sm:w-[260px] sm:shrink-0" className="input !py-2 text-sm" placeholder="Name" aria-label="Name" value={name} maxLength={160} onChange={(e) => setName(e.target.value)} />
       <input className="input !py-2 text-sm" type="url" required placeholder="https://drive.google.com/…" aria-label="Link" value={link} maxLength={1000} onChange={(e) => setLink(e.target.value)} />
       <button className="btn-primary shrink-0 !py-2" disabled={busy || !link.trim()}>{busy ? "Saving…" : "Save"}</button>
     </form>

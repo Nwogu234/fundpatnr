@@ -13,12 +13,13 @@
  * is noticed even if it wasn't on the founder's list.
  */
 import { Resend } from "resend";
+import { ACCOUNT_BUSINESSES } from "../businesses";
 import type { Queryable } from "./db";
 import { enqueue } from "./db";
 
 /** Fit (0 to 100) a closed programme needed for this founder to count as a good one they missed. */
 const MISSED_MIN_FIT = 45;
-/** Alerts a Pro founder can keep at once. */
+/** Alerts a Pro founder can keep at once, across all their businesses. */
 export const MAX_ALERTS = 25;
 /** Days before a deadline that reminders go out. */
 const REMIND_DAYS = [14, 3] as const;
@@ -69,11 +70,11 @@ export async function listAlerts(q: Queryable, workspaceId: string): Promise<Ale
 export async function addAlert(q: Queryable, workspaceId: string, targetId: string): Promise<"ok" | "full" | "not_programme"> {
   const id = programmeId(targetId);
   if (!id) return "not_programme";
-  const { rows } = await q.query<{ n: number }>(`select count(*)::int as n from funding_alerts where workspace_id = $1`, [workspaceId]);
+  const { rows } = await q.query<{ n: number }>(`select count(*)::int as n from funding_alerts where workspace_id in ${ACCOUNT_BUSINESSES}`, [workspaceId]);
   if ((rows[0]?.n ?? 0) >= MAX_ALERTS) return "full";
   const r = await q.query(
     `insert into funding_alerts (workspace_id, programme_id, seen_status, seen_deadline)
-     select $1, p.id, case when p.status = 'closed' or p.deadline < current_date then 'closed' else 'open' end, p.deadline
+     select $1, p.id, case when p.status in ('closed', 'upcoming') or p.deadline < current_date then 'closed' else 'open' end, p.deadline
        from programmes p where p.id = $2::uuid
      on conflict (workspace_id, programme_id) do nothing
      returning id`,
@@ -92,7 +93,7 @@ export async function removeAlert(q: Queryable, workspaceId: string, targetId: s
 /* ------------------------------------------------------------- daily check */
 
 type Due = {
-  alert_id: string; email: string | null; plan: string; programme: string; url: string | null; status: string;
+  alert_id: string; email: string | null; plan: string; business: string | null; programme: string; url: string | null; status: string;
   deadline: string | null; opens_at: string | null; seen_status: string; seen_deadline: string | null; reminded: number[];
 };
 
@@ -102,9 +103,12 @@ function fmt(d: string): string {
 
 const daysUntil = (d: string) => Math.round((new Date(`${d}T00:00:00Z`).getTime() - Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate())) / 86_400_000);
 
+/** A round that is announced but not open yet counts as closed, so the founder hears when it opens. */
+const isOpenNow = (status: string) => status !== "closed" && status !== "upcoming";
+
 /** What to tell the founder about one watched programme today, if anything. */
 export function whatToSay(d: Pick<Due, "status" | "deadline" | "seen_status" | "seen_deadline" | "reminded">): { kind: "opened" | "reminder"; days?: number } | null {
-  const openNow = d.status !== "closed" && !(d.deadline && daysUntil(d.deadline) < 0);
+  const openNow = isOpenNow(d.status) && !(d.deadline && daysUntil(d.deadline) < 0);
   // A new round: it was closed when last seen, or it has a later deadline than the round we saw.
   if (openNow && (d.seen_status === "closed" || (d.deadline && d.seen_deadline && d.deadline > d.seen_deadline))) return { kind: "opened" };
   if (openNow && d.deadline) {
@@ -115,14 +119,14 @@ export function whatToSay(d: Pick<Due, "status" | "deadline" | "seen_status" | "
   return null;
 }
 
-function emailFor(name: string, url: string | null, say: { kind: "opened" | "reminder"; days?: number }, deadline: string | null, appUrl: string) {
+function emailFor(name: string, url: string | null, say: { kind: "opened" | "reminder"; days?: number }, deadline: string | null, appUrl: string, business: string | null) {
   const link = url ? `<p><a href="${url}">Open ${escapeHtml(name)}'s page</a></p>` : "";
   const subject = say.kind === "opened"
     ? `${name} is open for applications`
     : say.days! <= 0 ? `${name} closes today` : `${name} closes in ${say.days} day${say.days === 1 ? "" : "s"}`;
   const lead = say.kind === "opened"
-    ? `Good news: ${name}, which you asked me to watch, is open again${deadline ? `. Applications close on ${fmt(deadline)}` : ""}.`
-    : `A reminder: ${name} closes on ${fmt(deadline!)}. If you're applying, now is the time to finish it.`;
+    ? `Good news: ${name}, which you asked me to watch${business ? ` for ${business}` : ""}, is open again${deadline ? `. Applications close on ${fmt(deadline)}` : ""}.`
+    : `A reminder${business ? ` for ${business}` : ""}: ${name} closes on ${fmt(deadline!)}. If you're applying, now is the time to finish it.`;
   const html = `<div style="font-family:Inter,Arial,sans-serif;font-size:15px;line-height:1.55;color:#0f172a;max-width:520px">
 <p>${escapeHtml(lead)}</p>${link}
 <p>Your pitch pack and grant answers are ready to reuse in <a href="${appUrl}/workspace/pitch">FundPatnr</a>, so you don't start from a blank page.</p>
@@ -144,7 +148,7 @@ export async function checkAlerts(q: Queryable, log: (m: string) => void): Promi
   // Closed programmes someone watches: re-read their page every 3 days, to catch the next round.
   const stale = await q.query<{ url: string }>(
     `select distinct p.url from funding_alerts a join programmes p on p.id = a.programme_id
-      where p.url is not null and (p.status = 'closed' or p.deadline < current_date) and (p.last_verified_at is null or p.last_verified_at < now() - interval '3 days')
+      where p.url is not null and (p.status in ('closed', 'upcoming') or p.deadline < current_date) and (p.last_verified_at is null or p.last_verified_at < now() - interval '3 days')
       limit 40`);
   for (const r of stale.rows) await enqueue(q, "recheck", { url: r.url }, { dedupeKey: `read:${r.url}`, priority: 70 });
 
@@ -152,23 +156,27 @@ export async function checkAlerts(q: Queryable, log: (m: string) => void): Promi
   const from = process.env.EMAIL_FROM || "";
   const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://fundpatnr.com").replace(/\/$/, "");
   const { rows } = await q.query<Due>(
-    `select a.id::text as alert_id, u.email, w.plan, p.title as programme, p.url, p.status, p.deadline::text as deadline, p.opens_at::text as opens_at,
+    `select a.id::text as alert_id, u.email, acct.plan,
+            case when exists (select 1 from workspaces o where o.parent_id = acct.id and o.archived_at is null)
+                 then coalesce(nullif(trim(w.data->'profile'->>'name'), ''), nullif(trim(w.data->'intake'->>'companyName'), '')) end as business,
+            p.title as programme, p.url, p.status, p.deadline::text as deadline, p.opens_at::text as opens_at,
             a.seen_status, a.seen_deadline::text as seen_deadline, a.reminded
        from funding_alerts a
        join programmes p on p.id = a.programme_id
        join workspaces w on w.id = a.workspace_id
-       left join users u on u.id = w.user_id
-      where a.checked_at is null or a.checked_at < now() - interval '20 hours'
+       join workspaces acct on acct.id = coalesce(w.parent_id, w.id)
+       left join users u on u.id = acct.user_id
+      where w.archived_at is null and (a.checked_at is null or a.checked_at < now() - interval '20 hours')
       limit 500`);
   let sent = 0;
   const resend = key && from ? new Resend(key) : null;
   for (const d of rows) {
     const say = whatToSay(d);
-    const openNow = d.status !== "closed" && !(d.deadline && daysUntil(d.deadline) < 0);
+    const openNow = isOpenNow(d.status) && !(d.deadline && daysUntil(d.deadline) < 0);
     let emailed: string | null = null;
     // Alerts are a Pro feature: a lapsed plan keeps the watchlist but gets no emails.
     if (say && d.plan === "pro" && d.email && resend) {
-      const m = emailFor(d.programme, d.url, say, d.deadline, appUrl);
+      const m = emailFor(d.programme, d.url, say, d.deadline, appUrl, d.business);
       try {
         const r = await resend.emails.send({ from, to: d.email, subject: m.subject, html: m.html, text: m.text });
         if (r.error) throw new Error(r.error.message);

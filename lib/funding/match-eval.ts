@@ -11,7 +11,7 @@ import { loadCandidates, moveCodesFor, placesFor, wouldMoveFor } from "./candida
 import type { Queryable } from "./db";
 import { extractPage } from "./extract";
 import { judgeAndRank } from "./judge";
-import { cachedSearch, pickPages, planHunt, planQuick } from "./live-scout";
+import { cachedSearch, pickPages, planHunt, planQuick, QUICK_PAGES } from "./live-scout";
 import { readPage } from "./reader";
 
 export type EvalProfile = { id: string; title: string; intake: Intake; niche: string; story?: string; workspaceId?: string };
@@ -141,7 +141,7 @@ export async function runQuickEval(q: Queryable, p: EvalProfile) {
   const plannedMs = Date.now() - started;
   const searched = await Promise.all(plan.searches.map(async (s) => ({ s, r: await cachedSearch(q, s) })));
   const searchedMs = Date.now() - started;
-  const urls = [...new Set(searched.flatMap(({ r }) => pickPages(r.hits, 3)))];
+  const urls = [...new Set(searched.flatMap(({ r }) => pickPages(r.hits, QUICK_PAGES)))];
   const stopAt = Date.now() + 14_000 - (searchedMs - plannedMs);
   const pages = await Promise.all(urls.map((url) => Promise.race([
     (async () => {
@@ -149,13 +149,13 @@ export async function runQuickEval(q: Queryable, p: EvalProfile) {
       if (!page) return { url, offers: [] as Target[], note: "couldn't be fetched" };
       const found = await extractPage(url, page.text).catch((e: Error) => e);
       if (found instanceof Error) return { url, offers: [] as Target[], note: found.message };
-      const offers = found.offers.filter((o) => o.open_to_startups !== false && o.kind === "programme").map((o, i): Target => ({
+      const offers = found.offers.filter((o) => o.open_to_startups !== false && o.kind === "programme" && (!o.deadline || o.deadline >= new Date().toISOString().slice(0, 10))).map((o, i): Target => ({
         id: `quick-${url}-${i}`, kind: "grant", label: o.category, category: o.category, places: o.countries, name: o.name, org: o.funder_name ?? "",
         chequeMin: o.amount_min ?? 0, chequeMax: o.amount_max ?? 0, stages: ["idea", "prototype", "live", "revenue"], sectors: o.sectors.length ? o.sectors : ["generalist"],
         requiresUkLtd: false, seis: false, channel: "Application Portal", contact: url, thesis: `${o.summary} ${o.who_can_apply ?? ""}`, timing: o.deadline ? `Closes ${o.deadline}` : "",
         illustrative: false, source: "live", sourceUrl: url, foundForYou: true,
       }));
-      return { url, offers, note: `${found.offers.length} offers, ${offers.length} open to a business like this` };
+      return { url, offers, note: `${found.offers.length} offers, ${offers.length} open now to a business like this` };
     })(),
     new Promise<{ url: string; offers: Target[]; note: string }>((r) => setTimeout(() => r({ url, offers: [], note: "too slow, left out" }), Math.max(0, stopAt - Date.now()))),
   ])));

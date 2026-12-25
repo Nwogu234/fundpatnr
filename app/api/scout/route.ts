@@ -7,7 +7,7 @@ import { ADMIN_LIMITS, requireWorkspace, searchCap, type WorkspaceAccess } from 
 import { FREE_MATCH_LIMIT } from "@/lib/limits";
 import { db, env, postJSON } from "@/lib/server";
 import { loadCandidates } from "@/lib/funding/candidates";
-import { ENOUGH_IN_DATABASE, ENOUGH_STRONG, GAP_BELOW, ensurePlan, linkFromDatabase, loadScout, noteGap, profileKey, runRound, searchAllowance, startQuick, stateOf } from "@/lib/funding/live-scout";
+import { ENOUGH_IN_DATABASE, ENOUGH_STRONG, GAP_BELOW, ensurePlan, linkFromDatabase, loadScout, noteGap, profileKey, QUICK_PAGES, runRound, searchAllowance, startQuick, stateOf } from "@/lib/funding/live-scout";
 import { judgeAndRank } from "@/lib/funding/judge";
 import { backfillAmounts, refreshFx } from "@/lib/funding/fx";
 import type { BucketId, Channel, Intake, Stage, Target } from "@/lib/types";
@@ -184,7 +184,7 @@ export async function POST(req: NextRequest) {
         fromDatabase = inDatabase;
       } else if (row.next_index < row.plan.length) {
         const budget = quick ? 14_000 : Math.min(50_000, 100_000 - (Date.now() - started));
-        const round = await runRound(pool, workspaceId, searchCap(access), budget);
+        const round = await runRound(pool, workspaceId, searchCap(access), budget, quick ? QUICK_PAGES : undefined);
         ranRound = round.ran > 0;
         limited = !!round.limited;
         if (round.problem) note = round.problem;

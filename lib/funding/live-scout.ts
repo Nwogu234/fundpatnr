@@ -38,6 +38,8 @@ export const CACHE_DAYS = 30;
 const SEARCHES_PER_ROUND = 4;
 /** Searches in the quick first look. A plan no longer than this is only the first look, not the full plan. */
 export const QUICK_SEARCHES = 3;
+/** Pages read per quick search: more than usual, because some always turn out to be closed. */
+export const QUICK_PAGES = 5;
 const PAGES_PER_SEARCH = 3;
 /** Each founder's searches per day. The shared free allowance (about 120 a day) caps this too. */
 export const FOUNDER_DAILY_SEARCHES = { free: 30, pro: 90 } as const;
@@ -180,7 +182,7 @@ function ruleSearches(intake: Intake): PlannedSearch[] {
 /* ------------------------------------------------------------ quick first look */
 
 const QuickSchema = z.object({
-  kind: z.string().describe("The kind of business in 2 to 5 plain lowercase words, e.g. street food, football academy, care home software. Never a company or person's name, and nothing that would identify this founder"),
+  kind: z.string().describe("The trade in 1 to 3 plain lowercase words, as a business directory would list it, e.g. bakery, street food, football academy, care home software. Never a company or person's name, and nothing that would identify this founder"),
   tags: z.array(z.string()).describe("3 to 6 short lowercase words funders use for this kind of business"),
   searches: z.array(z.string()).describe("Exactly 3 web searches, as a person would type them"),
 });
@@ -190,7 +192,7 @@ const QuickSchema = z.object({
  * while the full plan is being made. Falls back to searches written from the profile alone.
  */
 export async function planQuick(intake: Intake): Promise<{ kind: string | null; tags: string[]; searches: PlannedSearch[] }> {
-  // In late December, "2027" finds the rounds still to come.
+  // Late in the year, next year's number finds the rounds still to come.
   const year = new Date(Date.now() + 45 * 86_400_000).getUTCFullYear();
   const lanes: Lane[] = ["sector_grants", "regional", "competitions"];
   const objective = "Find funders' own pages where a business like this can apply now; skip news, roundups and closed rounds; pull amount, who can apply, deadline and how to apply.";
@@ -200,7 +202,7 @@ export async function planQuick(intake: Intake): Promise<{ kind: string | null; 
 1. A grant for this kind of business in their country.
 2. A grant, voucher or loan for new small businesses where they are.
 3. A prize, award or competition for this kind of business.
-Use the words that funders of this kind of business use. It may be food, sport, farming, music, a shop, a trade or technology; only say "startup" if its funders do. The year is ${year}. Leave out the founder's and company's names.
+Search for the trade in general ("food business", "bakery"), not their exact product, and the wider region or country unless they are in a big city: narrow searches find nothing. Use the words that funders of this kind of business use. It may be food, sport, farming, music, a shop, a trade or technology; only say "startup" if its funders do. The year is ${year}. Leave out the founder's and company's names.
 
 <founder>
 Business: ${(intake.building ?? "").slice(0, 800)}
@@ -353,7 +355,7 @@ export type RoundResult = { ran: number; pages: number; linked: number; problem?
  * Runs the next few searches in the founder's plan within `budgetMs`: search, read the
  * best pages, save everything and link it to the founder.
  */
-export async function runRound(q: Queryable, workspaceId: string, dailyCap: number, budgetMs: number): Promise<RoundResult> {
+export async function runRound(q: Queryable, workspaceId: string, dailyCap: number, budgetMs: number, pagesPerSearch = PAGES_PER_SEARCH): Promise<RoundResult> {
   const stopAt = Date.now() + budgetMs;
   if (!process.env.ANTHROPIC_API_KEY) {
     return { ran: 0, pages: 0, linked: 0, problem: "Claude isn't connected on this server, so I can't read new pages yet. These are the matches already in the funding database." };
@@ -394,7 +396,7 @@ export async function runRound(q: Queryable, workspaceId: string, dailyCap: numb
       : { ran: 0, pages: 0, linked: 0, problem: "The shared web search allowance is used up for today, so I'll carry on searching for you tonight. Here's everything found so far." };
   }
 
-  const pages = results.flatMap(({ a, hits }) => pickPages(hits, PAGES_PER_SEARCH).map((url) => ({ url, lane: LANES[a.lane] })));
+  const pages = results.flatMap(({ a, hits }) => pickPages(hits, pagesPerSearch).map((url) => ({ url, lane: LANES[a.lane] })));
   let read = 0;
   let linked = 0;
   await Promise.all(pages.map(async ({ url, lane }) => {

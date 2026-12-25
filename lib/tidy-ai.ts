@@ -3,8 +3,11 @@ import { z } from "zod";
 import { ask } from "./ai";
 import { checkTidy, type Tidied } from "./tidy";
 
-/** Haiku: the founder is waiting, and this runs on almost every answer. */
-export const TIDY_MODEL = "claude-haiku-5-5";
+/**
+ * Sonnet, not Haiku: on the rough answers in /api/dev/tidy-eval both took about 1.5 seconds, but Haiku
+ * translated a Spanish answer it was told not to and wrote clumsier sentences. These are the words funders read.
+ */
+export const TIDY_MODEL = "claude-sonnet-5-6";
 
 const TidySchema = z.object({
   text: z.string().describe("The founder's answer, cleaned up. Only the answer itself, with no comment, heading or quotation marks around it"),

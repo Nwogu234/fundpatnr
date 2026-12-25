@@ -187,7 +187,7 @@ export const languageName = (speak?: string) => (speak && speak !== "en" ? LANGU
 export function speakLine(i: Pick<Intake, "speak">, fields: string): string {
   const name = languageName(i.speak);
   return name
-    ? `\nLanguage: write ${fields} in ${name}, in the everyday words a business owner uses, warm and respectful, never a caricature. Keep the names of schemes and organisations, "Funding matches", "Outreach" and "Apply" in English, and explain any money word in ${name}.`
+    ? `\nLanguage: write ${fields} in ${name}, in the everyday words a business owner uses, warm and respectful, never a caricature. Never guess from a name whether they are a man or a woman: where the language marks it, use the polite or plural form. Keep the names of schemes and organisations, "Funding matches", "Outreach" and "Apply" in English, and explain any money word in ${name}.`
     : "";
 }
 

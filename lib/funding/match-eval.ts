@@ -61,6 +61,18 @@ export const EVAL_PROFILES: EvalProfile[] = [
     values: { vision: "Care workers have predictable hours and stay in the job, so residents see familiar faces.", philosophy: "Small team, profitable early, steady growth.", workStyle: "Full time, happy to move and join a cohort in person with other founders.", beliefs: "Care homes don't have a recruitment problem, they have a rota problem.", outcomes: "Five care homes paying, agency spend cut by a third and staff turnover down." },
     niche: "B2B SaaS: staff scheduling for small care homes",
   },
+  {
+    id: "uk-food", title: "UK food business, sole trader, already selling",
+    intake: intake({ companyName: "Auntie's Pepper", building: "Small-batch West African pepper sauces made in Leicester, sold at markets and to independent shops.", stage: "revenue", status: "sole_trader", location: "Leicester, United Kingdom", ask: 20000, spend: "A shared commercial kitchen, bottling equipment and food safety certification" }),
+    values: { vision: "West African food sits on every British high street, made by people who grew up with it.", philosophy: "Grow from sales, stay independent and never cut the quality of the ingredients.", workStyle: "In the kitchen every day, with advice from someone who has got a food product into shops.", beliefs: "Small local producers keep a high street alive better than big brands do.", outcomes: "Forty shops stocking us, three local jobs and less food thrown away." },
+    niche: "small-batch West African pepper sauces for UK independent shops and food markets",
+  },
+  {
+    id: "us-sports", title: "US youth sports gym, idea stage, not tech",
+    intake: intake({ companyName: "Corner Boxing", building: "A boxing gym in Detroit for teenagers, paid for by adult memberships in the evenings.", stage: "idea", status: "pre_inc", location: "Detroit, Michigan, United States", ask: 45000, spend: "Rent deposit, a ring, equipment and insurance" }),
+    values: { vision: "Every teenager in the neighbourhood has a safe place to go after school.", philosophy: "Adult memberships pay the bills so teenagers train free and we don't depend on donations.", workStyle: "On the gym floor every evening, working with local schools and coaches.", beliefs: "Sport teaches discipline better than any classroom programme.", outcomes: "150 teenagers training weekly, better school attendance and four paid coaching jobs." },
+    niche: "neighbourhood boxing gym and youth sport programme in Detroit",
+  },
 ];
 
 /**

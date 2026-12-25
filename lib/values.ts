@@ -9,7 +9,7 @@ export const VALUES: { id: ValueId; label: string; question: string; hint: strin
     id: "vision", label: "Vision",
     question: "If this works, what looks different in ten years?",
     hint: "For your industry, your customers or your town.",
-    example: "Nobody climbs a roof to inspect it any more, and small operators get the work.",
+    example: "Every town has a bakery that buys its flour from farms nearby.",
   },
   {
     id: "philosophy", label: "Philosophy",
@@ -21,19 +21,19 @@ export const VALUES: { id: ValueId; label: string; question: string; hint: strin
     id: "workStyle", label: "Way of working",
     question: "How do you like to work, and what do you want from a backer?",
     hint: "Full time or alongside a job, on your own or with coaching, hands-on or hands-off.",
-    example: "Full time, shipping every week, with a mentor who challenges me once a month.",
+    example: "Full time and hands-on, with a mentor who challenges me once a month.",
   },
   {
     id: "beliefs", label: "Beliefs",
     question: "What do you believe about your industry that others get wrong?",
     hint: "Beliefs about business and impact. Leave out religion, politics and health.",
-    example: "Safety gets better when local pilots are paid fairly, not when one firm owns the fleet.",
+    example: "People will pay more for food when they know who made it.",
   },
   {
     id: "outcomes", label: "Outcomes",
     question: "What result would you be proud to show a backer in a year?",
     hint: "Jobs, customers, revenue, less waste, lives improved: whatever you'd want to be judged on.",
-    example: "500 inspections done, 100 pilots earning, and no roof falls.",
+    example: "Two shops open, six local jobs, and nothing thrown away at closing time.",
   },
 ];
 

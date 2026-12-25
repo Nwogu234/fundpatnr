@@ -1,6 +1,6 @@
 import { NextResponse, after, type NextRequest } from "next/server";
 import { db, ensureSchema } from "@/lib/server";
-import { EVAL_PROFILES, runEval } from "@/lib/funding/match-eval";
+import { EVAL_PROFILES, runEval, runPlanEval, runQuickEval } from "@/lib/funding/match-eval";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -9,7 +9,9 @@ export const maxDuration = 300;
 /**
  * Runs the matching test set for one founder profile (?p=drone-hire), or lists them.
  * No founder's data changes. A run takes 2 to 4 minutes, so it carries on in the background and
- * lands in match_eval_runs; ?run=<id> shows the result. Open on preview deployments (which Vercel keeps private);
+ * lands in match_eval_runs; ?run=<id> shows the result.
+ * Add &quick=1 for the quick first look with live searches, or &plan=1 for the full search plan.
+ * Open on preview deployments (which Vercel keeps private);
  * elsewhere it needs `Authorization: Bearer CRON_SECRET`.
  */
 export async function GET(req: NextRequest) {
@@ -29,9 +31,12 @@ export async function GET(req: NextRequest) {
       return NextResponse.json(rows[0] ?? { error: "No such run" }, { status: rows[0] ? 200 : 404 });
     }
     if (!profile) return NextResponse.json({ profiles: EVAL_PROFILES.map((x) => ({ id: x.id, title: x.title })) });
+    const quick = req.nextUrl.searchParams.get("quick");
+    const plan = req.nextUrl.searchParams.get("plan");
     const { rows } = await pool.query<{ id: string }>(`insert into match_eval_runs (profile, commit_sha) values ($1, $2) returning id`, [profile.id, process.env.VERCEL_GIT_COMMIT_SHA ?? null]);
     after(async () => {
-      const result = await runEval(pool, profile, 90_000).catch((e: Error) => ({ error: e.message }));
+      const job = quick ? runQuickEval(pool, profile) : plan ? runPlanEval(profile) : runEval(pool, profile, 90_000);
+      const result = await job.catch((e: Error) => ({ error: e.message }));
       await pool.query(`update match_eval_runs set result = $2::jsonb where id = $1`, [rows[0].id, JSON.stringify(result)]);
     });
     return NextResponse.json({ run: rows[0].id }, { status: 202 });

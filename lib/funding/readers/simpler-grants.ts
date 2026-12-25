@@ -25,12 +25,16 @@ type Opportunity = {
 
 type SearchResponse = { data: Opportunity[]; pagination_info?: { total_pages?: number; total_records?: number } };
 
+/** Applicant types a founder or their company can use. A notice that lists only others (states, universities, nonprofits) isn't for them. */
+const FOUNDER_CAN_APPLY = /small_business|for_profit|individual|unrestricted|other/;
+
 function toRecord(o: Opportunity): ProgrammeRecord {
   // The docs show summary as text; older responses nest fields inside it. Accept both.
   const s = typeof o.summary === "object" && o.summary ? o.summary : {};
   const text = typeof o.summary === "string" ? o.summary : s.summary_description;
   const applicants = o.applicant_types ?? s.applicant_types ?? [];
   const status = o.opportunity_status === "forecasted" ? "upcoming" : o.opportunity_status === "posted" ? "open" : o.opportunity_status === "closed" ? "closed" : "unknown";
+  const closedToFounders = applicants.length > 0 && !applicants.some((a) => FOUNDER_CAN_APPLY.test(a));
   return {
     kind: "programme",
     sourceKey: `simpler-grants-${o.opportunity_id}`,
@@ -49,7 +53,7 @@ function toRecord(o: Opportunity): ProgrammeRecord {
     equityTaken: false,
     opensAt: isoDate(o.post_date ?? s.post_date),
     deadline: isoDate(o.close_date ?? s.close_date),
-    status,
+    status: closedToFounders ? "unknown" : status, // kept, but not shown to founders
   };
 }
 

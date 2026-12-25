@@ -115,12 +115,10 @@ create table if not exists applications_used (
   primary key (workspace_id, app_key)
 );
 
--- ===================================================================
--- Funding database (scout engine). Shared by every founder: one row per
+-- ============================================================-- Funding database (scout engine). Shared by every founder: one row per
 -- real funder or programme, worldwide. Every claim we show is backed by a
 -- row in facts (source URL, quote, date, confidence).
--- ===================================================================
-
+-- ============================================================
 -- The kinds of money we track. A table, not a check, so we can add more.
 create table if not exists funding_categories (
   slug         text primary key,
@@ -481,6 +479,47 @@ create table if not exists funding_alerts (
   created_at      timestamptz not null default now(),
   unique (workspace_id, programme_id)
 );
+-- What a funder or programme says it stands for (vision, philosophy, way of working, beliefs, outcomes),
+-- each with the exact quote and page. Shared by every founder. An empty statements object means its pages didn't say.
+create table if not exists funder_values (
+  target_id     text primary key,                 -- 'programme-<id>' or 'funder-<id>'
+  statements    jsonb not null default '{}',      -- { vision: { says, quote, url }, ... }
+  pages         text[] not null default '{}',
+  read_at       timestamptz not null default now()
+);
+-- Which version of the reading instructions wrote a row, so better instructions read the pages again.
+alter table funder_values add column if not exists version int not null default 1;
+-- Claude's comparison of one founder's values with one funder's, so each pair is compared once.
+create table if not exists value_checks (
+  workspace_id  uuid not null references workspaces(id) on delete cascade,
+  target_id     text not null,
+  values_key    text not null,
+  dims          jsonb not null,
+  created_at    timestamptz not null default now(),
+  primary key (workspace_id, target_id)
+);
+-- Results of the matching test set (lib/funding/match-eval.ts), kept so a change can be compared with the last run.
+create table if not exists match_eval_runs (
+  id          bigserial primary key,
+  profile     text not null,
+  commit_sha  text,
+  result      jsonb,                              -- null while it's running
+  created_at  timestamptz not null default now()
+);
+-- What founders looked for and the database had too little of, for the social media radar to search for.
+-- Only the kind of business and the country: nothing here links to a founder.
+create table if not exists funding_gaps (
+  id             bigserial primary key,
+  gap_key        text not null unique,
+  business_kind  text not null,
+  country        text not null default 'GLOBAL',
+  asked          int not null default 1,
+  created_at     timestamptz not null default now(),
+  last_asked_at  timestamptz not null default now(),
+  sent_at        timestamptz
+);
+-- The kind of business in a few plain words ("street food"), written without names or details.
+alter table founder_scouts add column if not exists kind text;
 -- The social media radar: funding posts Muse found on Facebook, Instagram and Threads, sent by email.
 -- Each is only a lead until the funder's own page confirms it. No names of people who posted are kept.
 create table if not exists social_leads (

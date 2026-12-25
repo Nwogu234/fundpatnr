@@ -105,7 +105,7 @@ export function WorkspaceHub({ view }: { view: WorkspaceView }) {
     let briefing: Briefing | null = null;
     if (config.ai) briefing = await aiPlan(intake, ws.profile ?? null);
     await minWait;
-    // New answers mean a new profile: clear old matches so Who fits re-scouts against it.
+    // New answers mean a new profile: clear old matches so Funding matches re-scouts against it.
     update((w) => ({ ...w, intake, briefing: briefing ?? buildBriefing(intake), slides: null, grantAnswers: null, targets: [], scoutedAt: null, scoutSource: null }));
     setMode("view");
     setAskAll(false);
@@ -294,7 +294,7 @@ function HomeView() {
         </ToolCard>
 
         <ToolCard
-          title="Who fits"
+          title="Funding matches"
           gives="Named angels, funds and grants that fit what you're building, with why each one fits."
           href="/workspace/scout"
           cta={funders ? "See funders" : "Find funders"}
@@ -330,7 +330,7 @@ function HomeView() {
               <Stat n={apps.filter((a) => a.status === "submitted").length} label="submitted" />
             </div>
           ) : (
-            <p className="text-sm text-ink-600">{savedForms ? `${savedForms} saved, not started yet.` : "No applications yet. Start from any grant on Who fits, or type one in."}</p>
+            <p className="text-sm text-ink-600">{savedForms ? `${savedForms} saved, not started yet.` : "No applications yet. Start from any grant in Funding matches, or type one in."}</p>
           )}
         </ToolCard>
 
@@ -342,7 +342,7 @@ function HomeView() {
               <Stat n={replies} label={replies === 1 ? "reply" : "replies"} />
             </div>
           ) : (
-            <p className="text-sm text-ink-600">Nothing here yet. Choose an investor on Who fits and I&apos;ll draft the first message.</p>
+            <p className="text-sm text-ink-600">Nothing here yet. Choose an investor in Funding matches and I&apos;ll draft the first message.</p>
           )}
         </ToolCard>
       </div>
@@ -366,7 +366,7 @@ function PlanView({ onEditAnswers }: { onEditAnswers: () => void }) {
 
   const take = next
     ? `Start with ${routeName(b.primary, region).toLowerCase().replace("seis", "SEIS")}. Your next best move is "${lowerFirst(next.label)}", and it takes ${lowerFirst(next.time)}.`
-    : "You've got everything backers usually check for this stage. Go to Who fits and start with the top three.";
+    : "You've got everything backers usually check for this stage. Go to Funding matches and start with the top three.";
 
   return (
     <div>
@@ -376,7 +376,7 @@ function PlanView({ onEditAnswers }: { onEditAnswers: () => void }) {
         actions={
           <>
             <button className="btn-ghost" onClick={onEditAnswers}>Change answers</button>
-            <Link href="/workspace/scout" className="btn-primary">See who fits →</Link>
+            <Link href="/workspace/scout" className="btn-primary">See my funding matches →</Link>
           </>
         }
       >
@@ -471,7 +471,7 @@ function ProfileView({ onEditProfile, onEditAnswers }: { onEditProfile: () => vo
           </>
         }
       >
-        <span className="text-ink-400">Your plan, Who fits, Pitch pack and Outreach all read from this. Change it here and they follow.</span>
+        <span className="text-ink-400">Your plan, Funding matches, Pitch pack and Outreach all read from this. Change it here and they follow.</span>
       </PageHeader>
 
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">

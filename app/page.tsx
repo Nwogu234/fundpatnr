@@ -137,7 +137,7 @@ function MatchPreview() {
     { name: "Pre-seed health fund", kind: "Small fund", cheque: "£100k–£250k", match: 72 },
   ];
   return (
-    <Window label="Who fits">
+    <Window label="Funding matches">
       <Reveal as="ul" group className="divide-y divide-ink-100">
         {rows.map((r, k) => (
           <li key={r.name} style={{ ["--i" as string]: k }} className="flex items-center gap-4 px-5 py-4">
@@ -179,13 +179,13 @@ function QueuePreview() {
   const rows = [
     { to: "Former clinic owner", what: "Wants a call. Suggest two times", status: "Replied", tone: "bg-mint text-white" },
     { to: "Seed health fund", what: "No answer yet. Send one follow-up", status: "Follow up", tone: "bg-mint-50 text-mint-700" },
-    { to: "Pre-seed health fund", what: "Sent 2 days ago", status: "Waiting", tone: "bg-ink-50 text-ink-600" },
-    { to: "Angel network, North", what: "Message written. Check it and send", status: "Your turn", tone: "bg-white text-ink-400 ring-1 ring-ink-100" },
+    { to: "Pre-seed health fund", what: "Sent 2 days ago", status: "No reply yet", tone: "bg-ink-50 text-ink-600" },
+    { to: "Angel network, North", what: "Message written. Check it and send", status: "To send", tone: "bg-white text-ink-400 ring-1 ring-ink-100" },
   ];
   return (
     <Window label="Outreach">
       <div className="grid grid-cols-3 border-b border-ink-100 text-center">
-        {[["Your turn", 1], ["Waiting", 2], ["Replied", 1]].map(([l, n]) => (
+        {[["To send", 1], ["No reply yet", 2], ["Replied", 1]].map(([l, n]) => (
           <div key={l as string} className="px-2 py-3">
             <p className="font-display text-xl font-semibold">{n}</p>
             <p className="text-[11px] text-ink-400">{l}</p>

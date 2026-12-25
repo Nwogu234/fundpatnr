@@ -47,6 +47,14 @@ const SECTOR_PATTERNS: Record<string, RegExp[]> = {
   b2b_saas: [/\bsaas\b/i, /\bsoftware\b/i, /\bbusinesses\b/i, /\bteams\b/i, /\bdashboards?\b/i, /\bplatforms?\b/i, /\bsmall business\w*/i, /\bsmes?\b/i, /\bb2b\b/i],
   marketplace: [/\bmarketplaces?\b/i, /\bconnects\b/i, /\bbookings?\b/i, /\bfreelancers?\b/i, /\btwo[\s-]sided\b/i, /\bbuyers and sellers\b/i],
   deeptech: [/\brobot\w*/i, /\bhardware\b/i, /\bsensors?\b/i, /\bbiotech\w*/i, /\bmaterials\b/i, /\bquantum\b/i, /\bsemiconductors?\b/i, /\blabs?\b/i],
+  food: [/\bfoods?\b/i, /\bdrinks?\b/i, /\bbeverages?\b/i, /\bbak(er|ery|eries|ing)\b/i, /\bcafes?\b/i, /\bcafés?\b/i, /\brestaurants?\b/i, /\bcatering\b/i, /\bkitchens?\b/i, /\bsnacks?\b/i, /\bsauces?\b/i, /\bmeals?\b/i, /\bbrew(ery|ing)\b/i],
+  sport: [/\bsports?\b/i, /\bfootball\b/i, /\bcricket\b/i, /\bbasketball\b/i, /\btennis\b/i, /\bboxing\b/i, /\bathlet\w*/i, /\bgyms?\b/i, /\bfitness\b/i, /\byoga\b/i],
+  farming: [/\bfarm\w*/i, /\bagri\w*/i, /\bcrops?\b/i, /\blivestock\b/i, /\bpoultry\b/i],
+  creative: [/\bmusic\w*/i, /\bfilms?\b/i, /\bartists?\b/i, /\bcrafts?\b/i, /\bdesign studio\b/i, /\bphotograph\w*/i, /\bpublishing\b/i, /\btheatre\b/i, /\bdance\b/i],
+  fashion_beauty: [/\bfashion\b/i, /\bcloth(es|ing)\b/i, /\bjewel\w*/i, /\bbeauty\b/i, /\bskincare\b/i, /\bsalons?\b/i, /\bhair\b/i, /\bcosmetics?\b/i],
+  retail: [/\bretail\w*/i, /\bshops?\b/i, /\bmarket stalls?\b/i],
+  travel: [/\btourism\b/i, /\btravel\b/i, /\bhotels?\b/i, /\bguest ?houses?\b/i, /\bhospitality\b/i],
+  trades: [/\bconstruction\b/i, /\bbuilders?\b/i, /\bplumb\w*/i, /\belectricians?\b/i, /\bcarpent\w*/i, /\bcleaning\b/i, /\blandscap\w*/i],
   impact: [/\bsocial\b/i, /\bcommunit(y|ies)\b/i, /\bcharit(y|ies|able)\b/i, /\binclusi\w*/i, /\bunderserved\b/i, /\bimpact\b/i, /\baccessib\w*/i],
 };
 
@@ -323,7 +331,7 @@ export function buildBriefing(intake: Intake): Briefing {
       : null,
     intake.status === "uk_ltd" && primary !== "revenue_first" ? "Apply for SEIS Advance Assurance with HMRC (allow 4–8 weeks)." : null,
     "Work through your readiness path below, starting with the first open step.",
-    `Find your 2–5 best-fit ${primary === "grants" ? "grants and angels" : "backers"} in Who fits.`,
+    `Find your 2–5 best-fit ${primary === "grants" ? "grants and angels" : "backers"} in Funding matches.`,
     "Fill in your pitch pack, then send from Outreach.",
   ].filter(Boolean) as string[];
 

@@ -109,7 +109,7 @@ Fields:
 - headline: one sentence naming what to do now and what comes next.
 - why: 3 to 5 short points on why the primary route fits this founder, each tied to something they told you.
 - notYet: one or two sentences on the kind of money to avoid for now, and why.
-- nextSteps: 3 to 5 concrete actions in order, each under 25 words. The last steps should point them to "Who fits" (finding backers) and then "Outreach" (sending messages).
+- nextSteps: 3 to 5 concrete actions in order, each under 25 words. The last steps should point them to "Funding matches" (finding backers) and then "Outreach" (sending messages).
 - path: 2 to 4 stages in order, each { when: "now" | "next" | "later", title (under 8 words), detail (one or two plain sentences) }. Example for a UK sole trader: now = grants; next = register a Ltd and apply for SEIS advance assurance; later = angels.
 - insights: 2 to 4 things a first-time founder in their country probably doesn't know that improve their odds, such as a tax relief for their investors or a grant scheme. Each { title (under 9 words), body (under 45 words) }. Only well-established facts; no invented programmes or numbers.`,
     "medium",

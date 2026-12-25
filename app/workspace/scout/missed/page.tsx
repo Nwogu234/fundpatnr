@@ -65,9 +65,9 @@ export default function MissedPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Who fits · Watchlist"
+        eyebrow="Funding matches · Watchlist"
         title="Don't miss the next round."
-        actions={<Link href="/workspace/scout" className="btn-ghost">Back to Who fits</Link>}
+        actions={<Link href="/workspace/scout" className="btn-ghost">Back to Funding matches</Link>}
       >
         Most grants and programmes run every year, some twice a year. Here are the good ones for you that have closed, so you can be ready when they open again. On Pro, I&apos;ll email you the day a round opens, and remind you 14 days and 3 days before the deadline.
       </PageHeader>
@@ -85,7 +85,7 @@ export default function MissedPage() {
         {alerts.length === 0 ? (
           <div className="card p-5 text-sm text-ink-600">
             {isPro
-              ? <>No alerts yet. Tap <strong className="font-medium text-ink">Alert me</strong> on any grant or programme, here or in Who fits.</>
+              ? <>No alerts yet. Tap <strong className="font-medium text-ink">Alert me</strong> on any grant or programme, here or in Funding matches.</>
               : <>Pick the funding you&apos;re aiming for and I&apos;ll watch it for you: an email the day it opens, and reminders before the deadline. <button className="font-medium text-mint-700 underline-offset-2 hover:underline" onClick={() => openUpgrade("Pro watches the funding you're aiming for and emails you when it opens and before it closes.")}>See Pro</button></>}
           </div>
         ) : (

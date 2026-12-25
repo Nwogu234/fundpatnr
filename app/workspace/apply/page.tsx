@@ -42,9 +42,9 @@ function contextOf(ws: Workspace, a: Application) {
 }
 
 const OUTCOME: Record<ApplicationOutcome, { label: string; next: string }> = {
-  interview: { label: "Interview", next: "Reread your answers before you talk to them: the questions usually start there. Have your numbers and your budget to hand." },
-  won: { label: "Won it", next: "Read the offer letter before you spend anything. Many grants only cover costs from an agreed start date, and pay you back after you've spent." },
-  no: { label: "Not this time", next: "Ask them for feedback. Then reuse your answers here for the next one: most of the work is already done." },
+  interview: { label: "They want an interview", next: "Read your answers again before the interview, because most questions will be about them. Have your sales numbers and your budget in front of you." },
+  won: { label: "I got the money", next: "Read the offer letter before you spend anything. Many grants only cover costs from an agreed start date, and pay you back after you've spent." },
+  no: { label: "They said no", next: "Ask the funder why. Then use the answers on this page again for your next grant application." },
 };
 
 const TASK_ICON: Record<TaskKind, string> = { document: "📄", video: "🎥", eligibility: "✔︎", deadline: "📅", account: "🔑", other: "•" };
@@ -65,8 +65,8 @@ export default function ApplyPage() {
 
   const start = (init: Partial<Application>) => {
     if (!canStartAnother) {
-      if (isPro) say(`Pro covers ${PRO_APPLICATIONS_A_MONTH} new applications every 30 days, and you've started ${PRO_APPLICATIONS_A_MONTH}. Keep going on those; a new one opens up as the oldest passes 30 days.`);
-      else openUpgrade(`The free plan covers ${FREE_APPLICATION_LIMIT} application from start to finish. Go Pro for up to ${PRO_APPLICATIONS_A_MONTH} a month.`);
+      if (isPro) say(`Pro covers ${PRO_APPLICATIONS_A_MONTH} new applications every 30 days, and you've started ${PRO_APPLICATIONS_A_MONTH}. You can keep working on those. You can start another one 30 days after you started the oldest.`);
+      else openUpgrade(`The free plan covers ${FREE_APPLICATION_LIMIT} grant application. Upgrade to Pro to start up to ${PRO_APPLICATIONS_A_MONTH} a month.`);
       return;
     }
     const a = newApplication(init);
@@ -75,7 +75,7 @@ export default function ApplyPage() {
     setOpenId(a.id);
   };
 
-  // Opened from a Who fits card (?target=) or a link to one application (?id=).
+  // Opened from a Funding matches card (?target=) or a link to one application (?id=).
   useEffect(() => {
     if (!ready || handled.current) return;
     handled.current = true;
@@ -96,8 +96,8 @@ export default function ApplyPage() {
   if (!ws.briefing)
     return (
       <EmptyState
-        title="Set up your profile first"
-        body="It takes a couple of minutes. Then I can draft every answer on a grant form from what you've told me, and only leave the gaps for you."
+        title="Set up your profile to start a grant application"
+        body="It takes a couple of minutes. I use your profile to write the answers on a grant form for you."
         action={<Link href="/workspace" className="btn-primary">Set up your profile</Link>}
       />
     );
@@ -111,16 +111,16 @@ export default function ApplyPage() {
         eyebrow="Apply"
         title="Apply for grants and programmes"
       >
-        For money you win by filling in a form: grants, accelerators, prizes. I write the answers, and you submit them on the funder&apos;s own site. Writing to an investor instead? That&apos;s <Link href="/workspace/outreach" className="underline underline-offset-2">Outreach</Link>.
+        Grants, accelerators (short training programmes that often come with money) and prizes all ask you to fill in a form. I write the answers to that form, and you submit them on the funder&apos;s own website. To send a message to an investor instead, use <Link href="/workspace/outreach" className="underline underline-offset-2">Outreach</Link>.
       </PageHeader>
       <HowItWorks
         open={!apps.some((a) => a.questions.length > 0)}
         steps={[
-          { title: "Pick a grant", body: "Choose one from your list, or type its name and add the link. I read the questions from its page. If I can't, you paste them in." },
-          { title: "I draft every answer", body: "Written from your profile, inside each word limit. I show you what's missing, and list what to have ready, like documents or a video." },
-          { title: "You paste and submit", body: "I show one answer at a time, to copy into the funder's form. You press submit there. It needs your login and your word that it's true, so I can't press it for you." },
+          { title: "Pick a grant", body: "Choose a grant from your funding matches, or type its name and add a link to its page. I read the form's questions from that page. If I can't read them, you paste them in." },
+          { title: "I write the answers", body: "I write each answer from your profile and keep it inside the word limit. I show you which details are missing, and which documents or videos the funder wants." },
+          { title: "You submit the form", body: "I show you one answer at a time to copy into the form on the funder's website. You press submit there, because the form needs your login and your promise that the answers are true." },
         ]}
-        expect="You finish with a complete application, sent by you. The funder then contacts you directly, often weeks later, with a no, an interview or an offer. Tell me here and I'll help with what's next."
+        expect="At the end, you have sent a complete application to the funder. The funder emails you, often weeks later, to say no, invite you to an interview or offer you the money. Tell me what they said on this page and I'll tell you what to do next."
       />
       <StartCard targets={ws.targets.filter((t) => isApplication(t) && !saved.some((o) => o.targetId === t.id))} apps={apps} onStart={start} locked={!canStartAnother} isPro={isPro} used={used} />
 
@@ -150,13 +150,13 @@ export default function ApplyPage() {
                     {a.status === "submitted"
                       ? `Submitted ${a.submittedAt ? new Date(a.submittedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : ""}`
                       : p.questions
-                        ? `${p.done} of ${p.questions} answers ready · ${p.tasksDone} of ${p.tasks} things ready`
-                        : "Questions not added yet"}
+                        ? `${p.done} of ${p.questions} answers ready · ${p.tasksDone} of ${p.tasks} documents and tasks ready`
+                        : "The form's questions aren't added yet"}
                     {days !== null && a.status !== "submitted" && <> · {days >= 0 ? `closes in ${days} day${days === 1 ? "" : "s"}` : "deadline passed"}</>}
                   </p>
                 </button>
-                <span className={`chip ${a.status === "submitted" ? "bg-mint text-white" : "bg-ink-50 text-ink-600"}`}>{a.outcome ? OUTCOME[a.outcome].label : a.status === "submitted" ? "Submitted" : a.status === "drafted" ? "Drafted" : "Started"}</span>
-                <button className="btn-ghost !py-1.5 text-xs" onClick={() => setOpenId(a.id)}>Open</button>
+                <span className={`chip ${a.status === "submitted" ? "bg-mint text-white" : "bg-ink-50 text-ink-600"}`}>{a.outcome ? OUTCOME[a.outcome].label : a.status === "submitted" ? "Submitted" : a.status === "drafted" ? "Answers written" : "Started"}</span>
+                <button className="btn-ghost !py-1.5 text-xs" onClick={() => setOpenId(a.id)}>Open application</button>
               </div>
             );
           })}
@@ -170,7 +170,7 @@ export default function ApplyPage() {
 function SavedForms({ items, locked, onStart, onRemove }: { items: OutreachItem[]; locked: boolean; onStart: (o: OutreachItem) => void; onRemove: (o: OutreachItem) => void }) {
   return (
     <div className="mt-8 space-y-3">
-      <h2 className="font-display text-lg font-semibold">Saved earlier</h2>
+      <h2 className="font-display text-lg font-semibold">Grants you saved</h2>
       {items.map((o) => {
         const sent = o.status === "Sent / Applied" || o.status === "Reply / Meeting";
         return (
@@ -180,11 +180,11 @@ function SavedForms({ items, locked, onStart, onRemove }: { items: OutreachItem[
                 <p className="font-display text-lg font-semibold">{o.targetName}</p>
                 <p className="text-sm text-ink-400">{o.status === "Reply / Meeting" ? "They replied" : sent ? "Submitted" : "Not started yet"}{o.targetOrg && ` · ${o.targetOrg}`}</p>
               </div>
-              {!sent && <button className="btn-primary !py-2 text-[13px]" onClick={() => onStart(o)}>{locked ? "Start another" : "Start application"}</button>}
+              {!sent && <button className="btn-primary !py-2 text-[13px]" onClick={() => onStart(o)}>{locked ? "Start another application" : "Start application"}</button>}
             </div>
             {o.reply?.summary && <p className="mt-2 text-sm text-ink-600">{o.reply.summary} {o.reply.nextStep}</p>}
             <EarlierDraft item={o} />
-            <button className="mt-2 text-xs text-ink-400 underline underline-offset-2 hover:text-ink" onClick={() => onRemove(o)}>Remove</button>
+            <button className="mt-2 text-xs text-ink-400 underline underline-offset-2 hover:text-ink" onClick={() => onRemove(o)}>Remove this grant</button>
           </div>
         );
       })}
@@ -195,7 +195,7 @@ function SavedForms({ items, locked, onStart, onRemove }: { items: OutreachItem[
 function EarlierDraft({ item }: { item: OutreachItem }) {
   return (
     <details className="mt-3 text-sm">
-      <summary className="cursor-pointer font-medium text-ink-600 hover:text-ink">Your earlier draft</summary>
+      <summary className="cursor-pointer font-medium text-ink-600 hover:text-ink">See your earlier draft</summary>
       <p className="mb-2 mt-3 max-h-80 overflow-y-auto whitespace-pre-wrap rounded-xl bg-paper p-4 leading-relaxed text-ink-600">{item.body}</p>
       <CopyButton text={item.body} label="Copy draft" />
     </details>
@@ -218,15 +218,15 @@ function StartCard({ targets, apps, onStart, locked, isPro, used }: { targets: T
   const fresh = targets.filter((t) => !apps.some((a) => a.targetId === t.id));
   return (
     <div className="card p-5 sm:p-6">
-      <h2 className="font-display text-xl font-semibold">Start an application</h2>
+      <h2 className="font-display text-xl font-semibold">Start a grant application</h2>
       <p className="mt-1 text-sm text-ink-400">
         {isPro
           ? `Pro covers ${PRO_APPLICATIONS_A_MONTH} new applications every 30 days. You've started ${used}.`
-          : `Free covers ${FREE_APPLICATION_LIMIT} application, start to finish. Pro: up to ${PRO_APPLICATIONS_A_MONTH} a month.`}
+          : `The free plan covers ${FREE_APPLICATION_LIMIT} application. Pro covers up to ${PRO_APPLICATIONS_A_MONTH} a month.`}
       </p>
       {fresh.length > 0 && (
         <div className="mt-4">
-          <p className="text-sm font-medium">From your Who fits list</p>
+          <p className="text-sm font-medium">Grants in your funding matches</p>
           <div className="mt-2 flex flex-wrap gap-2">
             {fresh.slice(0, 8).map((t) => (
               <button key={t.id} className="chip bg-mint-50 !px-3 !py-1.5 text-sm text-mint-700 hover:bg-mint-100" onClick={() => onStart(fromTarget(t))}>
@@ -247,7 +247,7 @@ function StartCard({ targets, apps, onStart, locked, isPro, used }: { targets: T
         }}
       >
         <label className="text-sm">
-          <span className="font-medium">{fresh.length ? "Or type its name" : "Grant or programme name"}</span>
+          <span className="font-medium">{fresh.length ? "Or type the name of another grant" : "Grant or programme name"}</span>
           <input className="input mt-1.5" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Start-Up Chile" maxLength={200} />
         </label>
         <label className="text-sm">
@@ -255,7 +255,7 @@ function StartCard({ targets, apps, onStart, locked, isPro, used }: { targets: T
           <input className="input mt-1.5" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" inputMode="url" maxLength={1000} />
         </label>
         <button className="btn-primary self-end" disabled={!name.trim()}>
-          {locked ? (isPro ? "Monthly limit reached" : "Upgrade to start another") : "Start"}
+          {locked ? (isPro ? "Monthly limit reached" : "Upgrade to start another") : "Start application"}
         </button>
       </form>
     </div>
@@ -300,7 +300,7 @@ function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: bool
         return null;
       }
       if (!r.ok) {
-        say(typeof data.error === "string" ? data.error : "That didn't work just now. Try again in a minute.");
+        say(typeof data.error === "string" ? data.error : "I couldn't finish that. Your work is saved. Try again in a minute.");
         return null;
       }
       return data;
@@ -314,7 +314,7 @@ function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: bool
   async function readForm(source: "page" | "pasted") {
     if (!ai) {
       const rows = splitQuestions(pasted);
-      if (!rows.length) return say("I couldn't find questions in that. Put each question on its own line.");
+      if (!rows.length) return say("I couldn't find any questions in the text you pasted. Put each question on its own line.");
       const questions = toQuestions(rows);
       patch((a) => ({ ...a, questions, source: "pasted", tasks: a.tasks.length ? a.tasks : finalTasks(a) }));
       setPasteOpen(false);
@@ -336,7 +336,7 @@ function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: bool
     if (!f.questions.length) {
       patch((a) => ({ ...a, about: a.about || f.about, funder: a.funder || f.funder, deadline: a.deadline ?? f.deadline, deadlineNote: a.deadlineNote ?? f.deadlineNote, eligibility: f.eligibility.length ? f.eligibility : a.eligibility }));
       setPasteOpen(true);
-      say("That page describes the grant but doesn't show the form's questions. Paste them here, or use the usual grant questions for now.");
+      say("That page describes the grant but doesn't show the form's questions. Paste the questions here, or start with the questions most grants ask.");
       return;
     }
     const questions: AppQuestion[] = f.questions.map((q) => ({ ...q, id: rid(), answer: "", done: false }));
@@ -357,7 +357,7 @@ function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: bool
       return { ...next, tasks: [...next.tasks, ...finalTasks(next)] };
     });
     setPasteOpen(false);
-    say(`Found ${f.questions.length} question${f.questions.length === 1 ? "" : "s"}${f.tasks.length ? ` and ${f.tasks.length} thing${f.tasks.length === 1 ? "" : "s"} to have ready` : ""}. Drafting your answers now.`);
+    say(`Found ${f.questions.length} question${f.questions.length === 1 ? "" : "s"}${f.tasks.length ? ` and ${f.tasks.length} document${f.tasks.length === 1 ? "" : "s"} or task${f.tasks.length === 1 ? "" : "s"} to prepare` : ""}. I'm writing your answers now.`);
     setStage("answers");
     await draftAll(false, questions, { programme: app.programme || f.programme, funder: app.funder || f.funder, about: f.about || app.about });
   }
@@ -404,7 +404,7 @@ function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: bool
     setBusy(null);
     if (n >= todo.length) {
       patch((a) => ({ ...a, status: a.status === "submitted" ? a.status : "drafted" }));
-      celebrate("Every answer has a first draft. Now read each one and fill the gaps.");
+      celebrate("I've written your answers. Now read each one and fill in the missing details.");
     }
   }
 
@@ -416,7 +416,7 @@ function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: bool
   }
 
   async function writeVideo(seconds: number, brief: string) {
-    if (!ai) return say("The video script needs you signed in, with Claude switched on.");
+    if (!ai) return say("Sign in to get a video script.");
     setBusy("video");
     const data = await call({ kind: "video", ...contextOf(ws, app), seconds, brief });
     setBusy(null);
@@ -425,7 +425,7 @@ function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: bool
 
   function heardBack(k: ApplicationOutcome) {
     patch((a) => ({ ...a, outcome: a.outcome === k ? undefined : k }));
-    if (k !== "no" && app.outcome !== k) celebrate(k === "won" ? `You won ${app.programme || "it"}. That's money for ${company}.` : "They want to talk. That's a real step.", null, true);
+    if (k !== "no" && app.outcome !== k) celebrate(k === "won" ? `You got the money from ${app.programme || "the funder"} for ${company}. Congratulations.` : `${app.funder || app.programme || "The funder"} wants to interview you. Read your answers again before you go.`, null, true);
   }
 
   function submitted() {
@@ -435,7 +435,7 @@ function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: bool
       applications: (w.applications ?? []).map((x) => (x.id === app.id ? { ...x, status: "submitted", submittedAt: now, updatedAt: now } : x)),
       outreach: app.targetId ? w.outreach.map((o) => (o.targetId === app.targetId && o.status !== "Reply / Meeting" ? { ...o, status: "Sent / Applied", updatedAt: now } : o)) : w.outreach,
     }));
-    celebrate(`Application sent to ${app.programme || "the funder"}. That's a real step.`, submitBtn.current, true);
+    celebrate(`Application to ${app.programme || "the funder"} marked as submitted. When they reply, tell me on this page.`, submitBtn.current, true);
   }
 
   // Started a moment ago with a link: read the form straight away.
@@ -471,7 +471,7 @@ function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: bool
 
   const eligibility = app.eligibility.length > 0 && app.status !== "submitted" && (
     <div className="mb-6 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
-      <p className="font-semibold">Check you can meet these before you spend time on it</p>
+      <p className="font-semibold">This grant's rules: check you meet all of them before you apply</p>
       <ul className="mt-2 space-y-1">{app.eligibility.map((e) => <li key={e} className="flex gap-2"><span>•</span>{e}</li>)}</ul>
     </div>
   );
@@ -481,8 +481,8 @@ function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: bool
       <button className="btn-link mb-4 text-ink-600" onClick={onBack}>← All applications</button>
       <PageHeader eyebrow="Apply" title={app.programme || "Your application"}>
         <p>
-          Writing as <strong className="font-semibold text-ink">{company}</strong>.{" "}
-          <Link href="/workspace/profile" className="underline underline-offset-2">Not right? Update your profile</Link> first, and every answer follows.
+          These answers are for <strong className="font-semibold text-ink">{company}</strong>.{" "}
+          <Link href="/workspace/profile" className="underline underline-offset-2">Update your profile</Link> if anything about your business is wrong, because I write the answers from it.
         </p>
         <div className="mt-3 flex flex-wrap gap-2 text-sm">
           {app.funder && <span className="chip bg-ink-50 text-ink-600">{app.funder}</span>}
@@ -500,9 +500,9 @@ function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: bool
           stage={stage}
           onGo={go}
           stages={[
-            { id: "questions", label: "The grant", done: true },
+            { id: "questions", label: "Grant details", done: true },
             { id: "answers", label: "Your answers", done: p.done === p.questions, count: `${p.done}/${p.questions}` },
-            { id: "ready", label: "Have ready", done: p.tasksDone === p.tasks, count: p.tasks ? `${p.tasksDone}/${p.tasks}` : undefined },
+            { id: "ready", label: "Documents and tasks", done: p.tasksDone === p.tasks, count: p.tasks ? `${p.tasksDone}/${p.tasks}` : undefined },
             { id: "form", label: "Fill in the form", done: app.status === "submitted" },
           ]}
         />
@@ -510,14 +510,14 @@ function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: bool
 
       {stage === "questions" && (
       <>
-      <Block title="The grant">
+      <Block title="Grant details">
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="text-sm">
             <span className="font-medium">Name</span>
             <input className="input mt-1.5 text-sm" value={app.programme} maxLength={200} onChange={(e) => patch((a) => ({ ...a, programme: e.target.value }))} />
           </label>
           <label className="text-sm">
-            <span className="font-medium">Who runs it</span>
+            <span className="font-medium">Who runs the grant</span>
             <input className="input mt-1.5 text-sm" value={app.funder} maxLength={200} onChange={(e) => patch((a) => ({ ...a, funder: e.target.value }))} placeholder="e.g. CORFO" />
           </label>
           <label className="text-sm">
@@ -528,25 +528,25 @@ function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: bool
         {earlier && <EarlierDraft item={earlier} />}
       </Block>
 
-      <Block title="Its questions">
+      <Block title="The form's questions">
         {busy === "read" ? (
-          <Thinking lines={["Reading the grant's page…", "Finding each question and its limit…", "Listing what you'll need ready…"]} interval={2500} compact />
+          <Thinking lines={["Reading the grant's page…", "Finding each question and its limit…", "Listing the documents you'll need…"]} interval={2500} compact />
         ) : app.questions.length === 0 ? (
           <div>
-            <p className="text-sm text-ink-600">Pick whichever is easiest. You can change it later.</p>
+            <p className="text-sm text-ink-600">I need the questions from the grant&apos;s form before I can write your answers. Choose how to add them. You can change this later.</p>
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
               {ai && (
-                <ChoiceCard title="Read it from the link" body={app.url ? "I'll open the grant's page and pull out the questions." : "Add the link in step 1 first."} disabled={!app.url} onClick={() => readForm("page")} />
+                <ChoiceCard title="Read the questions from the link" body={app.url ? "I'll open the grant's page and pull out the questions." : "Add the link to the grant's page above first."} disabled={!app.url} onClick={() => readForm("page")} />
               )}
               <ChoiceCard title="Paste the questions" body="Copy them from the form (or its PDF) and paste them here. Works for forms behind a login." onClick={() => setPasteOpen(true)} />
-              <ChoiceCard title="I don't have the form yet" body="Start with the questions most grants ask. Swap in the real ones when the form opens." onClick={useStandard} />
+              <ChoiceCard title="I don't have the form yet" body="Start with the questions most grants ask. When you have the form, replace them with its real questions." onClick={useStandard} />
             </div>
           </div>
         ) : (
           <p className="text-sm text-ink-600">
             {app.questions.length} question{app.questions.length === 1 ? "" : "s"}
             {app.source === "page" ? " read from the grant's page" : app.source === "pasted" ? " from the form you pasted" : " most grants ask"}.{" "}
-            <button className="underline underline-offset-2" onClick={() => setPasteOpen((x) => !x)}>Paste the real questions</button>
+            <button className="underline underline-offset-2" onClick={() => setPasteOpen((x) => !x)}>Paste the form&apos;s own questions</button>
             {app.url && ai && <> · <button className="underline underline-offset-2" onClick={() => confirm("Read the questions again from the link? Your current answers will be replaced.") && readForm("page")}>Read the link again</button></>}
           </p>
         )}
@@ -586,15 +586,15 @@ function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: bool
             </div>
           ) : toDraft > 0 ? (
             <div className="flex flex-wrap items-center gap-3">
-              <button className="btn-mint" onClick={() => draftAll(false)}>Draft {toDraft === app.questions.filter((q) => q.kind !== "you").length ? "all my answers" : `the ${toDraft} left`}</button>
-              <p className="text-sm text-ink-400">{ai ? "I write from your profile and story, and leave [brackets] where only you know." : "Sign in to have Claude write them. For now I'll set out a frame for each."}</p>
+              <button className="btn-mint" onClick={() => draftAll(false)}>Write {toDraft === app.questions.filter((q) => q.kind !== "you").length ? "all my answers" : `the last ${toDraft === 1 ? "answer" : `${toDraft} answers`}`}</button>
+              <p className="text-sm text-ink-400">{ai ? "I write from your profile and story, and put [square brackets] where a detail is missing." : "Sign in and I'll write full answers. Without signing in, you get a short outline for each one."}</p>
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <span className="text-ink-600">
-                {gapsLeft ? <>Fill the <strong className="font-semibold">{gapsLeft} [bracket{gapsLeft > 1 ? "s" : ""}]</strong>, then mark each answer ready when it reads right.</> : p.done === p.questions ? "Every answer is ready. Nice." : "Read each answer once, then mark it ready."}
+                {gapsLeft ? <>Fill in the <strong className="font-semibold">{gapsLeft} missing detail{gapsLeft > 1 ? "s" : ""}</strong> shown in [square brackets], then mark each answer as ready.</> : p.done === p.questions ? "All your answers are ready. Next, check the documents and tasks." : "Read each answer, then mark it as ready."}
               </span>
-              <button className="btn-link text-ink-600" onClick={() => confirm("Draft every answer again? Your edits will be replaced.") && draftAll(true)}>Draft all again</button>
+              <button className="btn-link text-ink-600" onClick={() => confirm("Write every answer again? Your edits will be replaced.") && draftAll(true)}>Write all the answers again</button>
             </div>
           )}
 
@@ -610,12 +610,12 @@ function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: bool
               </div>
             ))}
           </div>
-          {busy !== "draft" && <NextButton onClick={() => go("ready")}>Next: what to have ready</NextButton>}
+          {busy !== "draft" && <NextButton onClick={() => go("ready")}>Next: documents and tasks</NextButton>}
         </Block>
       )}
 
       {stage === "ready" && app.questions.length > 0 && (
-        <Block title="Have these ready">
+        <Block title="Documents and tasks for this grant">
           <TaskList tasks={app.tasks} onToggle={(id, done) => setTask(id, { done })} onAdd={(label) => patch((a) => ({ ...a, tasks: [...a.tasks, { id: rid(), kind: "other", label, detail: "", done: false }] }))} onRemove={(id) => patch((a) => ({ ...a, tasks: a.tasks.filter((t) => t.id !== id) }))} />
           <VideoHelper video={app.video} required={hasVideo} busy={busy === "video"} ai={ai} onWrite={writeVideo} />
           <NextButton onClick={() => go("form")}>Next: fill in the form</NextButton>
@@ -623,13 +623,13 @@ function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: bool
       )}
 
       {stage === "form" && app.questions.length > 0 && (
-        <Block title={app.status === "submitted" ? "Submitted" : "Fill in the form"}>
+        <Block title={app.status === "submitted" ? "Application submitted" : "Fill in the funder's form"}>
           {app.status === "submitted" ? (
             <>
             <p className="text-sm text-mint-700">
-              Submitted {app.submittedAt ? new Date(app.submittedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long" }) : ""}. Most funders take a few weeks. Keep this page: the answers are a head start on the next grant.
+              Submitted {app.submittedAt ? new Date(app.submittedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long" }) : ""}. Most funders take a few weeks to reply. You can use these answers again for your next grant.
             </p>
-            <p className="mt-4 text-sm font-medium">Heard back?</p>
+            <p className="mt-4 text-sm font-medium">What did the funder say? Choose one when you hear from them.</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {(Object.keys(OUTCOME) as ApplicationOutcome[]).map((k) => (
                 <button key={k} aria-pressed={app.outcome === k} className={`chip !px-3 !py-1.5 text-sm ${app.outcome === k ? "bg-ink text-white" : "bg-ink-50 text-ink-600 hover:bg-ink-100"}`} onClick={() => heardBack(k)}>
@@ -642,12 +642,12 @@ function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: bool
           ) : (
             <>
               <p className="max-w-2xl text-sm text-ink-600">
-                Open the funder&apos;s form next to this page and sign in there. Copy each answer across, one at a time. I keep your place if you stop.
+                Open the funder&apos;s form next to this page and sign in there. Copy each answer below into the form, one at a time. If you stop, you can come back later and carry on from the same question.
               </p>
               {(gapsLeft > 0 || toDraft > 0) && (
                 <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                  {[gapsLeft > 0 && `${gapsLeft} [bracket${gapsLeft > 1 ? "s" : ""}] to fill`, toDraft > 0 && `${toDraft} answer${toDraft > 1 ? "s" : ""} still empty`].filter(Boolean).join(" and ")}. Funders turn down forms with gaps in them.{" "}
-                  <button className="font-medium underline underline-offset-2" onClick={() => go("answers")}>Finish them first</button>
+                  {[gapsLeft > 0 && `${gapsLeft} missing detail${gapsLeft > 1 ? "s" : ""} to fill in`, toDraft > 0 && `${toDraft} empty answer${toDraft > 1 ? "s" : ""}`].filter(Boolean).join(" and ")}. Funders often reject forms with missing answers.{" "}
+                  <button className="font-medium underline underline-offset-2" onClick={() => go("answers")}>Go back and finish your answers</button>
                 </p>
               )}
               {app.url && <a href={app.url} target="_blank" rel="noopener noreferrer" className="btn-primary mt-4">Open the funder&apos;s page ↗</a>}
@@ -656,9 +656,9 @@ function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: bool
           )}
           <div className="mt-4 flex flex-wrap gap-2">
             {app.url && app.status === "submitted" && <a href={app.url} target="_blank" rel="noopener noreferrer" className="btn-ghost">Open the funder&apos;s page ↗</a>}
-            <CopyButton text={applicationText(app, company)} label="Copy everything" className="btn-ghost" />
-            <button className="btn-ghost !px-3 !py-1.5 text-xs" onClick={download}>Download as text</button>
-            {app.status !== "submitted" && <button ref={submitBtn} className={app.questions.every((q) => q.pasted) ? "btn-primary" : "btn-ghost"} onClick={submitted}>I&apos;ve submitted it</button>}
+            <CopyButton text={applicationText(app, company)} label="Copy all answers" className="btn-ghost" />
+            <button className="btn-ghost !px-3 !py-1.5 text-xs" onClick={download}>Download answers as a text file</button>
+            {app.status !== "submitted" && <button ref={submitBtn} className={app.questions.every((q) => q.pasted) ? "btn-primary" : "btn-ghost"} onClick={submitted}>I&apos;ve submitted the form</button>}
           </div>
         </Block>
       )}
@@ -727,8 +727,8 @@ function FormFiller({ questions, onPasted, onEdit }: { questions: AppQuestion[];
   return (
     <div className="card mt-5 p-5 sm:p-6">
       <div className="flex items-center justify-between gap-3 text-sm">
-        <span className="font-medium">{q ? `Question ${at + 1} of ${total}` : "That's all of them"}</span>
-        <span className="text-ink-400">{done} of {total} in the form</span>
+        <span className="font-medium">{q ? `Question ${at + 1} of ${total}` : "You've reached the end of the form"}</span>
+        <span className="text-ink-400">{done} of {total} answers copied</span>
       </div>
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink-50" aria-hidden>
         <div className="h-full rounded-full bg-mint transition-all duration-300" style={{ width: `${(done / total) * 100}%` }} />
@@ -739,27 +739,27 @@ function FormFiller({ questions, onPasted, onEdit }: { questions: AppQuestion[];
           {q.section && <p className="mt-5 text-xs text-ink-400">{q.section}</p>}
           <p className="mt-1 font-display text-lg font-semibold leading-snug">{q.question}</p>
           {q.kind === "you" ? (
-            <p className="mt-3 rounded-xl bg-paper p-4 text-[15px] text-ink-600">Type this one into the form yourself{q.note ? `. You'll need: ${q.note}` : "."}</p>
+            <p className="mt-3 rounded-xl bg-paper p-4 text-[15px] text-ink-600">Answer this question on the form yourself{q.note ? `. You'll need: ${q.note}` : "."}</p>
           ) : q.answer.trim() ? (
             <>
               {q.kind === "choice" && <p className="mt-3 text-sm text-ink-400">Pick this option:</p>}
               <p className="mt-3 max-h-96 overflow-y-auto whitespace-pre-wrap rounded-xl bg-paper p-4 text-[15px] leading-relaxed">{q.answer}</p>
-              {bracketsIn(q.answer).length > 0 && <p className="mt-2 text-sm font-medium text-amber-800">This still has a [bracket] in it. <button className="underline underline-offset-2" onClick={onEdit}>Fix it</button></p>}
+              {bracketsIn(q.answer).length > 0 && <p className="mt-2 text-sm font-medium text-amber-800">This answer still has a missing detail in [square brackets]. <button className="underline underline-offset-2" onClick={onEdit}>Fill in the detail</button></p>}
             </>
           ) : (
-            <p className="mt-3 rounded-xl bg-amber-50 p-4 text-[15px] text-amber-900">No answer yet. <button className="font-medium underline underline-offset-2" onClick={onEdit}>Write it</button></p>
+            <p className="mt-3 rounded-xl bg-amber-50 p-4 text-[15px] text-amber-900">You haven&apos;t written this answer yet. <button className="font-medium underline underline-offset-2" onClick={onEdit}>Write the answer</button></p>
           )}
           <div className="mt-4 flex flex-wrap items-center gap-2">
             {q.kind !== "you" && q.kind !== "choice" && q.answer.trim() && <CopyButton text={q.answer} label="Copy answer" className="btn-mint" />}
-            <button className="btn-primary !px-4 !py-1.5 text-xs" onClick={next}>It&apos;s in the form, next →</button>
-            {at > 0 && <button className="btn-ghost !px-3 !py-1.5 text-xs" onClick={() => setAt(at - 1)}>Back</button>}
-            <button className="btn-link px-2 text-xs text-ink-600" onClick={() => setAt(at + 1)}>Skip</button>
+            <button className="btn-primary !px-4 !py-1.5 text-xs" onClick={next}>I&apos;ve put this in the form. Next question →</button>
+            {at > 0 && <button className="btn-ghost !px-3 !py-1.5 text-xs" onClick={() => setAt(at - 1)}>Previous question</button>}
+            <button className="btn-link px-2 text-xs text-ink-600" onClick={() => setAt(at + 1)}>Skip this question</button>
           </div>
         </div>
       ) : (
         <div className="mt-5 text-[15px] text-ink-600">
-          <p>{done === total ? "Add your uploads, read the form through once, and submit it there. Then tell me it's gone." : `${total - done} skipped.`}</p>
-          <button className="btn-ghost mt-3 !px-3 !py-1.5 text-xs" onClick={() => setAt(Math.max(0, done === total ? 0 : questions.findIndex((x) => !x.pasted)))}>{done === total ? "Go through them again" : "Go back to the first one skipped"}</button>
+          <p>{done === total ? "All your answers are in the form. Now upload any documents it asks for, read it through and submit it on the funder's website. Then press \"I've submitted the form\" below." : `You skipped ${total - done} question${total - done === 1 ? "" : "s"}.`}</p>
+          <button className="btn-ghost mt-3 !px-3 !py-1.5 text-xs" onClick={() => setAt(Math.max(0, done === total ? 0 : questions.findIndex((x) => !x.pasted)))}>{done === total ? "Go through the answers again" : "Go to the first question you skipped"}</button>
         </div>
       )}
     </div>
@@ -772,7 +772,7 @@ function GapField({ gap, onFill }: { gap: string; onFill: (text: string) => void
   return (
     <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) onFill(text.trim()); }}>
       <input className="input min-w-0 !py-2 text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder={gap.slice(1, -1)} aria-label={gap.slice(1, -1)} maxLength={600} />
-      <button className="btn-ghost shrink-0 !py-2 text-[13px]" disabled={!text.trim()}>Add</button>
+      <button className="btn-ghost shrink-0 !py-2 text-[13px]" disabled={!text.trim()}>Add to answer</button>
     </form>
   );
 }
@@ -812,7 +812,7 @@ function QuestionCard({ q, ai, improving, onChange, onImprove }: { q: AppQuestio
 
       {q.kind === "you" ? (
         <p className="mt-3 rounded-xl bg-ink-50 px-3 py-2 text-sm text-ink-600">
-          Fill this in yourself on the form{q.note ? `: ${q.note}` : "."}
+          Answer this question on the form yourself{q.note ? `: ${q.note}` : "."}
         </p>
       ) : q.kind === "choice" && q.options?.length ? (
         <div className="mt-3">
@@ -836,17 +836,17 @@ function QuestionCard({ q, ai, improving, onChange, onImprove }: { q: AppQuestio
           />
           <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className={over ? "font-semibold text-red-600" : "text-ink-400"}>
-              {n}{q.limit ? ` / ${q.limit.n}` : ""} {q.limit?.unit === "chars" ? "characters" : "words"}{over ? ": too long, trim it" : ""}
+              {n}{q.limit ? ` / ${q.limit.n}` : ""} {q.limit?.unit === "chars" ? "characters" : "words"}{over ? ": too long, make it shorter" : ""}
             </span>
             <div className="flex flex-wrap items-center gap-2">
-              {ai && q.answer.trim() && <button className="btn-link text-xs text-ink-600" onClick={() => setAsking((x) => !x)} disabled={improving}>{improving ? "Rewriting…" : "Improve"}</button>}
+              {ai && q.answer.trim() && <button className="btn-link text-xs text-ink-600" onClick={() => setAsking((x) => !x)} disabled={improving}>{improving ? "Rewriting…" : "Change this answer"}</button>}
               {q.answer.trim() && <CopyButton text={q.answer} />}
             </div>
           </div>
           {asking && !improving && (
             <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); onImprove(ins); setAsking(false); setIns(""); }}>
-              <input className="input !py-2 text-sm" value={ins} onChange={(e) => setIns(e.target.value)} placeholder="e.g. shorter, more about our customers, less formal" maxLength={300} />
-              <button className="btn-primary shrink-0 !py-2 text-sm">Rewrite</button>
+              <input className="input !py-2 text-sm" value={ins} onChange={(e) => setIns(e.target.value)} placeholder="Say what to change. For example: make it shorter" maxLength={300} />
+              <button className="btn-primary shrink-0 !py-2 text-sm">Rewrite answer</button>
             </form>
           )}
           {q.note && q.kind !== "write" && <p className="mt-2 text-xs text-ink-400">{q.note}</p>}
@@ -855,7 +855,7 @@ function QuestionCard({ q, ai, improving, onChange, onImprove }: { q: AppQuestio
 
       {(q.missing?.length || gaps.length > 0) && (
         <div className="mt-3 rounded-xl bg-mint-50 p-3 text-sm">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-mint-700">To make it strong</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-mint-700">What would make this answer stronger</p>
           <ul className="mt-1.5 space-y-2">
             {(q.missing ?? []).map((m) => (
               <li key={m.what}>
@@ -865,14 +865,14 @@ function QuestionCard({ q, ai, improving, onChange, onImprove }: { q: AppQuestio
           </ul>
           {gaps.length > 0 && q.kind !== "choice" && (
             <div className="mt-3">
-              <p className="text-ink-600">Type the real detail here and I&apos;ll put it in the answer:</p>
+              <p className="text-ink-600">This answer is missing a detail. Type it here and I&apos;ll add it to the answer:</p>
               {gaps.map((g) => <GapField key={g} gap={g} onFill={(text) => onChange({ answer: q.answer.split(g).join(text), by: "founder" })} />)}
             </div>
           )}
         </div>
       )}
       <button className="btn-ghost mt-4 !py-2 text-[13px]" disabled={gaps.length > 0 || over || (q.kind !== "you" && !q.answer.trim())} onClick={() => onChange({ done: true })}>
-        {q.kind === "you" ? "Got it, I'll fill this in myself" : "This one's ready"}
+        {q.kind === "you" ? "I'll answer this on the form myself" : "Mark this answer as ready"}
       </button>
     </article>
   );
@@ -882,7 +882,7 @@ function TaskList({ tasks, onToggle, onAdd, onRemove }: { tasks: AppTask[]; onTo
   const [text, setText] = useState("");
   return (
     <div>
-      {tasks.length === 0 && <p className="text-sm text-ink-600">Nothing listed yet. Add anything the form asks you to upload or prepare.</p>}
+      {tasks.length === 0 && <p className="text-sm text-ink-600">No documents or tasks listed yet. Add anything the form asks you to upload or prepare.</p>}
       <ul className="space-y-2">
         {tasks.map((t) => (
           <li key={t.id} className="group flex items-start gap-3 rounded-xl border border-ink-100 bg-white p-3">
@@ -896,8 +896,8 @@ function TaskList({ tasks, onToggle, onAdd, onRemove }: { tasks: AppTask[]; onTo
         ))}
       </ul>
       <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onAdd(text.trim()); setText(""); } }}>
-        <input className="input !py-2 text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder="Add something to have ready, e.g. a letter of support" maxLength={160} />
-        <button className="btn-ghost shrink-0 !py-2 text-sm" disabled={!text.trim()}>Add</button>
+        <input className="input !py-2 text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder="For example: a letter of support" maxLength={160} />
+        <button className="btn-ghost shrink-0 !py-2 text-sm" disabled={!text.trim()}>Add to list</button>
       </form>
     </div>
   );
@@ -912,13 +912,13 @@ function VideoHelper({ video, required, busy, ai, onWrite }: { video?: VideoScri
 
   if (!open)
     return (
-      <button className="btn-link mt-5 text-ink-600" onClick={() => setOpen(true)}>Need a pitch video? I&apos;ll write the script</button>
+      <button className="btn-link mt-5 text-ink-600" onClick={() => setOpen(true)}>Write a script for a pitch video</button>
     );
 
   return (
     <div className="card mt-5 p-4 sm:p-5">
       <p className="text-[11px] font-semibold uppercase tracking-wide text-mint-700">Pitch video script</p>
-      <p className="mt-1 text-sm text-ink-600">A script you can read on your phone while you record. Speak a little slower than feels natural.</p>
+      <p className="mt-1 text-sm text-ink-600">A script you can read on your phone while you record. Speak slowly.</p>
       {busy ? (
         <div className="mt-3"><Thinking lines={["Picking your strongest points…", "Timing it to the second…"]} interval={2500} compact /></div>
       ) : (
@@ -928,11 +928,11 @@ function VideoHelper({ video, required, busy, ai, onWrite }: { video?: VideoScri
             <input className="input mt-1.5 !py-2 text-sm" type="number" min={30} max={300} step={15} value={seconds} onChange={(e) => setSeconds(Number(e.target.value) || 90)} />
           </label>
           <label className="text-sm">
-            <span className="font-medium">What it must cover <span className="font-normal text-ink-400">(from the form, optional)</span></span>
+            <span className="font-medium">What the video must cover <span className="font-normal text-ink-400">(from the form, optional)</span></span>
             <input className="input mt-1.5 !py-2 text-sm" value={brief} onChange={(e) => setBrief(e.target.value)} placeholder="e.g. problem, solution, team on camera, no animations" maxLength={1500} />
           </label>
           <button className="btn-mint self-end" disabled={!ai} onClick={() => onWrite(seconds, brief)} title={ai ? undefined : "Sign in to use this"}>
-            {script ? "Write it again" : "Write my script"}
+            {script ? "Write the script again" : "Write my video script"}
           </button>
         </div>
       )}

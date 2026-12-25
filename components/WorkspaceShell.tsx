@@ -15,16 +15,19 @@ import { useWorkspace, WorkspaceProvider } from "@/lib/store";
 const NAV = [
   { href: "/workspace", label: "Home" },
   { href: "/workspace/plan", label: "Funding plan" },
-  { href: "/workspace/scout", label: "Who fits" },
+  { href: "/workspace/scout", label: "Funding matches" },
   { href: "/workspace/pitch", label: "Pitch pack" },
   { href: "/workspace/apply", label: "Apply" },
   { href: "/workspace/outreach", label: "Outreach" },
   { href: "/workspace/profile", label: "Profile" },
 ];
 
+/** Only the FundPatnr team sees this one. */
+const ADMIN_NAV = { href: "/workspace/radar", label: "Radar" };
+
 function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const { isPro, openUpgrade, ws, config, ready, auth, email, signOut } = useWorkspace();
+  const { isPro, admin, openUpgrade, ws, config, ready, auth, email, signOut } = useWorkspace();
   const queued = splitOutreach(ws).people.filter((o) => o.status === "Draft" || o.status === "Queued").length;
 
   // Bump the outreach badge whenever something new lands in it.
@@ -74,7 +77,7 @@ function Shell({ children }: { children: ReactNode }) {
         </div>
         <nav className="mx-auto max-w-6xl px-5 sm:px-8" aria-label="Workspace">
           <div ref={tabs} className="-mb-px flex gap-1 overflow-x-auto">
-            {NAV.map((n) => {
+            {(admin ? [...NAV, ADMIN_NAV] : NAV).map((n) => {
               const active = n.href === "/workspace" ? path === "/workspace" : path.startsWith(n.href);
               return (
                 <Link

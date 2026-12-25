@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { PartnerNote, Thinking } from "@/components/partner";
 import { PageHeader } from "@/components/ui";
+import { SpeakArea, SpeakInput } from "@/components/SpeakField";
 import { formatGBP } from "@/lib/briefing";
 import { emptyProfile } from "@/lib/profile/empty";
 import type { CompanyMatch, CompanyProfile, CompanyStatus, FactSource, Intake, Stage } from "@/lib/types";
@@ -136,7 +137,7 @@ export function SourcesStep({
             </div>
           ) : (
             <div className="relative">
-              <input className="input" placeholder="Company name or number" value={chQuery} onChange={(e) => setChQuery(e.target.value)} disabled={!chReady} />
+              <SpeakInput className="input" placeholder="Company name or number" value={chQuery} onChange={(e) => setChQuery(e.target.value)} disabled={!chReady} />
               {(chBusy || chResults.length > 0) && (
                 <ul className="absolute inset-x-0 top-full z-10 mt-1 max-h-72 overflow-auto rounded-xl border border-ink-100 bg-white p-1 shadow-lift">
                   {chBusy && <li className="px-3 py-2 text-sm text-ink-400">Searching…</li>}
@@ -164,7 +165,7 @@ export function SourcesStep({
 
         {showAbout ? (
           <Field label="Something you've already written about your business" optional hint="For example your LinkedIn About section, an old pitch or a past grant application. I'll use it to fill in your profile.">
-            <textarea className="input min-h-[120px]" value={about} onChange={(e) => setAbout(e.target.value)} />
+            <SpeakArea className="input min-h-[120px]" value={about} onChange={(e) => setAbout(e.target.value)} />
           </Field>
         ) : (
           <button type="button" className="btn-link" onClick={() => setShowAbout(true)}>+ Paste something you've already written about your business</button>
@@ -234,7 +235,7 @@ export function FoundStep({
         <div className="flex flex-wrap items-center gap-5 border-b border-ink-100 p-6 sm:p-8" style={p.colors[0] ? { background: `linear-gradient(135deg, ${p.colors[0]}14, transparent 60%)` } : undefined}>
           <LogoTile url={p.logoUrl} name={p.name} color={p.colors[0]} size={64} />
           <div className="min-w-0 flex-1">
-            <input
+            <SpeakInput
               className="w-full bg-transparent font-display text-[28px] font-semibold tracking-tight text-ink outline-none placeholder:text-ink-300"
               placeholder="Company or project name"
               value={p.name}
@@ -272,10 +273,10 @@ export function FoundStep({
           <TextFact label="Who is on the team" src={p.sources.team} value={p.team} onChange={(v) => set("team", v)} placeholder="For example: Alex, founder, 8 years as a drone pilot" rows={2} />
           <label className="block">
             <span className="text-sm font-medium text-ink-600">Your name</span>
-            <input className="input mt-1.5" value={founderName} onChange={(e) => setFounderName(e.target.value)} placeholder="Alex Morgan" />
+            <SpeakInput className="input" wrap="mt-1.5" value={founderName} onChange={(e) => setFounderName(e.target.value)} placeholder="Alex Morgan" />
             <span className="mt-1 block text-xs text-ink-400">Used to sign your emails.</span>
           </label>
-          <TextFact label="Website" src={p.sources.website} value={p.website} onChange={(v) => set("website", v)} placeholder="Not yet" />
+          <TextFact link label="Website" src={p.sources.website} value={p.website} onChange={(v) => set("website", v)} placeholder="Not yet" />
         </div>
 
         {/* Company record */}
@@ -331,7 +332,7 @@ function guessFounder(p: CompanyProfile) {
   return p.company.officers.length === 1 ? p.company.officers[0] : "";
 }
 
-function TextFact({ label, src, value, onChange, placeholder, rows, className = "" }: { label: string; src?: FactSource; value: string; onChange: (v: string) => void; placeholder: string; rows?: number; className?: string }) {
+function TextFact({ label, src, value, onChange, placeholder, rows, link, className = "" }: { label: string; src?: FactSource; value: string; onChange: (v: string) => void; placeholder: string; rows?: number; link?: boolean; className?: string }) {
   return (
     <label className={`block ${className}`}>
       <span className="flex items-center justify-between gap-2 text-sm font-medium text-ink-600">
@@ -339,9 +340,11 @@ function TextFact({ label, src, value, onChange, placeholder, rows, className = 
         <SourceChip s={src} />
       </span>
       {rows ? (
-        <textarea className="input mt-1.5" rows={rows} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
+        <SpeakArea className="input" wrap="mt-1.5" rows={rows} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
+      ) : link ? (
+        <input className="input mt-1.5" inputMode="url" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
       ) : (
-        <input className="input mt-1.5" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
+        <SpeakInput className="input" wrap="mt-1.5" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
       )}
     </label>
   );
@@ -462,18 +465,18 @@ export function GapQuestions({ initial, gaps, foundSomething, onDone, onBack }: 
             <div className="mt-3 space-y-5">
               <label className="block">
                 <span className="font-display text-[22px] font-semibold tracking-tight">What does your business do, and who pays for it?</span>
-                <textarea className="input mt-3 min-h-[110px]" placeholder="For example: A booking app for independent physio clinics. The clinics pay monthly, and it reminds patients so fewer miss appointments." value={form.building} onChange={(e) => set("building", e.target.value)} autoFocus />
+                <SpeakArea className="input min-h-[110px]" wrap="mt-3" placeholder="For example: A booking app for independent physio clinics. The clinics pay monthly, and it reminds patients so fewer miss appointments." value={form.building} onChange={(e) => set("building", e.target.value)} autoFocus />
                 <span className="mt-1.5 block text-xs text-ink-400">One or two sentences. Use words a friend outside your industry would understand.</span>
               </label>
               {(!form.companyName || !form.founderName) && (
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block">
                     <span className="text-sm font-medium text-ink-600">Your name</span>
-                    <input className="input mt-1.5" value={form.founderName} onChange={(e) => set("founderName", e.target.value)} placeholder="Alex Morgan" />
+                    <SpeakInput className="input" wrap="mt-1.5" value={form.founderName} onChange={(e) => set("founderName", e.target.value)} placeholder="Alex Morgan" />
                   </label>
                   <label className="block">
                     <span className="text-sm font-medium text-ink-600">Company or project name</span>
-                    <input className="input mt-1.5" value={form.companyName} onChange={(e) => set("companyName", e.target.value)} placeholder="Physiobook" />
+                    <SpeakInput className="input" wrap="mt-1.5" value={form.companyName} onChange={(e) => set("companyName", e.target.value)} placeholder="Physiobook" />
                   </label>
                 </div>
               )}
@@ -496,7 +499,7 @@ export function GapQuestions({ initial, gaps, foundSomething, onDone, onBack }: 
               <label className="block">
                 <span className="font-display text-[22px] font-semibold tracking-tight">If you got funding, what would you spend the money on first?</span>
                 <span className="mt-1.5 block text-sm text-ink-400">Every funder asks this. One or two things is enough.</span>
-                <textarea className="input mt-3 min-h-[100px]" placeholder="For example: Hire a part-time developer for 6 months and run a paid trial with 10 clinics." value={form.spend} onChange={(e) => set("spend", e.target.value)} autoFocus />
+                <SpeakArea className="input min-h-[100px]" wrap="mt-3" placeholder="For example: Hire a part-time developer for 6 months and run a paid trial with 10 clinics." value={form.spend} onChange={(e) => set("spend", e.target.value)} autoFocus />
               </label>
               <div>
                 <span className="text-sm font-medium text-ink-600">Roughly how much funding do you need?</span>
@@ -523,11 +526,11 @@ export function GapQuestions({ initial, gaps, foundSomething, onDone, onBack }: 
               </fieldset>
               <label className="block">
                 <span className="text-sm font-medium text-ink-600">Which town and country are you based in?</span>
-                <input className="input mt-1.5" value={form.location} onChange={(e) => set("location", e.target.value)} placeholder="Manchester, UK" />
+                <SpeakInput className="input" wrap="mt-1.5" value={form.location} onChange={(e) => set("location", e.target.value)} placeholder="Manchester, UK" />
               </label>
               <label className="block">
                 <span className="text-sm font-medium text-ink-600">Would you move to another country to get funding? <span className="text-ink-400">(optional)</span></span>
-                <input className="input mt-1.5" value={form.moveTo ?? ""} onChange={(e) => set("moveTo", e.target.value)} placeholder="For example: no, anywhere, or Portugal" />
+                <SpeakInput className="input" wrap="mt-1.5" value={form.moveTo ?? ""} onChange={(e) => set("moveTo", e.target.value)} placeholder="For example: no, anywhere, or Portugal" />
                 <span className="mt-1 block text-xs text-ink-400">Some governments give founders from abroad a grant and a visa to build their business there. Say yes and I&apos;ll include those.</span>
               </label>
             </div>

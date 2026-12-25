@@ -18,6 +18,10 @@ Built with Next.js (App Router), TypeScript, Tailwind CSS, Postgres (Neon) and A
 | 4 | Outreach & Auto-Apply Queue | `/workspace/outreach` | Editable drafts, readiness checks, **Review Before Send** / **Auto-Pilot**, **Launch Campaign** → `OUTREACH_WEBHOOK_URL`, status `Draft → Queued → Sent / Applied → Reply / Meeting`. |
 | 5 | Design & monetisation gate | everywhere | Ink `#0F172A` / off-white `#F8FAFC` / emerald `#10B981` UI. Free: briefing + top 3 matches + 3 exports. Pro (via `STRIPE_CHECKOUT_URL`): full list, unlimited exports, automated dispatch. |
 
+### Speaking instead of typing
+
+Every text box written in words has a microphone button. Use `SpeakArea` and `SpeakInput` (`components/SpeakField.tsx`) in place of `<textarea>` and `<input>`; links, emails and numbers keep the plain `<input>`. It uses the browser's own speech recognition (`lib/use-dictation.ts`), so there is no key and no cost. iPhones and browsers without the feature are pointed to their own dictation.
+
 ---
 
 ## Run locally

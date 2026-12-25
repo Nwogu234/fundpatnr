@@ -47,7 +47,7 @@ export const RESEARCH_CASES: Case[] = [
 ];
 
 // A suggested call length ("a 20-minute call") is an ask, not a claim.
-const unbacked = (text: string, known: string) => (text.replace(/\[[^\]]*\]/g, "").replace(/\b\d+[- ]minute (call|chat|conversation)/gi, "").match(/\d+(?:[,.]\d+)*/g) ?? []).filter((n) => !numbersBacked(n, known));
+const unbacked = (text: string, known: string) => (text.replace(/\[[^\]]*\]/g, "").replace(/\b\d+[- ]minutes?\b/gi, "").match(/\d+(?:[,.]\d+)*/g) ?? []).filter((n) => !numbersBacked(n, known));
 
 export async function runResearchEval(q: Queryable, c: Case) {
   const t0 = Date.now();

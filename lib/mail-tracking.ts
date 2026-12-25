@@ -14,6 +14,17 @@ import type { OutreachReply, OutreachStatus } from "./types";
 export const inboundDomain = () => (process.env.INBOUND_DOMAIN || "").trim().toLowerCase();
 export const trackingOn = () => !!inboundDomain();
 
+/**
+ * True when an email was sent to the social radar's own address, radar-<RADAR_INBOX_TOKEN>@INBOUND_DOMAIN.
+ * The token is a server setting, so the address can't be guessed from this public code.
+ */
+export function isRadarMail(recipients: string[]): boolean {
+  const token = (process.env.RADAR_INBOX_TOKEN || "").trim().toLowerCase();
+  if (!token || !inboundDomain()) return false;
+  const want = `radar-${token}@${inboundDomain()}`;
+  return recipients.some((raw) => (raw.match(/<([^>]+)>/)?.[1] ?? raw).trim().toLowerCase() === want);
+}
+
 type Kind = "send" | "reply";
 const PREFIX: Record<Kind, string> = { send: "s", reply: "r" };
 

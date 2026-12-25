@@ -1,8 +1,10 @@
 /**
  * Checks what the social media radar found before any founder can see it.
  * A social post is only ever a lead. Nothing from the post itself is saved as funding:
- *   1. FundPatnr searches the web for the programme itself.
- *   2. The funder's site must turn up in that search too, or in a second search for the
+ *   1. If free checks show the link is the funder's own site (trust.ts), its page is read
+ *      straight away, with no web search.
+ *   2. Otherwise FundPatnr searches the web for the programme itself, and
+ *      the funder's site must turn up in that search too, or in a second search for the
  *      funder itself, so a made-up "grant" site in a post isn't enough. If it doesn't, the
  *      find is left out, unless the search turns up a page on the funder's own site.
  *      Listings and news sites that write about the programme don't count as the page to read.
@@ -14,14 +16,32 @@
  */
 import type { Find } from "../radar";
 import type { Job, Queryable } from "./db";
-import { claimJobs, enqueue, failJob, finishJob } from "./db";
+import { claimJobs, enqueue, failJob, finishJob, postponeJob, takeProviderCall } from "./db";
 import { harvestPage } from "./harvest";
 import { slugify } from "./ingest";
 import { cachedSearch, pickPages } from "./live-scout";
 import { PREFER_OFFICIAL } from "./search/exa";
 import type { SearchHit } from "./search/types";
+import { hostOf, isFundersSite, sameSite, whyTrusted, wordsOf } from "./trust";
 
 export const RADAR_JOB = "social_lead";
+
+/**
+ * Page reads a day for the radar's own finds. Counted apart from the rest of the database's reads,
+ * so neither can use up the other's. 60 is CLEMENCE's choice, and caching the fixed part of every
+ * page read (extract.ts) saves more than it costs. RADAR_DAILY_READS in Vercel changes it.
+ */
+export const RADAR_DAILY_READS = 60;
+const READS = { provider: "claude_radar", get cap() { return Number(process.env.RADAR_DAILY_READS) || RADAR_DAILY_READS; } };
+
+/** Today's searches or page reads are used up. The find waits for tomorrow instead of failing. */
+export class OutOfAllowance extends Error {}
+const ALLOWANCE_USED = /daily Claude cap reached|no search allowance left today/;
+
+async function needReadsLeft(q: Queryable): Promise<void> {
+  const used = await q.query<{ calls: number }>(`select calls from provider_usage where provider = $1 and day = current_date`, [READS.provider]);
+  if (Number(used.rows[0]?.calls ?? 0) >= READS.cap) throw new OutOfAllowance("today's page reads are used up");
+}
 
 export type LeadStatus = "waiting" | "added" | "known" | "nothing";
 export type Lead = {
@@ -32,31 +52,12 @@ export type Lead = {
 /** Places that aren't a funder's own site: social apps, short links, form builders and chat links. */
 const NOT_OFFICIAL = /(^|\.)(facebook\.com|fb\.(com|me|watch)|instagram\.com|threads\.(net|com)|linkedin\.com|lnkd\.in|x\.com|twitter\.com|t\.co|tiktok\.com|youtube\.com|youtu\.be|wa\.me|whatsapp\.com|t\.me|telegram\.(me|org)|bit\.ly|tinyurl\.com|cutt\.ly|rebrand\.ly|ow\.ly|linktr\.ee|beacons\.ai|forms\.gle|docs\.google\.com|forms\.office\.com|typeform\.com|jotform\.com|airtable\.com|blogspot\.com)$/i;
 
-const hostOf = (url: string) => new URL(url).hostname.replace(/^www\./, "").toLowerCase();
-
 export function isOfficialLink(url: string | null): url is string {
   if (!url) return false;
-  try { return /^https?:$/.test(new URL(url).protocol) && !NOT_OFFICIAL.test(hostOf(url)); } catch { return false; }
-}
-
-/** apply.fund.org and fund.org are the same organisation's site. */
-export function sameSite(a: string, b: string): boolean {
-  const [x, y] = [hostOf(a), hostOf(b)];
-  return x === y || x.endsWith(`.${y}`) || y.endsWith(`.${x}`);
+  try { const u = new URL(url); return /^https?:$/.test(u.protocol) && !u.port && /\.[a-z][a-z0-9-]+$/i.test(u.hostname) && !NOT_OFFICIAL.test(hostOf(url)); } catch { return false; }
 }
 
 const COMMON = new Set(["the", "and", "for", "of", "in", "to", "a", "de", "la", "grant", "grants", "fund", "funding", "programme", "program", "startup", "startups", "award", "awards", "prize", "competition", "accelerator", "challenge", "business", "founders"]);
-
-const wordsOf = (text: string) => [...new Set(text.toLowerCase().normalize("NFKD").replace(/\p{M}+/gu, "").replace(/[^\p{L}\p{N} ]+/gu, " ").split(/\s+/))].filter(Boolean);
-
-/**
- * True when a site's address carries the funder's whole name, such as bayer-foundation.com for
- * Bayer Foundation. A listing or news site about the funder doesn't.
- */
-export function isFundersSite(url: string, funder: string | null): boolean {
-  const name = wordsOf(funder ?? "").filter((w) => !["the", "and", "of", "for", "de", "la"].includes(w)).join("");
-  return name.length >= 4 && hostOf(url).split(".").some((part) => part.replace(/-/g, "") === name);
-}
 
 /** The search results that are clearly about this programme, by the distinctive words in its name. */
 function pagesAbout(name: string, hits: SearchHit[]): string[] {
@@ -111,19 +112,15 @@ async function savedFrom(q: Queryable, url: string): Promise<string[]> {
   return rows.map((r) => r.name);
 }
 
-/** Checks one find. Throws when a search or read should be tried again later. */
-export async function checkLead(q: Queryable, id: number): Promise<LeadStatus | null> {
-  const { rows } = await q.query<Lead>(`select * from social_leads where id = $1 and status = 'waiting'`, [id]);
-  const lead = rows[0];
-  if (!lead) return null;
-
+/** Finds the funder's page with a web search, for finds the free checks couldn't settle. */
+async function searchFor(q: Queryable, lead: Lead): Promise<string | null> {
+  const given = lead.official_url;
   const { hits, error } = await cachedSearch(q, {
     query: `${PREFER_OFFICIAL} ${lead.name} ${lead.funder ?? ""} apply`.trim(),
     objective: `Find the official page of "${lead.name}"${lead.funder ? ` run by ${lead.funder}` : ""}: who can apply, how much it gives, the deadline and how to apply.`,
   }, 0.5);
   if (!hits.length && error) throw new Error(error);
   // The link from the post counts only if our own search also finds that site.
-  const given = lead.official_url;
   const turnsUp = (list: SearchHit[]) => !!given && pickPages(list, 10).some((h) => sameSite(h, given));
   let confirmed = turnsUp(hits);
   if (given && !confirmed && lead.funder) {
@@ -136,14 +133,24 @@ export async function checkLead(q: Queryable, id: number): Promise<LeadStatus | 
     const lookalike = pickPages([...hits, ...second.hits], 40).some((u) => isFundersSite(u, lead.funder) && !sameSite(u, given));
     confirmed = turnsUp(second.hits) || (isFundersSite(given, lead.funder) && !lookalike && pagesAbout(lead.name, hits).length > 0);
   }
-  const url = confirmed ? given : pageFor(lead.name, lead.funder, hits);
+  return confirmed ? given : pageFor(lead.name, lead.funder, hits);
+}
+
+/** Checks one find. Throws when a search or read should be tried again later. */
+export async function checkLead(q: Queryable, id: number): Promise<LeadStatus | null> {
+  const { rows } = await q.query<Lead>(`select * from social_leads where id = $1 and status = 'waiting'`, [id]);
+  const lead = rows[0];
+  if (!lead) return null;
+
+  const given = lead.official_url;
+  const url = given && (await whyTrusted(q, given, lead.funder)) ? given : await searchFor(q, lead);
   if (!url) {
     await settle(q, id, "nothing", given ? `My own search didn't turn up ${hostOf(given)}, so I didn't trust it.` : "I couldn't find a page for it on a funder's own website.");
     return "nothing";
   }
 
   const before = await savedFrom(q, url);
-  const r = await harvestPage(q, url);
+  const r = await harvestPage(q, url, undefined, 5, READS);
   const found = await savedFrom(q, url);
   const status: LeadStatus = !found.length ? "nothing" : r.offers > 0 && !before.length ? "added" : "known";
   await settle(q, id, status, found.length ? null : "I opened the funder's page but found no funding I could confirm on it.", found, url);
@@ -154,8 +161,11 @@ export async function checkLead(q: Queryable, id: number): Promise<LeadStatus | 
 export async function runRadarJob(q: Queryable, job: Job): Promise<void> {
   const id = Number(job.payload.leadId);
   try {
+    await needReadsLeft(q);
     await checkLead(q, id);
   } catch (e) {
+    if (e instanceof OutOfAllowance) throw e;
+    if (ALLOWANCE_USED.test((e as Error).message)) throw new OutOfAllowance((e as Error).message);
     if (job.attempts >= 5) await settle(q, id, "nothing", "I tried five times and couldn't finish checking it.");
     throw e;
   }
@@ -169,7 +179,10 @@ export async function runRadar(q: Queryable, seconds: number): Promise<void> {
       const [job] = await claimJobs(q, `radar-${n}-${Date.now()}`, 1, [RADAR_JOB]);
       if (!job) return;
       try { await runRadarJob(q, job); await finishJob(q, job.id); }
-      catch (e) { await failJob(q, job.id, (e as Error).message); console.error(`radar find ${job.payload.leadId} failed: ${(e as Error).message}`); }
+      catch (e) {
+        if (e instanceof OutOfAllowance) { await postponeJob(q, job.id, e.message); continue; }
+        await failJob(q, job.id, (e as Error).message); console.error(`radar find ${job.payload.leadId} failed: ${(e as Error).message}`);
+      }
     }
   }));
 }

@@ -135,6 +135,7 @@ function toTarget(r: Row): Target {
   const closedNow = r.status === "closed";
   const timing = closedNow && r.recurs
     ? `Closed for now. Runs ${r.recurs}, so get ready for the next round`
+    : r.status === "upcoming" ? "Not open yet. Its page says applications open later"
     : r.deadline ? `Closes ${new Date(r.deadline).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}` : r.type === "programme" && r.rolling ? "Open all year" : "";
   const min = Math.round(Number(r.min_gbp ?? 0));
   const max = Math.round(Number(r.max_gbp ?? r.min_gbp ?? 0));

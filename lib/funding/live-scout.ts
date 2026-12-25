@@ -1,5 +1,5 @@
 /**
- * A founder's own deep search, run when they open Who fits or press Search again.
+ * A founder's own deep search, run when they open Funding matches or press Search again.
  *
  *   0. A founder with nothing on their list yet gets a quick first look: three searches written
  *      in a second or two, so the first few finds show while the full plan is being made.
@@ -416,7 +416,7 @@ export async function runRound(q: Queryable, workspaceId: string, dailyCap: numb
 
 /* ------------------------------------------------------------ database first */
 
-/** With this many niche matches already in the database, opening Who fits doesn't search the web... */
+/** With this many niche matches already in the database, opening Funding matches doesn't search the web... */
 export const ENOUGH_IN_DATABASE = 15;
 /** ...unless Claude has judged them and fewer than this are strong fits: sharing a word isn't fitting. */
 export const ENOUGH_STRONG = 10;

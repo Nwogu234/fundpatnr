@@ -19,7 +19,7 @@ export default function RadarPage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Radar" title="What Muse found.">
+      <PageHeader eyebrow="Radar" title="Funding Muse found on social media">
         Muse looks through Facebook, Instagram and Threads every day and sends me what it finds. I check each one on the funder&apos;s own site, add the real ones and leave out the rest. You don&apos;t need to do anything here.
       </PageHeader>
 

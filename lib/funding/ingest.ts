@@ -124,7 +124,10 @@ export async function saveOffer(
       visaSupport: offer.visa_support ?? undefined,
       recurs: offer.recurs?.trim() || undefined,
       // A grant only universities or councils can apply for is kept, but not shown to founders.
-      status: deadline && deadline < new Date().toISOString().slice(0, 10) ? "closed" : offer.open_to_startups === false ? "unknown" : "open",
+      status: deadline && deadline < new Date().toISOString().slice(0, 10) ? "closed"
+        : offer.open_to_startups === false ? "unknown"
+        : offer.applications === "not_open_yet" ? "upcoming"
+        : offer.applications === "closed" && !deadline && !offer.rolling ? "closed" : "open",
     }, "web");
   } else {
     entityType = "funder";

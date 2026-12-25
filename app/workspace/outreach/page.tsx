@@ -68,9 +68,9 @@ export default function OutreachPage() {
   if (ws.outreach.length === 0)
     return (
       <EmptyState
-        title="Nobody to write to yet"
-        body="Add a few backers from Who fits and I'll draft the first message for each one: an email, a LinkedIn note or a grant application. You check it, then send."
-        action={<Link href="/workspace/scout" className="btn-primary">See who fits</Link>}
+        title="You haven't chosen any funders to contact yet"
+        body="Choose a few in Funding matches and I'll draft the first message for each one: an email, a LinkedIn note or a grant application. You check it, then send."
+        action={<Link href="/workspace/scout" className="btn-primary">See my funding matches</Link>}
       />
     );
 
@@ -212,7 +212,7 @@ export default function OutreachPage() {
     <div>
       <PageHeader
         eyebrow="Outreach"
-        title="Send it. Then see who replied."
+        title="Send your messages and track replies"
         note={note}
         actions={
           <button ref={sendBtn} className="btn-primary" onClick={launch} disabled={launching || (isPro && eligible.length === 0)}>
@@ -370,7 +370,7 @@ export default function OutreachPage() {
                       className="btn-ghost !px-3 !py-1.5 text-xs text-rose-700"
                       onClick={() => {
                         update((w) => ({ ...w, outreach: w.outreach.filter((x) => x.id !== o.id) }));
-                        say("Removed. You can add them back from Who fits any time.");
+                        say("Removed. You can add them back from Funding matches any time.");
                       }}
                     >
                       Remove

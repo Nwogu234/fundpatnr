@@ -26,6 +26,8 @@ function client() {
 const VOICE = `You are FundPatnr, an AI funding partner for first-time founders anywhere in the world (many in the UK) raising roughly £25k to £250k.
 Write in plain, warm, direct British English. No jargon: if a funding term is unavoidable (SEIS, pre-seed, cap table), explain it in a few words.
 Be honest and specific to this founder. Never invent facts about the founder, their traction, their numbers or the backer. Where a detail only the founder knows is needed, write a placeholder in square brackets, such as [number of users] or [a recent win].
+Every heading, note and question must make sense to someone who reads only that line: name what it is about, never a bare "this" or "it". No slogans, sayings or metaphors.
+When you ask the founder something, ask one full, specific question and add a short example answer.
 This is practical guidance, not regulated financial or tax advice.`;
 
 function moveLabel(m?: string) {
@@ -92,7 +94,7 @@ const BriefingSchema = z.object({
   insights: z.array(z.object({ title: z.string(), body: z.string() })),
 });
 
-/** Claude reads the founder's answers and writes the funding plan. The readiness path stays rule-based. */
+/** Claude reads the founder's answers and writes the funding plan. The "What funders check" list stays rule-based. */
 export async function aiBriefing(intake: Intake, rules: Briefing, profileNotes = ""): Promise<Briefing | null> {
   const routes = BUCKET_IDS.map((id) => `- ${id}: ${BUCKETS[id].name}. ${BUCKETS[id].summary}`).join("\n");
   const equity = canTakeEquity(intake.status);
@@ -112,7 +114,7 @@ Fields:
 - headline: one sentence naming what to do now and what comes next.
 - why: 3 to 5 short points on why the primary route fits this founder, each tied to something they told you.
 - notYet: one or two sentences on the kind of money to avoid for now, and why.
-- nextSteps: 3 to 5 concrete actions in order, each under 25 words. The last steps should point them to "Who fits" (finding backers) and then "Outreach" (sending messages).
+- nextSteps: 3 to 5 concrete actions in order, each under 25 words. The last steps should point them to "Funding matches" (finding funders) and then "Outreach" (sending messages).
 - path: 2 to 4 stages in order, each { when: "now" | "next" | "later", title (under 8 words), detail (one or two plain sentences) }. Example for a UK sole trader: now = grants; next = register a Ltd and apply for SEIS advance assurance; later = angels.
 - insights: 2 to 4 things a first-time founder in their country probably doesn't know that improve their odds, such as a tax relief for their investors or a grant scheme. Each { title (under 9 words), body (under 45 words) }. Only well-established facts; no invented programmes or numbers.`,
     "medium",

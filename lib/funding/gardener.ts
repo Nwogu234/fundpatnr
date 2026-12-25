@@ -11,7 +11,7 @@
  * and queue the next slice of discovery searches.
  */
 import type { Job, Queryable } from "./db";
-import { claimJobs, enqueue, failJob, finishJob, releaseJob } from "./db";
+import { claimJobs, enqueue, failJob, finishJob, postponeJob, releaseJob } from "./db";
 import { backfillAmounts, refreshFx } from "./fx";
 import { enrichFunder } from "./enrich";
 import { ExtractionError } from "./extract";
@@ -21,7 +21,7 @@ import { cachedSearch, pickPages } from "./live-scout";
 import { takeLeftoverHunts } from "./more-like";
 import { checkAlerts } from "./alerts";
 import { sendRequests } from "./radar-requests";
-import { RADAR_JOB, runRadarJob } from "./radar";
+import { OutOfAllowance, RADAR_JOB, runRadarJob } from "./radar";
 import { PREFER_OFFICIAL } from "./search/exa";
 
 /** Countries and regions the discovery searches cover, in rotation. */
@@ -256,6 +256,7 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
         if (job.kind === "read_page" || job.kind === "recheck") blockedInARow = 0;
       } catch (e) {
         const reason = (e as Error).message;
+        if (e instanceof OutOfAllowance) { await postponeJob(q, job.id, reason); continue; }
         if (e instanceof ExtractionError && e.blocked) {
           // Claude refused the request itself, so the next page will fail too: keep the job and stop.
           await releaseJob(q, job.id, reason);

@@ -14,14 +14,27 @@
  */
 import type { Find } from "../radar";
 import type { Job, Queryable } from "./db";
-import { claimJobs, enqueue, failJob, finishJob } from "./db";
-import { harvestPage } from "./harvest";
+import { claimJobs, enqueue, failJob, finishJob, postponeJob, takeProviderCall } from "./db";
+import { BACKGROUND_EXTRACT_CAP, harvestPage } from "./harvest";
 import { slugify } from "./ingest";
 import { cachedSearch, pickPages } from "./live-scout";
 import { PREFER_OFFICIAL } from "./search/exa";
 import type { SearchHit } from "./search/types";
 
 export const RADAR_JOB = "social_lead";
+
+/** Most finds checked in a day, however many Muse sends, so the rest of the database keeps filling. */
+export const RADAR_DAILY_CHECKS = 40;
+
+/** Today's searches or page reads are used up. The find waits for tomorrow instead of failing. */
+export class OutOfAllowance extends Error {}
+const ALLOWANCE_USED = /daily Claude cap reached|no search allowance left today/;
+
+async function takeCheck(q: Queryable): Promise<void> {
+  const used = await q.query<{ calls: number }>(`select calls from provider_usage where provider = 'claude_extract' and day = current_date`);
+  if (Number(used.rows[0]?.calls ?? 0) >= BACKGROUND_EXTRACT_CAP) throw new OutOfAllowance("today's page reads are used up");
+  if (!(await takeProviderCall(q, "radar", RADAR_DAILY_CHECKS))) throw new OutOfAllowance("today's radar checks are used up");
+}
 
 export type LeadStatus = "waiting" | "added" | "known" | "nothing";
 export type Lead = {
@@ -154,8 +167,11 @@ export async function checkLead(q: Queryable, id: number): Promise<LeadStatus | 
 export async function runRadarJob(q: Queryable, job: Job): Promise<void> {
   const id = Number(job.payload.leadId);
   try {
+    await takeCheck(q);
     await checkLead(q, id);
   } catch (e) {
+    if (e instanceof OutOfAllowance) throw e;
+    if (ALLOWANCE_USED.test((e as Error).message)) throw new OutOfAllowance((e as Error).message);
     if (job.attempts >= 5) await settle(q, id, "nothing", "I tried five times and couldn't finish checking it.");
     throw e;
   }
@@ -169,7 +185,10 @@ export async function runRadar(q: Queryable, seconds: number): Promise<void> {
       const [job] = await claimJobs(q, `radar-${n}-${Date.now()}`, 1, [RADAR_JOB]);
       if (!job) return;
       try { await runRadarJob(q, job); await finishJob(q, job.id); }
-      catch (e) { await failJob(q, job.id, (e as Error).message); console.error(`radar find ${job.payload.leadId} failed: ${(e as Error).message}`); }
+      catch (e) {
+        if (e instanceof OutOfAllowance) { await postponeJob(q, job.id, e.message); continue; }
+        await failJob(q, job.id, (e as Error).message); console.error(`radar find ${job.payload.leadId} failed: ${(e as Error).message}`);
+      }
     }
   }));
 }

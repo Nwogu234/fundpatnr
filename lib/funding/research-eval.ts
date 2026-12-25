@@ -65,7 +65,7 @@ export async function runResearchEval(q: Queryable, c: Case) {
   const f = c.founder;
   const sample = c.subject.form
     ? await aiDraftAnswers({ intake: f.intake, facts: f.facts, programme: c.subject.name, funder: c.subject.by, about: c.subject.summary, research: block }, [{ id: "q1", section: "Team", question: "Why are you the right person to do this?", kind: "write", limit: { n: 150, unit: "words" } }], [])
-    : await aiDraft(f.intake, null, { id: c.subject.key, name: c.subject.name, org: c.subject.name, kind: "micro_vc", channel: "Direct Cold Email", thesis: d.summary, timing: "", chequeMin: 0, chequeMax: 0, seis: false } as Target, factsBlock(f.facts), block);
+    : await aiDraft(f.intake, null, { id: c.subject.key, name: c.subject.name, org: c.subject.name, kind: "micro_vc", channel: "Direct Cold Email", thesis: d.summary, timing: "", chequeMin: 0, chequeMax: 0, seis: false } as Target, { story: factsBlock(f.facts), research: block });
   const known = `${founderText(f)}\n${d.findings.map((x) => `${x.text} ${x.quote}`).join("\n")}\n${new Date().getFullYear()} ${new Date().getFullYear() + 1}`;
   const topics = new Set(d.findings.map((x) => x.topic));
   const written = JSON.stringify(sample ?? "").replace(/"id":"q1"/, "");

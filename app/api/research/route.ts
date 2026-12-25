@@ -2,8 +2,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { aiGate, logAi } from "@/lib/ai-gate";
 import { ADMIN_LIMITS, requireWorkspace, searchCap, type WorkspaceAccess } from "@/lib/auth";
 import { getResearch, listResearch, loadSubject, researchUsed, reworkResearch, startResearch, stepResearch, type Founder, type Subject } from "@/lib/funding/deep";
+import { proofBlock } from "@/lib/proof-db";
 import { publicUrl } from "@/lib/public-url";
 import { MAX_REWORKS, RESEARCH_LIMITS } from "@/lib/research";
+import { cleanValues } from "@/lib/values";
 import type { CompanyProfile, Intake, PitchFacts } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -30,12 +32,12 @@ function readFounder(b: Record<string, unknown>): Founder | null {
   if (!intake || typeof intake.building !== "string") return null;
   const obj = (v: unknown) => (v && typeof v === "object" ? v : {});
   const facts = Object.fromEntries(Object.entries(obj(b.facts)).filter(([, v]) => typeof v === "string").map(([k, v]) => [k, (v as string).slice(0, 6000)])) as Partial<PitchFacts>;
-  return { intake, facts, profile: obj(b.profile) as Partial<CompanyProfile> };
+  return { intake, facts, profile: obj(b.profile) as Partial<CompanyProfile>, values: cleanValues(b.values) };
 }
 
 /**
  *   { action: "start", key, name?, url?, about? }   key is a match's id, or "app-…" for an application the founder typed in
- *   { action: "step", key, intake, facts, profile } runs the next step; call until status is ready or failed
+ *   { action: "step", key, intake, facts, profile, values } runs the next step; call until status is ready or failed
  *   { action: "rework", key }                       writes the plan again from the founder's newer story
  */
 export async function POST(req: NextRequest) {
@@ -65,7 +67,7 @@ export async function POST(req: NextRequest) {
     }
     if (!subject) return NextResponse.json({ error: "I couldn't find that funder any more. Go back to your matches and search again." }, { status: 404 });
     const research = await startResearch(q, ws, subject, capOf(access));
-    if (!research) return NextResponse.json({ error: `You've used all ${capOf(access)} of your funder researches. You can start another 30 days after your oldest one. Everything you've already researched stays here.` }, { status: 429 });
+    if (!research) return NextResponse.json({ error: `You've used all ${capOf(access)} of your funder researches. The number is shared by all the businesses on your account. You can start another 30 days after your oldest one. Everything you've already researched stays here.` }, { status: 429 });
     return NextResponse.json({ research });
   }
 
@@ -78,6 +80,7 @@ export async function POST(req: NextRequest) {
   if (!founder) return NextResponse.json({ error: "Set up your profile first." }, { status: 400 });
   const before = await getResearch(q, ws, key);
   if (!before) return NextResponse.json({ error: "I couldn't find that research." }, { status: 404 });
+  if (before.status === "planning") founder.facts = { ...founder.facts, proof: await proofBlock(access) };
   const research = await stepResearch(q, ws, key, founder, searchCap(access));
   if (before.status === "reading" || before.status === "planning") await logAi(access, before.status === "reading" ? "research_read" : "research_plan", research?.status !== "failed" && !research?.error);
   return NextResponse.json({ research });

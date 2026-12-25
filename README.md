@@ -89,14 +89,17 @@ All are optional. See `.env.example`.
 3. In Resend, verify a sending domain, create an API key, and set `AUTH_RESEND_KEY` and `EMAIL_FROM`.
 4. Redeploy. The tables in `db/schema.sql` are created on the first request. To create them up front instead, run `DATABASE_URL=... npm run db:migrate`.
 
-With a database connected, `/workspace` asks the founder for their email and sends a sign-in link (Auth.js with the Resend provider, sessions stored in Postgres). Every API route checks the session with `auth()` and only touches the workspace whose `user_id` is the signed-in user. A `workspaceId` sent by the browser is ignored.
+With a database connected, `/workspace` asks the founder for their email and sends a sign-in link (Auth.js with the Resend provider, sessions stored in Postgres). Every API route checks the session with `auth()` and only touches businesses on the signed-in user's account. A `workspaceId` sent by the browser is ignored.
 
 Tables:
 - `users`, `sessions`, `accounts`, `verification_token`: Auth.js.
-- `workspaces`: one JSON document per founder, plus the owner (`user_id`) and a server-owned `plan` column.
+- `workspaces`: one JSON document per business. The founder's first business has `user_id` and the server-owned `plan`; their others (Pro, up to 3, see `BUSINESS_LIMITS` in `lib/limits.ts`) point at it with `parent_id`. Every usage limit is counted across the whole account. The browser names the open business in the `x-fundpatnr-business` header, which `requireWorkspace()` checks against the signed-in founder.
 - `outreach_items`: one row per draft. The worker callback updates a single row, and a stale autosave never overwrites a newer status.
 - `scout_runs`: used to rate-limit live scouting (2 an hour on Free, 5 on Pro).
 - `outreach_events`: an audit log.
+- `founder_proof`: lines of proof for "Why you" (`/workspace/why-you`). Rows with no `workspace_id` are about the founder and shared by all their businesses. Uploaded CVs and letters are read in memory and never stored.
+- `why_back_you`: the written answer, one per business. The server adds both to the pitch pack, Apply and first-message prompts (`proofBlock` in `lib/proof-db.ts`).
+- `proof_runs`: document reads and written answers, for the 30-day limits in `PROOF_LIMITS` (`lib/proof.ts`).
 
 There is no row-level security: the database is only reachable from the server, and ownership is enforced in the API routes. `db/schema.sql` and `lib/schema.ts` hold the same SQL; `npm run db:check` confirms they match.
 

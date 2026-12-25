@@ -2,7 +2,7 @@
 -- The app applies this automatically on first use (see lib/schema.ts, which
 -- holds the same SQL). Every statement is idempotent, so it is safe to re-run.
 -- Access control lives in the API routes: each route checks the Auth.js session
--- and only touches the workspace whose user_id matches the signed-in user.
+-- and only touches workspaces on the signed-in user's own account.
 
 -- Auth.js tables (the shape @auth/pg-adapter expects).
 create table if not exists users (
@@ -42,7 +42,7 @@ create table if not exists verification_token (
   primary key (identifier, token)
 );
 
--- One workspace per signed-in founder.
+-- One workspace per business. The founder's first has user_id; see parent_id at the end for the others.
 create table if not exists workspaces (
   id          uuid primary key,
   user_id     integer unique references users(id) on delete cascade,
@@ -479,6 +479,69 @@ create table if not exists funding_alerts (
   created_at      timestamptz not null default now(),
   unique (workspace_id, programme_id)
 );
+-- What a funder or programme says it stands for (vision, philosophy, way of working, beliefs, outcomes),
+-- each with the exact quote and page. Shared by every founder. An empty statements object means its pages didn't say.
+create table if not exists funder_values (
+  target_id     text primary key,                 -- 'programme-<id>' or 'funder-<id>'
+  statements    jsonb not null default '{}',      -- { vision: { says, quote, url }, ... }
+  pages         text[] not null default '{}',
+  read_at       timestamptz not null default now()
+);
+-- Which version of the reading instructions wrote a row, so better instructions read the pages again.
+alter table funder_values add column if not exists version int not null default 1;
+-- Claude's comparison of one founder's values with one funder's, so each pair is compared once.
+create table if not exists value_checks (
+  workspace_id  uuid not null references workspaces(id) on delete cascade,
+  target_id     text not null,
+  values_key    text not null,
+  dims          jsonb not null,
+  created_at    timestamptz not null default now(),
+  primary key (workspace_id, target_id)
+);
+-- Results of the matching test set (lib/funding/match-eval.ts), kept so a change can be compared with the last run.
+create table if not exists match_eval_runs (
+  id          bigserial primary key,
+  profile     text not null,
+  commit_sha  text,
+  result      jsonb,                              -- null while it's running
+  created_at  timestamptz not null default now()
+);
+
+-- "Why you": what a founder has really done. Rows with no workspace_id are about the
+-- founder and shared by all their businesses; the rest belong to one business. Uploaded
+-- CVs and letters are never stored, only the lines the founder chose to keep.
+create table if not exists founder_proof (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       integer not null references users(id) on delete cascade,
+  workspace_id  uuid references workspaces(id) on delete cascade,
+  kind          text not null,
+  body          text not null,
+  who           text,
+  link          text,
+  source        text not null default 'you',
+  source_name   text,
+  created_at    timestamptz not null default clock_timestamp(),
+  updated_at    timestamptz not null default clock_timestamp()
+);
+create index if not exists founder_proof_user_idx on founder_proof (user_id, workspace_id);
+
+-- The written answer to "why should I back you?", one per business.
+create table if not exists why_back_you (
+  workspace_id  uuid primary key references workspaces(id) on delete cascade,
+  user_id       integer not null references users(id) on delete cascade,
+  data          jsonb not null,
+  updated_at    timestamptz not null default now()
+);
+
+-- Documents read and answers written, for the 30-day limits. Counted per founder, not per business.
+create table if not exists proof_runs (
+  id            bigint generated always as identity primary key,
+  user_id       integer not null references users(id) on delete cascade,
+  kind          text not null,
+  created_at    timestamptz not null default now()
+);
+create index if not exists proof_runs_user_idx on proof_runs (user_id, kind, created_at desc);
+
 -- What founders looked for and the database had too little of, for the social media radar to search for.
 -- Only the kind of business and the country: nothing here links to a founder.
 create table if not exists funding_gaps (
@@ -510,6 +573,15 @@ create table if not exists social_leads (
   created_at      timestamptz not null default now(),
   checked_at      timestamptz
 );
+
+-- ---------------------------------------------------------------------------
+-- More than one business per account (Pro). A founder's first business is the row
+-- with user_id: it is the account, and it owns the plan. Each other business is a
+-- row with no user_id that points at the first one. Removing a business hides it.
+-- ---------------------------------------------------------------------------
+alter table workspaces add column if not exists parent_id uuid references workspaces(id) on delete cascade;
+alter table workspaces add column if not exists archived_at timestamptz;
+create index if not exists workspaces_parent_idx on workspaces (parent_id);
 
 -- ---------------------------------------------------------------------------
 -- Deep research on one funder (Pro). funder_dossiers holds sourced facts about a funder,

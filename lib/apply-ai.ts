@@ -27,7 +27,7 @@ ${STORY_RULES}`;
 
 export type DraftContext = {
   intake: Intake;
-  facts?: Partial<PitchFacts>;
+  facts?: Partial<PitchFacts> & { proof?: string };
   profile?: Partial<CompanyProfile>;
   programme: string;
   funder: string;

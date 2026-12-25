@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 
 /**
  * Returns the Stripe Checkout / Payment Link URL for the Pro upgrade, tagged with
- * the workspace id as client_reference_id so /api/stripe/webhook can mark it Pro.
+ * the account's id as client_reference_id so /api/stripe/webhook can mark it Pro.
  * With accounts on, the id comes from the signed-in founder's session.
  */
 export async function GET(req: NextRequest) {
@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
 
   const url = new URL(env.stripeCheckout);
   if (access.mode === "auth") {
-    url.searchParams.set("client_reference_id", access.workspaceId);
+    url.searchParams.set("client_reference_id", access.accountId);
     if (access.email) url.searchParams.set("prefilled_email", access.email);
   } else {
     const id = req.nextUrl.searchParams.get("workspace") || "";

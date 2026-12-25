@@ -2,15 +2,18 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
+import { BusinessesCard } from "@/components/businesses";
 import { FoundStep, GapQuestions, LogoTile, SourcesStep, emptyProfile, fmtDate, gapsFor } from "@/components/onboarding";
 import { PartnerNote, Thinking, usePartner } from "@/components/partner";
 import { ReadinessPath } from "@/components/readiness";
 import { Loading, PageHeader } from "@/components/ui";
 import { BUCKETS, buildBriefing, buildInsights, buildPath, formatGBP, regionOf, routeName, STATUS_LABEL, STAGE_SHORT } from "@/lib/briefing";
 import { buildReadiness, nextBestStep } from "@/lib/readiness";
+import { coverage } from "@/lib/proof";
 import { splitOutreach } from "@/lib/reach";
 import { useWorkspace } from "@/lib/store";
 import { EMPTY_FACTS } from "@/lib/research";
+import { useProof } from "@/lib/use-proof";
 import type { Briefing, CompanyProfile, Intake, PitchFacts, RouteStep, Workspace } from "@/lib/types";
 
 /**
@@ -246,6 +249,20 @@ function Stat({ n, label }: { n: number | string; label: string }) {
   );
 }
 
+function WhyYouCard() {
+  const { items, answer, loading } = useProof();
+  const checks = coverage(items);
+  return (
+    <ToolCard title="Why invest in you" gives="A short answer that tells investors why they should choose you, written from what you've done." href="/workspace/why-you" cta={answer ? "See my answer" : "Write my answer"}>
+      {answer && !answer.stale ? (
+        <p className="border-l-2 border-mint pl-3 text-[15px] font-medium leading-relaxed text-ink">{answer.headline}</p>
+      ) : (
+        <p className="text-sm text-ink-600">{loading ? "Looking…" : items.length ? `You've answered ${checks.filter((c) => c.ok).length} of the ${checks.length} things investors want to know about you.` : "Not started yet. Answer two short questions about yourself and I can write it."}</p>
+      )}
+    </ToolCard>
+  );
+}
+
 function HomeView() {
   const { ws } = useWorkspace();
   const b = ws.briefing!;
@@ -310,6 +327,8 @@ function HomeView() {
           {ws.scoutedAt && <p className="mt-3 text-xs text-ink-400">Last searched {new Date(ws.scoutedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</p>}
         </ToolCard>
 
+        <WhyYouCard />
+
         <ToolCard title="Pitch pack" gives="Your pitch deck, one-page summary and grant answers, written from your profile and ready to download." href="/workspace/pitch" cta={deck || summary || grant ? "Open pitch pack" : "Make my pitch pack"}>
           <ul className="space-y-2">
             <Made ok={deck}>Pitch deck</Made>
@@ -334,7 +353,7 @@ function HomeView() {
           )}
         </ToolCard>
 
-        <ToolCard title="Outreach" gives="For investors. I write the message, you send it from your own email, and I track who replied." href="/workspace/outreach" cta="Open outreach" className="md:col-span-2">
+        <ToolCard title="Outreach" gives="For investors. I write the message, you send it from your own email, and I track who replied." href="/workspace/outreach" cta="Open outreach">
           {people.length ? (
             <div className="flex gap-8">
               <Stat n={drafts} label="to send" />
@@ -502,6 +521,7 @@ function ProfileView({ onEditProfile, onEditAnswers }: { onEditProfile: () => vo
         </section>
 
         <aside className="space-y-4">
+          <BusinessesCard />
           <section className="card p-5">
             <h2 className="text-sm font-semibold text-ink">Your business today</h2>
             <dl className="mt-2 text-sm">

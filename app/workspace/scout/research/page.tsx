@@ -155,7 +155,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
         const w = wsRef.current;
         const p = w.profile;
         const res = await post({
-          action: "step", intake: w.intake, facts: w.pitchFacts,
+          action: "step", intake: w.intake, facts: w.pitchFacts, values: w.founderValues,
           profile: p ? { website: p.website, oneLiner: p.oneLiner, customer: p.customer, problem: p.problem, description: p.description, traction: p.traction, team: p.team, sector: p.sector, company: p.company } : undefined,
         });
         if (res.status >= 400 && res.status < 500) { setError(res.error ?? "That didn't work. Try again in a moment."); return; }

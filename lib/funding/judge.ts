@@ -10,7 +10,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { ask, founderBlock } from "../ai";
-import { formatGBP } from "../briefing";
+import { canTakeEquity, formatGBP } from "../briefing";
 import type { Intake, Target, TargetKind } from "../types";
 import type { Queryable } from "./db";
 import { EXTRACT_MODEL } from "./extract";
@@ -76,6 +76,7 @@ How to judge:
 - Their past deals are the best evidence. Name a deal when it is the reason.
 - Decide what the money really is. Equity investors (angels, funds, corporate venture arms, government investment funds such as national wealth or security funds) are never grants, whatever they were filed as.
 - Eligibility: equity needs a limited company, so for a sole trader or someone not yet incorporated it is after_incorporating, never "a sole trader can apply". Check country rules for grants and loans. Do not mark eligible yes unless the facts support it.
+- A directory, comparison site or guide that only lists or introduces other funders gives no money itself: eligible = no.
 - Moving country: if a backer needs the founder to move to take part, it is eligible only if the founder said they would move there (or anywhere). Say so in a note, and say if a visa comes with it. Otherwise judge it on fit like any other.
 - A closed round that runs again is still a real option: judge the fit, and say in a note that this is one to get ready for.
 - Stage: an investor that only does later rounds is a poor fit for an idea or prototype.
@@ -206,7 +207,10 @@ async function saveJudgements(q: Queryable, workspaceId: string, profileKey: str
   );
 }
 
-function apply(t: Target, j: Judgement | undefined): Target | null {
+/** Money that usually buys shares, which only a company can sell. */
+const BUYS_SHARES = new Set<MoneyType>(["angel", "angel_network", "vc_fund", "government_fund", "corporate"]);
+
+function apply(t: Target, j: Judgement | undefined, hasCompany: boolean): Target | null {
   if (!j) return { ...t, match: Math.min(t.match ?? 0, UNJUDGED_CAP), judged: false };
   if (j.eligible === "no") return null;
   return {
@@ -214,7 +218,8 @@ function apply(t: Target, j: Judgement | undefined): Target | null {
     match: j.fit,
     kind: KIND_OF[j.money_type],
     label: MONEY_LABEL[j.money_type],
-    eligible: j.eligible,
+    // Never a plain yes to share-buying money for a founder with no company, whatever the record left out.
+    eligible: j.eligible === "yes" && !hasCompany && BUYS_SHARES.has(j.money_type) ? "unclear" : j.eligible,
     fitNotes: j.notes,
     notesBy: "ai",
     judged: true,
@@ -277,10 +282,11 @@ export async function judgeAndRank(
   }
   let ruledOut = 0;
   const results: Target[] = [];
+  const hasCompany = canTakeEquity(opts.intake.status);
   for (const t of ranked) {
     // Screened out by Haiku, or judged as no real link: not shown at all.
     if (!saved.has(t.id) && (screens.get(t.id) ?? 5) <= SCREEN_CUT) { ruledOut++; continue; }
-    const r = apply(t, saved.get(t.id));
+    const r = apply(t, saved.get(t.id), hasCompany);
     if (r && !(r.judged && (r.match ?? 0) < HIDE_BELOW)) results.push(r);
     else ruledOut++;
   }

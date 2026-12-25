@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
     } else {
       subject = await loadSubject(q, key);
     }
-    if (!subject) return NextResponse.json({ error: "I couldn't find that funder any more. Search again in Who fits." }, { status: 404 });
+    if (!subject) return NextResponse.json({ error: "I couldn't find that funder any more. Go back to your matches and search again." }, { status: 404 });
     const research = await startResearch(q, ws, subject, capOf(access));
     if (!research) return NextResponse.json({ error: `That's all ${capOf(access)} of this month's deep dives. The next opens up as the oldest passes 30 days. Everything you've researched stays here.` }, { status: 429 });
     return NextResponse.json({ research });

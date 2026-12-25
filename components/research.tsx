@@ -50,9 +50,9 @@ export function StoryFields() {
     <div className="grid gap-5">
       {STORY_FIELDS.map((f) => (
         <label key={f.key} className="block">
-          <span className="font-display text-[15px] font-semibold text-ink">{f.label}</span>
+          <span className="font-display text-[15px] font-semibold text-ink">{f.label} <span className="font-sans text-xs font-normal text-ink-400">(optional)</span></span>
           <span className="mt-0.5 block text-sm text-ink-600">{f.hint}</span>
-          <span className="mt-1 block text-sm text-ink-400">Example: &ldquo;{f.example}&rdquo;</span>
+          <span className="mt-1 block text-sm text-ink-400">For example: &ldquo;{f.example}&rdquo;</span>
           <textarea className="input mt-2 text-sm leading-relaxed" rows={3} maxLength={1500} value={facts[f.key]} onChange={(e) => set(f.key, e.target.value)} />
         </label>
       ))}

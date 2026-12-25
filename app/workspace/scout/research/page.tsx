@@ -69,9 +69,9 @@ function Shortlist({ onOpen }: { onOpen: (key: string) => void }) {
   ];
   return (
     <div>
-      <Link href="/workspace/scout" className="btn-link mb-4 text-ink-600">← Who fits</Link>
+      <Link href="/workspace/scout" className="btn-link mb-4 text-ink-600">← Back to your matches</Link>
       <PageHeader eyebrow="Research" title="Research a funder before you apply">
-        These are your best matches from Who fits, with grants first. Pick one and I&apos;ll read about that funder online, then tell you who they&apos;ve funded, how they choose, how to contact them, and what to put in your application or pitch deck.
+        These are the funders that fit your business best, with grants first. Pick one and I&apos;ll read about that funder online, then tell you who they&apos;ve funded, how they choose, how to contact them, and what to put in your application or pitch deck.
         <span className="mt-2 block text-sm text-ink-400">
           {isPro ? (loaded ? `You have ${left} of ${cap} funder researches left this month.` : "") : `Part of Pro: up to ${RESEARCH_LIMITS.pro} funders a month.`}
         </span>
@@ -79,8 +79,8 @@ function Shortlist({ onOpen }: { onOpen: (key: string) => void }) {
       {rows.length === 0 ? (
         <EmptyState
           title="No strong matches to research yet"
-          body="I only suggest researching funders that fit your business at 50% or more, and I haven't found one yet. Search again in Who fits, or start an application for a grant you already know about and research it from there."
-          action={<Link href="/workspace/scout" className="btn-primary">Back to Who fits</Link>}
+          body="I only suggest researching funders that fit your business at 50% or more, and I haven't found one yet. Search for more matches, or start an application for a grant you already know about and research it from there."
+          action={<Link href="/workspace/scout" className="btn-primary">Back to your matches</Link>}
         />
       ) : (
         <ul className="space-y-3">
@@ -464,7 +464,7 @@ function StoryGaps({ gaps }: { gaps: FunderPlan["storyGaps"] }) {
             <label className="block">
               <span className="font-medium text-ink">{g.ask}</span>
               <span className="mt-0.5 block text-sm text-ink-600">{g.why}</span>
-              {g.example && <span className="mt-1 block text-sm text-ink-400">Example: &ldquo;{g.example}&rdquo;</span>}
+              {g.example && <span className="mt-1 block text-sm text-ink-400">For example: &ldquo;{g.example}&rdquo;</span>}
               <textarea className="input mt-2 text-sm leading-relaxed" rows={3} maxLength={1500} disabled={saved.includes(i)} value={answers[i] ?? ""} onChange={(e) => setAnswers((a) => ({ ...a, [i]: e.target.value }))} />
             </label>
             <button className="btn-ghost mt-2 !px-3 !py-1.5 text-xs" disabled={saved.includes(i) || !(answers[i] ?? "").trim()} onClick={() => save(i)}>{saved.includes(i) ? "Saved" : "Save"}</button>

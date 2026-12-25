@@ -59,6 +59,8 @@ export function checkTidy(before: string, after: string, unsure: string[] = [], 
   // A currency the founder never mentioned, or a [gap] added or lost.
   if (CURRENCIES.some((c) => c.test(text) && !c.test(before))) return null;
   if (gaps(text).sort().join() !== gaps(before).sort().join()) return null;
+  // Someone else's words, changed or turned into reported speech.
+  if ([...before.matchAll(/["\u201c]([^"\u201c\u201d]+)["\u201d]/g)].some(([, q]) => q.trim().split(/\s+/).length > 2 && !text.includes(q.trim().replace(/[.,]$/, "")))) return null;
   const was = figures(before);
   const now = figures(text);
   const check = [...now].filter(([n]) => !was.has(n) && !spelled(n, before)).map(([, s]) => s);

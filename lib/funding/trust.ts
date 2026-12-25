@@ -8,7 +8,7 @@
  *      two years ago. Fake grant sites are usually days or weeks old. This doesn't count when
  *      Wikidata lists a different official website for that name, which points to a lookalike.
  *      Some home pages can't be opened by a program; then the address itself must carry the
- *      funder's name and be at least ten years old.
+ *      whole name and be at least five years old, or part of it and be at least ten.
  * Anything else is "unsure", and the radar then has to find the site in a web search.
  */
 import type { Queryable } from "./db";
@@ -57,6 +57,15 @@ export function saysItIs(title: string, funder: string): boolean {
 export const addressNames = (url: string, funder: string) =>
   wordsOf(funder).some((w) => w.length >= 6 && !LEGAL.has(w) && !GENERIC.has(w) && registeredName(hostOf(url)).includes(w));
 
+/**
+ * True when a site's address carries the funder's whole name, such as bayer-foundation.com for
+ * Bayer Foundation. A listing or news site about the funder doesn't.
+ */
+export function isFundersSite(url: string, funder: string | null): boolean {
+  const name = wordsOf(funder ?? "").filter((w) => !["the", "and", "of", "for", "de", "la"].includes(w)).join("");
+  return name.length >= 4 && hostOf(url).split(".").some((part) => part.replace(/-/g, "") === name);
+}
+
 async function getJson<T>(url: string): Promise<T | null> {
   try {
     const res = await fetch(url, { headers: { "User-Agent": USER_AGENT, Accept: "application/json, application/rdap+json" }, signal: AbortSignal.timeout(8000) });
@@ -98,18 +107,25 @@ export async function yearsRegistered(host: string): Promise<number | null> {
   return Number.isNaN(at) ? null : (Date.now() - at) / (365.25 * 24 * 3600 * 1000);
 }
 
-/** The title and site name on a site's home page. Null if it sends us to a different site. */
-async function homeTitle(url: string): Promise<string | null> {
+/** The places a home page says whose it is: its title, site name and copyright line. Not the rest of its text, where a listing names every funder. */
+export function selfNames(html: string): string[] {
+  const text = html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&(copy|#169|#xa9);/gi, "©").replace(/&amp;/g, "&").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ");
+  return [
+    html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "",
+    html.match(/<meta[^>]+property=["']og:site_name["'][^>]*>/i)?.[0].match(/content=["']([^"']*)/i)?.[1] ?? "",
+    ...[...text.matchAll(/©.{0,80}/g)].slice(0, 3).map((m) => m[0]),
+  ].map((x) => x.trim()).filter(Boolean);
+}
+
+/** What the site's home page calls itself. Empty if it can't be opened or sends us to a different site. */
+async function homeNames(url: string): Promise<string[]> {
   try {
     const home = new URL("/", url);
-    if (!(await allowedByRobots(home))) return null;
+    if (!(await allowedByRobots(home))) return [];
     const res = await fetch(home, { headers: { "User-Agent": USER_AGENT, Accept: "text/html" }, signal: AbortSignal.timeout(10000) });
-    if (!res.ok || !sameSite(res.url, url)) return null;
-    const html = (await res.text()).slice(0, 300_000);
-    const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "";
-    const tag = html.match(/<meta[^>]+property=["']og:site_name["'][^>]*>/i)?.[0].match(/content=["']([^"']*)/i)?.[1] ?? "";
-    return `${title} ${tag}`.trim() || null;
-  } catch { return null; }
+    if (!res.ok || !sameSite(res.url, url)) return [];
+    return selfNames((await res.text()).slice(0, 1_000_000));
+  } catch { return []; }
 }
 
 /** Why the site can be trusted as the funder's own, or null when these checks can't tell. */
@@ -121,10 +137,11 @@ export async function whyTrusted(q: Queryable, url: string, funder: string | nul
     `select official_url from social_leads where status in ('added', 'known') and official_url is not null and lower(funder) = lower($1)`, [funder]);
   if (known.rows.some((r) => sameSite(r.official_url, url))) return "confirmed in an earlier find";
 
-  const [listed, title, years] = await Promise.all([wikidataSites(funder), homeTitle(url), yearsRegistered(hostOf(url))]);
+  const [listed, names, years] = await Promise.all([wikidataSites(funder), homeNames(url), yearsRegistered(hostOf(url))]);
   if (listed.some((s) => sameSite(s, url))) return "listed on Wikidata as this funder's official site";
   if (listed.length || years === null) return null;
-  if (title && saysItIs(title, funder) && years >= MIN_AGE_YEARS) return `its home page names the funder and the address is ${Math.floor(years)} years old`;
+  if (names.some((n) => saysItIs(n, funder)) && years >= MIN_AGE_YEARS) return `its home page names the funder and the address is ${Math.floor(years)} years old`;
+  if (years >= 5 && isFundersSite(url, funder)) return `the address is the funder's whole name and is ${Math.floor(years)} years old`;
   if (years >= LONG_STANDING_YEARS && addressNames(url, funder)) return `the address carries the funder's name and is ${Math.floor(years)} years old`;
   return null;
 }

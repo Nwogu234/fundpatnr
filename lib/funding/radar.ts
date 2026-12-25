@@ -22,16 +22,17 @@ import { slugify } from "./ingest";
 import { cachedSearch, pickPages } from "./live-scout";
 import { PREFER_OFFICIAL } from "./search/exa";
 import type { SearchHit } from "./search/types";
-import { hostOf, sameSite, whyTrusted, wordsOf } from "./trust";
+import { hostOf, isFundersSite, sameSite, whyTrusted, wordsOf } from "./trust";
 
 export const RADAR_JOB = "social_lead";
 
 /**
  * Page reads a day for the radar's own finds. Counted apart from the rest of the database's reads,
- * so neither can use up the other's.
+ * so neither can use up the other's. This many are paid for by caching the fixed part of every
+ * page read (extract.ts). RADAR_DAILY_READS=480 checks everything Muse can send in a day.
  */
-export const RADAR_DAILY_READS = 480;
-const READS = { provider: "claude_radar", cap: RADAR_DAILY_READS };
+export const RADAR_DAILY_READS = 110;
+const READS = { provider: "claude_radar", get cap() { return Number(process.env.RADAR_DAILY_READS) || RADAR_DAILY_READS; } };
 
 /** Today's searches or page reads are used up. The find waits for tomorrow instead of failing. */
 export class OutOfAllowance extends Error {}
@@ -57,15 +58,6 @@ export function isOfficialLink(url: string | null): url is string {
 }
 
 const COMMON = new Set(["the", "and", "for", "of", "in", "to", "a", "de", "la", "grant", "grants", "fund", "funding", "programme", "program", "startup", "startups", "award", "awards", "prize", "competition", "accelerator", "challenge", "business", "founders"]);
-
-/**
- * True when a site's address carries the funder's whole name, such as bayer-foundation.com for
- * Bayer Foundation. A listing or news site about the funder doesn't.
- */
-export function isFundersSite(url: string, funder: string | null): boolean {
-  const name = wordsOf(funder ?? "").filter((w) => !["the", "and", "of", "for", "de", "la"].includes(w)).join("");
-  return name.length >= 4 && hostOf(url).split(".").some((part) => part.replace(/-/g, "") === name);
-}
 
 /** The search results that are clearly about this programme, by the distinctive words in its name. */
 function pagesAbout(name: string, hits: SearchHit[]): string[] {

@@ -2,26 +2,32 @@
 
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useDictation } from "@/lib/use-dictation";
+import { useTidy, type TidyNote } from "@/lib/use-tidy";
 
 /**
  * Text boxes with a microphone button: press it, speak, and the words are typed in.
  * Use these in place of <textarea> and <input> for anything a founder writes in words.
  * Links, emails and numbers keep the plain <input>, because speech gets those wrong.
  * `wrap` takes the classes that place the box (margins, width); `className` styles the box.
+ *
+ * `tidy`: when the founder has finished, Claude corrects the grammar and wording (lib/use-tidy.ts).
+ * On for SpeakArea, off for SpeakInput, which mostly holds names. Turn it off for anything that isn't
+ * the founder's own writing: pasted forms and replies, other people's words, instructions to Claude.
+ * A button that saves the box without a form's submit needs `data-saves`.
  */
-type Extra = { wrap?: string };
+type Extra = { wrap?: string; tidy?: boolean };
 
-export function SpeakArea({ wrap, className = "", ...props }: ComponentProps<"textarea"> & Extra) {
+export function SpeakArea({ wrap, tidy = true, className = "", ...props }: ComponentProps<"textarea"> & Extra) {
   return (
-    <WithMic wrap={wrap} disabled={props.disabled} mic="bottom-2.5 right-3.5">
+    <WithMic wrap={wrap} tidy={tidy} disabled={props.disabled} mic="bottom-2.5 right-3.5">
       <textarea {...props} className={`block ${className} !pr-14`} />
     </WithMic>
   );
 }
 
-export function SpeakInput({ wrap, className = "", ...props }: ComponentProps<"input"> & Extra) {
+export function SpeakInput({ wrap, tidy = false, className = "", ...props }: ComponentProps<"input"> & Extra) {
   return (
-    <WithMic wrap={wrap} disabled={props.disabled} mic="right-1.5 top-1/2 -translate-y-1/2">
+    <WithMic wrap={wrap} tidy={tidy} disabled={props.disabled} mic="right-1.5 top-1/2 -translate-y-1/2">
       <input {...props} className={`block ${className} !pr-12`} />
     </WithMic>
   );
@@ -42,7 +48,7 @@ function fit(before: string, words: string, after: string) {
   return `${before && !/\s$/.test(before) ? " " : ""}${said}${after && !/^[\s.,;:!?)]/.test(after) ? " " : ""}`;
 }
 
-function WithMic({ wrap = "", mic, disabled, children }: { wrap?: string; mic: string; disabled?: boolean; children: ReactNode }) {
+function WithMic({ wrap = "", tidy, mic, disabled, children }: { wrap?: string; tidy: boolean; mic: string; disabled?: boolean; children: ReactNode }) {
   const holder = useRef<HTMLSpanElement>(null);
   // Where the founder last clicked or typed. Anything else (a fresh draft, an untouched box) means "add to the end".
   const caret = useRef<{ at: number; value: string } | null>(null);
@@ -70,6 +76,8 @@ function WithMic({ wrap = "", mic, disabled, children }: { wrap?: string; mic: s
     if (document.activeElement === el) el.setSelectionRange(at + added.length, at + added.length);
     el.scrollTop = after ? el.scrollTop : el.scrollHeight;
   });
+
+  const cleanUp = useTidy({ on: tidy, box, type: typeInto, listening, finish });
 
   const noteCaret = () => {
     const el = box();
@@ -113,7 +121,7 @@ function WithMic({ wrap = "", mic, disabled, children }: { wrap?: string; mic: s
 
   return (
     <span className={`block w-full min-w-0 ${wrap}`}>
-      <span ref={holder} className="relative block" onPointerUp={noteCaret} onKeyUp={noteCaret} onKeyDown={(e) => { if (e.key === "Enter" && listening && e.target instanceof HTMLInputElement) finish(); }}>
+      <span ref={holder} className="relative block" onInput={cleanUp.edited} onBlur={(e) => { if (!holder.current?.contains(e.relatedTarget)) cleanUp.left(); }} onPointerUp={noteCaret} onKeyUp={noteCaret} onKeyDown={(e) => { if (e.key === "Enter" && listening && e.target instanceof HTMLInputElement) finish(); }}>
         {/* The box comes first so a <label> around it still points at the box, not the button. */}
         {children}
         <button
@@ -138,7 +146,27 @@ function WithMic({ wrap = "", mic, disabled, children }: { wrap?: string; mic: s
           <span className="font-medium text-mint-700">Listening.</span> {heard || "Speak now, and press the green button when you're done."}
         </span>
       )}
+      {!listening && cleanUp.note && <CleanUpNote note={cleanUp.note} onUndo={cleanUp.undo} />}
       {note && <span role="status" className="mt-1.5 block text-xs font-normal leading-relaxed text-ink-600">{note}</span>}
+    </span>
+  );
+}
+
+/** Says what happened to the founder's words, what to check, and how to get them back. */
+function CleanUpNote({ note, onUndo }: { note: TidyNote; onUndo: () => void }) {
+  return (
+    <span role="status" className="mt-1.5 block text-xs font-normal leading-relaxed text-ink-600">
+      {note.is === "busy" && "Correcting your grammar and wording…"}
+      {note.is === "limit" && `Your plan covers ${note.limit} writing corrections a month and you've used them all, so your answer stays as you wrote it.`}
+      {note.is === "done" && (
+        <>
+          <span className="font-medium text-mint-700">Grammar and wording corrected.</span>{" "}
+          {note.check.length > 0 && <>Check {note.check.length === 1 ? "this is" : "these are"} right: <strong className="font-semibold text-ink">{note.check.join(", ")}</strong>. </>}
+          {note.left.length > 0 && <>Left out: <strong className="font-semibold text-ink">{note.left.join(", ")}</strong>. </>}
+          {note.held && "Read your answer, then press the button again to save it. "}
+          <button type="button" className="font-medium text-ink underline underline-offset-2" onClick={onUndo}>Use my original words</button>
+        </>
+      )}
     </span>
   );
 }

@@ -4,38 +4,42 @@
  */
 import type { FounderValues, SharedValue, ValueId, ValuesMatch } from "./types";
 
-export const VALUES: { id: ValueId; label: string; question: string; hint: string; example: string }[] = [
+/** `question` uses {business}, replaced with the company's name. Each one must make sense on its own. */
+export const VALUES: { id: ValueId; label: string; question: string; why: string; example: string }[] = [
   {
-    id: "vision", label: "Vision",
-    question: "If this works, what looks different in ten years?",
-    hint: "For your industry, your customers or your town.",
-    example: "Every town has a bakery that buys its flour from farms nearby.",
+    id: "vision", label: "The change you want to make",
+    question: "What problem do you want {business} to solve for your customers or your community?",
+    why: "Many funders give money to fix one particular problem. I'll look for funders who want to fix the same one as you.",
+    example: "People in my town can't buy fresh bread nearby. I want every neighbourhood to have a bakery within walking distance.",
   },
   {
-    id: "philosophy", label: "Philosophy",
-    question: "How do you think a good business should be built?",
-    hint: "Fast or steady, profit early or growth first, open or closed.",
-    example: "Get paying customers early, keep costs low, and grow from what they pay.",
+    id: "philosophy", label: "How you want to grow",
+    question: "Do you want {business} to grow slowly using the money it earns, or quickly using money from investors?",
+    why: "Some funders only back businesses that grow very fast. Others prefer steady ones. This helps me avoid funders who would push you the wrong way.",
+    example: "Slowly. I want to open one shop, make a profit, then use that profit to open the second.",
   },
   {
-    id: "workStyle", label: "Way of working",
-    question: "How do you like to work, and what do you want from a backer?",
-    hint: "Full time or alongside a job, on your own or with coaching, hands-on or hands-off.",
-    example: "Full time and hands-on, with a mentor who challenges me once a month.",
+    id: "workStyle", label: "How you want to work with a funder",
+    question: "After a funder gives you money, how much help and contact do you want from them?",
+    why: "Some funders give weekly coaching or ask you to attend in person. Others send the money and ask for a short report. I'll look for the kind you want.",
+    example: "A call with a mentor once a month. I work on the business full time and can attend training in person.",
   },
   {
-    id: "beliefs", label: "Beliefs",
-    question: "What do you believe about your industry that others get wrong?",
-    hint: "Beliefs about business and impact. Leave out religion, politics and health.",
-    example: "People will pay more for food when they know who made it.",
+    id: "beliefs", label: "What matters to you in business",
+    question: "What do you care about most in how {business} is run?",
+    why: "Funders often say what they care about, such as fair pay, local jobs or protecting the environment. I'll look for ones who care about the same things. Please leave out religion, politics and health.",
+    example: "Paying staff fairly and buying from local farms, even if it costs a little more.",
   },
   {
-    id: "outcomes", label: "Outcomes",
-    question: "What result would you be proud to show a backer in a year?",
-    hint: "Jobs, customers, revenue, less waste, lives improved: whatever you'd want to be judged on.",
-    example: "Two shops open, six local jobs, and nothing thrown away at closing time.",
+    id: "outcomes", label: "The results you're aiming for",
+    question: "If you got the funding, what would you want {business} to have achieved one year later?",
+    why: "Funders want to know what their money will lead to. I'll look for ones who want the results you're aiming for. Numbers help, and a rough guess is fine.",
+    example: "Two shops open, six new jobs and 300 regular customers.",
   },
 ];
+
+/** The question with the company's name in it, or "your business" when there isn't one yet. */
+export const questionFor = (question: string, business?: string) => question.replace("{business}", business?.trim() || "your business");
 
 export const EMPTY_VALUES: FounderValues = { vision: "", philosophy: "", workStyle: "", beliefs: "", outcomes: "" };
 

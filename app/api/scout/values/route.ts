@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
   if (!body?.intake) return NextResponse.json({ error: "Missing intake" }, { status: 400 });
   const access = await requireWorkspace();
   if (access.mode === "denied") return access.res;
-  if (access.mode !== "auth") return NextResponse.json({ error: "Matching on values needs an account." }, { status: 404 });
+  if (access.mode !== "auth") return NextResponse.json({ error: "Sign in so I can compare your answers with your matches." }, { status: 404 });
   const values = cleanValues(body.values);
   if (!answeredValues(values)) return NextResponse.json({ error: "Answer at least one question first." }, { status: 400 });
   const gate = await aiGate(access);
@@ -43,6 +43,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ results: forPlan(access, applyValues(results, out.checks).slice(0, 60)), compared: out.checks.size, waiting: out.waiting });
   } catch (e) {
     console.error("values matching failed", e);
-    return NextResponse.json({ error: "I couldn't compare values just now. Your list is unchanged." }, { status: 503 });
+    return NextResponse.json({ error: "I couldn't compare your answers with your matches just now. Your list hasn't changed." }, { status: 503 });
   }
 }

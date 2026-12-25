@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { ask, founderBlock } from "../ai";
-import { VALUES, VALUES_FROM_FIT, answeredValues, matchValues, scoreWithValues } from "../values";
+import { VALUES, VALUES_FROM_FIT, answeredValues, matchValues, questionFor, scoreWithValues } from "../values";
 import type { FounderValues, Intake, SharedValue, Target, ValueId } from "../types";
 import type { Queryable } from "./db";
 import { takeProviderCall } from "./db";
@@ -166,7 +166,7 @@ const CompareSchema = z.object({
     values: z.array(z.object({
       id: z.enum(["vision", "philosophy", "workStyle", "beliefs", "outcomes"]),
       verdict: z.enum(["aligned", "partly", "clash", "unknown"]),
-      note: z.string().describe("Under 22 words, to the founder as 'you': what you share or where you differ"),
+      note: z.string().describe("Under 22 words, to the founder as 'you', in everyday words that make sense on their own: what you both want, or how you differ"),
     })),
   })),
 });
@@ -182,7 +182,7 @@ Partly needs a specific thing you can name that both want. Having targets, plann
 Use only the statements given.`;
 
 function founderSide(v: FounderValues): string {
-  return VALUES.filter(({ id }) => v[id].trim()).map(({ id, label }) => `${id} (${label}): ${v[id].trim()}`).join("\n");
+  return VALUES.filter(({ id }) => v[id].trim()).map(({ id, question }) => `${id} (asked: "${questionFor(question)}"): ${v[id].trim()}`).join("\n");
 }
 
 async function compare(intake: Intake, v: FounderValues, batch: { t: Target; s: Statements }[], timeoutMs: number): Promise<Map<string, SharedValue[]>> {
@@ -221,7 +221,7 @@ Return one entry per backer id, with one verdict for each value listed for that 
 
 /** Why a value can't be compared, so the founder knows whose side is missing. */
 function silent(id: ValueId, v: FounderValues, s: Statements): SharedValue {
-  const note = !v[id].trim() ? "You haven't answered this one yet." : s[id] ? "I couldn't compare this one yet." : "Their pages don't say.";
+  const note = !v[id].trim() ? "You skipped this question." : s[id] ? "I couldn't compare this one yet." : "Their website doesn't say.";
   return { id, verdict: "unknown", note, ...(s[id] ? { quote: s[id]!.quote, url: s[id]!.url } : {}) };
 }
 

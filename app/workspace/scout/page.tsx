@@ -261,14 +261,14 @@ export default function ScoutPage() {
           });
           const d = (await r.json().catch(() => ({}))) as { results?: Target[]; waiting?: number; error?: string };
           if (!alive.current) return;
-          if (!r.ok || !Array.isArray(d.results)) { setValuesNote(d.error ?? "I couldn't compare values just now. Your list is unchanged."); return; }
+          if (!r.ok || !Array.isArray(d.results)) { setValuesNote(d.error ?? "I couldn't compare your answers with your matches just now. Your list hasn't changed."); return; }
           const results = d.results;
           update((w) => ({ ...w, targets: results }));
           if (!d.waiting) return;
         }
-        setValuesNote("Some of your matches' pages didn't load, so their values show as not compared. I'll try them again next time.");
+        setValuesNote("Some funders' websites didn't load, so I couldn't compare them with your answers. I'll try again next time you open this page.");
       } catch {
-        if (alive.current) setValuesNote("The comparison was interrupted. Your list is unchanged.");
+        if (alive.current) setValuesNote("I was interrupted while comparing your answers. Your list hasn't changed.");
       } finally {
         if (alive.current) setComparing(false);
       }
@@ -390,7 +390,7 @@ export default function ScoutPage() {
           </>
         }
       >
-        Angels, pre-seed funds and grants, scored on how well they fit your business, then on what you both stand for.
+        These are grants and investors that could fund your business. The percentage shows how well each one fits. If you answer the five questions below, funders with the same goals as you move up.
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {ws.scoutSource === "live" && ranked.length > 0 && <ModeBadge live liveLabel="Real funders, with sources" />}
           {ws.scoutedAt && ws.scoutSource === "live" && <span className="text-xs text-ink-400">Updated {new Date(ws.scoutedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</span>}
@@ -405,7 +405,7 @@ export default function ScoutPage() {
       )}
 
       {!scanning && config.accounts && config.ai && (
-        <ValuesCard value={founderValues} busy={comparing} note={valuesNote} onChange={(v) => update((w) => ({ ...w, founderValues: v }))} />
+        <ValuesCard business={intake.companyName} value={founderValues} busy={comparing} note={valuesNote} onChange={(v) => update((w) => ({ ...w, founderValues: v }))} />
       )}
 
       {!scanning && digging && !summary && (

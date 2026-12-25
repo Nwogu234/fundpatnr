@@ -562,6 +562,7 @@ function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: bool
         {pasteOpen && busy !== "read" && (
           <div className="mt-4">
             <SpeakArea
+              tidy={false}
               className="input min-h-[180px] text-sm"
               value={pasted}
               onChange={(e) => setPasted(e.target.value)}
@@ -780,7 +781,7 @@ function GapField({ gap, onFill }: { gap: string; onFill: (text: string) => void
   const [text, setText] = useState("");
   return (
     <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) onFill(text.trim()); }}>
-      <SpeakInput className="input min-w-0 !py-2 text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder={gap.slice(1, -1)} aria-label={gap.slice(1, -1)} maxLength={600} />
+      <SpeakInput tidy className="input min-w-0 !py-2 text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder={gap.slice(1, -1)} aria-label={gap.slice(1, -1)} maxLength={600} />
       <button className="btn-ghost shrink-0 !py-2 text-[13px]" disabled={!text.trim()}>Add to answer</button>
     </form>
   );
@@ -843,6 +844,7 @@ function QuestionCard({ q, ai, improving, onChange, onImprove }: { q: AppQuestio
             disabled={improving}
             onChange={(e) => onChange({ answer: e.target.value, by: "founder" })}
             placeholder={q.kind === "short" ? "A few words" : "Your answer"}
+            aria-label={q.question}
           />
           <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className={over ? "font-semibold text-red-600" : "text-ink-400"}>

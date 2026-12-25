@@ -456,7 +456,7 @@ export default function PitchPage() {
           <h3 className="mt-8 font-display text-lg font-semibold">Edit the text</h3>
           <label className="mt-3 block">
             <span className="label">One-line description</span>
-            <SpeakInput className="input text-sm" wrap="mt-1.5" value={summary.tagline} maxLength={200} onChange={(e) => editSummary({ tagline: e.target.value })} />
+            <SpeakInput tidy className="input text-sm" wrap="mt-1.5" value={summary.tagline} maxLength={200} onChange={(e) => editSummary({ tagline: e.target.value })} />
           </label>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             {summary.sections.map((x, i) => (
@@ -557,6 +557,7 @@ export default function PitchPage() {
                     </div>
                     <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                       <SpeakArea
+                        tidy={false}
                         className="input text-sm"
                         rows={2}
                         maxLength={600}
@@ -670,12 +671,13 @@ export default function PitchPage() {
             </label>
             <label className="block">
               <span className="label">What it funds (optional)</span>
-              <SpeakArea className="input text-sm" wrap="mt-1.5" rows={3} placeholder="Paste the programme's aims or scope" value={brief.about} maxLength={2000} onChange={(e) => setBrief({ about: e.target.value })} />
+              <SpeakArea tidy={false} className="input text-sm" wrap="mt-1.5" rows={3} placeholder="Paste the programme's aims or scope" value={brief.about} maxLength={2000} onChange={(e) => setBrief({ about: e.target.value })} />
             </label>
           </div>
           <label className="mt-4 block">
             <span className="label">The application questions</span>
             <SpeakArea
+              tidy={false}
               className="input text-sm leading-relaxed" wrap="mt-1.5"
               rows={6}
               placeholder={"Paste the questions as they appear on the form, with any word limits. For example:\n1. What is the problem or opportunity? (300 words)\n2. What is innovative about your project? (400 words)"}
@@ -849,7 +851,7 @@ function SlideEditor({
         <div>
           <label className="block">
             <span className="label">Headline: the one point this slide makes</span>
-            <SpeakInput className="input text-sm" wrap="mt-1.5" value={slide.headline ?? ""} disabled={busy} maxLength={200} onChange={(e) => onChange({ headline: e.target.value })} />
+            <SpeakInput tidy className="input text-sm" wrap="mt-1.5" value={slide.headline ?? ""} disabled={busy} maxLength={200} onChange={(e) => onChange({ headline: e.target.value })} />
           </label>
           <label className="mt-3 block">
             <span className="label">{style.layout === "quote" ? "Who said it, then any detail" : style.layout === "steps" || style.layout === "cards" ? "One per line, as Name: detail" : "Points, one per line"}</span>

@@ -8,13 +8,14 @@ type AuthAccess = Extract<WorkspaceAccess, { mode: "auth" }>;
 
 /**
  * Claude only runs for signed-in founders (never in anonymous demo mode), within an hourly limit.
+ * Correcting a founder's wording ('tidy') has its own monthly limit and doesn't count here.
  * Returns null when the call may go ahead, or a response explaining why not.
  */
 export async function aiGate(access: WorkspaceAccess): Promise<NextResponse | null> {
   if (access.mode === "denied") return access.res;
   if (access.mode !== "auth" || !aiConfigured()) return NextResponse.json({ ai: false }, { status: 404 });
   const { rows } = await access.db.query<{ n: number }>(
-    `select count(*)::int as n from ai_runs where workspace_id in ${ACCOUNT_BUSINESSES} and created_at >= now() - interval '60 minutes'`,
+    `select count(*)::int as n from ai_runs where workspace_id in ${ACCOUNT_BUSINESSES} and kind <> 'tidy' and created_at >= now() - interval '60 minutes'`,
     [access.workspaceId],
   );
   if ((rows[0]?.n ?? 0) >= (access.admin ? ADMIN_LIMITS.aiPerHour : AI_LIMITS[access.plan])) {

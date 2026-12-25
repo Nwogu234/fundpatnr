@@ -6,7 +6,7 @@
  */
 import type { Pool } from "pg";
 
-export type ClaudeWork = "reading" | "matching" | "research" | "writing" | "talk" | "replies";
+export type ClaudeWork = "reading" | "matching" | "research" | "writing" | "talk" | "tidy" | "replies";
 export type Spending = "on" | "background_off" | "all_off";
 
 /** Dollars per million tokens, from Anthropic's price list (checked December 2026). `long` applies to prompts over 100,000 tokens. */

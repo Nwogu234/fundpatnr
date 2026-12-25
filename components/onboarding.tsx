@@ -148,7 +148,7 @@ export function SourcesStep({
         <div>
           <label className="block">
             <span className="font-display text-[20px] font-semibold tracking-tight">What do you do, who pays you, and what would you use funding for?</span>
-            <SpeakArea className="input min-h-[150px]" wrap="mt-3" maxLength={6000} placeholder={`For example: ${ex.building} I'm in ${localExample(country).place}. I'd use the money to ${ex.spend.charAt(0).toLowerCase()}${ex.spend.slice(1)}`} value={said} onChange={(e) => setSaid(e.target.value)} />
+            <SpeakArea tidy={false} className="input min-h-[150px]" wrap="mt-3" maxLength={6000} placeholder={`For example: ${ex.building} I'm in ${localExample(country).place}. I'd use the money to ${ex.spend.charAt(0).toLowerCase()}${ex.spend.slice(1)}`} value={said} onChange={(e) => setSaid(e.target.value)} />
           </label>
           {!said.trim() && <TradePicker value={trade} onChange={setTrade} />}
         </div>
@@ -199,7 +199,7 @@ export function SourcesStep({
 
         {showAbout ? (
           <Field label="Something you've already written about your business" optional hint="For example your LinkedIn About section, an old pitch or a past grant application. I'll use it to fill in your profile.">
-            <SpeakArea className="input min-h-[120px]" value={about} onChange={(e) => setAbout(e.target.value)} />
+            <SpeakArea tidy={false} className="input min-h-[120px]" value={about} onChange={(e) => setAbout(e.target.value)} />
           </Field>
         ) : (
           <button type="button" className="btn-link block text-left" onClick={() => setShowAbout(true)}>+ Paste something you've already written about your business</button>
@@ -360,7 +360,7 @@ export function FoundStep({
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <button className="btn-ghost" onClick={onBack}>Back</button>
-        <button className="btn-primary" disabled={!p.name.trim() && !p.oneLiner.trim()} onClick={() => onConfirm({ ...p, confirmedAt: new Date().toISOString() }, founderName.trim())}>
+        <button data-saves className="btn-primary" disabled={!p.name.trim() && !p.oneLiner.trim()} onClick={() => onConfirm({ ...p, confirmedAt: new Date().toISOString() }, founderName.trim())}>
           {found ? "This is correct" : "Next"}
         </button>
       </div>
@@ -621,9 +621,9 @@ export function GapQuestions({ initial, gaps, foundSomething, canSpeak, onDone, 
             {idx > 0 ? <button className="btn-ghost" onClick={() => setIdx(idx - 1)}>Back</button> : onBack && <button className="btn-ghost" onClick={onBack}>Back</button>}
           </div>
           {idx < total - 1 ? (
-            <button className="btn-primary" disabled={!canNext} onClick={() => setIdx(idx + 1)}>Next</button>
+            <button data-saves className="btn-primary" disabled={!canNext} onClick={() => setIdx(idx + 1)}>Next</button>
           ) : (
-            <button className="btn-accent" disabled={!canNext} onClick={() => onDone(gap === "prefs" ? { ...form, prefs: cleanPrefs(form.prefs) } : form)}>Show my funding plan</button>
+            <button data-saves className="btn-accent" disabled={!canNext} onClick={() => onDone(gap === "prefs" ? { ...form, prefs: cleanPrefs(form.prefs) } : form)}>Show my funding plan</button>
           )}
         </div>
       </div>

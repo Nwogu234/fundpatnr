@@ -33,8 +33,7 @@ export async function GET(req: NextRequest) {
   try {
     const page = await readPage(pool, u);
     if (!page) return NextResponse.json({ error: "page couldn't be fetched" }, { status: 502 });
-    const read = req.nextUrl.searchParams.get("old") ? (await import("@/lib/funding/extract-old")).extractPage : extractPage;
-    const found = await read(u, page.text);
+    const found = await extractPage(u, page.text);
     return NextResponse.json({ via: page.via, chars: page.text.length, ms: Date.now() - started, ...found });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message, ms: Date.now() - started }, { status: 500 });

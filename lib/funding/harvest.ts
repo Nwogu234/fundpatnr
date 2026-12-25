@@ -114,6 +114,9 @@ export async function harvestPage(q: Queryable, url: string, ctx?: HarvestContex
     const linked = ctx ? await linkKnownPage(q, known.rows[0].id, url, ctx) : 0;
     return { read: false, offers: 0, deals: 0, linked };
   }
+  // Taken out by the admin: leave it alone.
+  const blocked = await q.query(`select 1 from blocked_pages where url = $1`, [url]);
+  if (blocked.rows.length) return { read: false, offers: 0, deals: 0, linked: 0 };
   const page = await readPage(q, url);
   if (!page) return { read: false, offers: 0, deals: 0, linked: 0 };
   const hash = createHash("sha256").update(page.text).digest("hex");

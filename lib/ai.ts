@@ -2,6 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
+import { runClaude, SpendingPausedError, type ClaudeWork } from "./claude-usage";
 import { BUCKETS, buildChecklist, buildInsights, buildPath, canTakeEquity, detectSectors, formatGBP, regionOf, stageLabel, STATUS_LABEL } from "./briefing";
 import type { Briefing, BucketId, Intake, Target } from "./types";
 
@@ -54,21 +55,23 @@ export async function ask<T extends z.ZodType>(
   maxTokens = 8000,
   timeoutMs?: number,
   model: string = AI_MODEL,
+  work: ClaudeWork = "writing",
 ): Promise<z.infer<T> | null> {
   if (!aiConfigured()) return null;
   try {
-    const res = await client().beta.messages.parse({
+    const res = await runClaude(work, model, () => client().beta.messages.parse({
       model,
       max_tokens: maxTokens,
       ...(model === AI_MODEL ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
       system: VOICE,
       output_config: { effort, format: betaZodOutputFormat(schema) },
       messages: [{ role: "user", content: prompt }],
-    }, timeoutMs ? { timeout: timeoutMs } : undefined);
+    }, timeoutMs ? { timeout: timeoutMs } : undefined));
     if (res.stop_reason === "refusal" || res.stop_reason === "max_tokens") return null;
     return (res.parsed_output as z.infer<T> | null) ?? null;
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) console.error("Claude: the ANTHROPIC_API_KEY was rejected");
+    if (e instanceof SpendingPausedError) console.log(e.message);
+    else if (e instanceof Anthropic.AuthenticationError) console.error("Claude: the ANTHROPIC_API_KEY was rejected");
     else if (e instanceof Anthropic.RateLimitError) console.error("Claude: rate limited");
     else if (e instanceof Anthropic.APIError) console.error(`Claude: API error ${e.status}`, e.message);
     else console.error("Claude: request failed", e);

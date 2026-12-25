@@ -6,6 +6,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
+import { runClaude, SpendingPausedError } from "../claude-usage";
 import { FUNDING_CATEGORIES } from "./categories";
 
 export const EXTRACT_MODEL = "claude-haiku-5-5";
@@ -117,17 +118,18 @@ let client: Anthropic | null = null;
 /** Returns the offers and the reported funding rounds on the page. Throws ExtractionError, with the reason, if it can't be read. */
 export async function extractPage(url: string, text: string): Promise<{ offers: ExtractedOffer[]; deals: ExtractedDeal[] }> {
   if (!process.env.ANTHROPIC_API_KEY) throw new ExtractionError("ANTHROPIC_API_KEY is not set", true);
-  client ??= new Anthropic({ timeout: 60_000, maxRetries: 2 });
+  const api = (client ??= new Anthropic({ timeout: 60_000, maxRetries: 2 }));
   let res;
   try {
-    res = await client.beta.messages.parse({
+    res = await runClaude("reading", EXTRACT_MODEL, () => api.beta.messages.parse({
       model: EXTRACT_MODEL,
       max_tokens: 16000,
       system: SYSTEM,
       output_config: { effort: "low", format: betaZodOutputFormat(Extraction) },
       messages: [{ role: "user", content: `<page url="${url}">\n${text}\n</page>\n\nList the funding offers on this page, and any funding rounds it reports with the investors it names.` }],
-    });
+    }));
   } catch (e) {
+    if (e instanceof SpendingPausedError) throw new ExtractionError(e.message, true);
     if (e instanceof Anthropic.APIError) {
       const blocked = e.status === 400 || e.status === 401 || e.status === 403;
       console.error(`Claude: page read failed, ${e.status}: ${e.message.slice(0, 500)}`);

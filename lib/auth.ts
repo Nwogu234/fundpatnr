@@ -72,6 +72,14 @@ export async function requireWorkspace(): Promise<WorkspaceAccess> {
   };
 }
 
+/** For the admin area's API routes: the database for an admin, or the answer to send anyone else, who is told nothing is there. */
+export async function requireAdmin(): Promise<{ res: NextResponse } | { res?: undefined; db: Pool; userId: number }> {
+  const access = await requireWorkspace();
+  if (access.mode === "denied") return { res: access.res };
+  if (access.mode !== "auth" || !access.admin) return { res: NextResponse.json({ error: "Not found" }, { status: 404 }) };
+  return { db: access.db, userId: access.userId };
+}
+
 /** How many web searches a day this founder may use: Free, Pro, or the admin allowance. */
 export function searchCap(access: Extract<WorkspaceAccess, { mode: "auth" }>): number {
   return access.admin ? ADMIN_LIMITS.searchesPerDay : FOUNDER_DAILY_SEARCHES[access.plan];

@@ -127,7 +127,7 @@ First spend: ${intake.spend || "not given"}
 ${story ? `More of their story:\n${story.slice(0, 3000)}` : ""}
 </founder>
 ${avoid.length ? `\nThese searches already ran, so plan different ones:\n${avoid.slice(-40).map((q) => `- ${q}`).join("\n")}` : ""}`;
-  const out = await ask(PlanSchema, prompt, "low", 6000, 60_000);
+  const out = await ask(PlanSchema, prompt, "low", 6000, 60_000, undefined, "matching");
   if (out && out.searches.length >= 6) {
     const tags = out.tags.map((t) => t.toLowerCase().trim()).filter(Boolean).slice(0, 8);
     return { niche: out.niche, tags, searches: interleave(out.searches.slice(0, 28)) };

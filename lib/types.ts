@@ -339,6 +339,8 @@ export interface AppQuestion {
   missing?: { what: string; how: string }[];
   by?: "ai" | "rules" | "founder";
   done: boolean;
+  /** The founder has put this answer into the funder's own form. */
+  pasted?: boolean;
 }
 
 export type TaskKind = "document" | "video" | "eligibility" | "deadline" | "account" | "other";

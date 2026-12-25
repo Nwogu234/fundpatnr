@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { PartnerNote, Thinking, usePartner } from "@/components/partner";
+import { StoryFields, useResearchList } from "@/components/research";
 import { CopyButton, EmptyState, Loading, PageHeader } from "@/components/ui";
 import { TAGLINE } from "@/components/Logo";
 import { downloadPptx, SlideView, SummaryPage } from "@/components/pitch-docs";
 import { FREE_EXPORT_LIMIT, useWorkspace } from "@/lib/store";
 import { buildGrantAnswers, buildPitchSlides, buildSummary, TEMPLATES, unfilled } from "@/lib/templates";
 import { cleanDesign, DEFAULT_DESIGN, DESIGN_ROUNDS, FONT_IDS, FONTS, LAYOUT_IDS, LAYOUTS, slideStyle, THEME_IDS, THEMES, withBrand } from "@/lib/deck-design";
-import { EMPTY_FACTS, STORY_FIELDS } from "@/lib/research";
+import { EMPTY_FACTS, researchHref } from "@/lib/research";
 import type { DeckDesign, DeckVersion, GrantBrief, InvestorSummary, PitchFacts, Slide, SlideLayout, SlideTone } from "@/lib/types";
 
 type Tab = "story" | "summary" | "deck" | "grant" | "vault";
@@ -81,6 +82,14 @@ export default function PitchPage() {
   const [writing, setWriting] = useState<null | "deck" | "grant" | "redesign">(null);
   const [feedback, setFeedback] = useState("");
   const [rewriting, setRewriting] = useState<string | null>(null);
+  // Opened from a funder's research: the deck is written or rearranged for them.
+  const [forKey, setForKey] = useState("");
+  const research = useResearchList();
+  useEffect(() => {
+    const k = new URLSearchParams(window.location.search).get("for");
+    if (k) { setForKey(k); setTab("deck"); }
+  }, []);
+  const forFunder = research.list.find((r) => r.key === forKey && r.status === "ready");
 
   // Build editable packs from the intake on first visit.
   useEffect(() => {
@@ -164,7 +173,7 @@ export default function PitchPage() {
     if (deckWritten && !confirm("Write a fresh summary and deck? Your edits on the current ones will be replaced.")) return;
     if (activeTab !== "deck") setTab("summary");
     setWriting("deck");
-    const data = await post({ kind: "deck" });
+    const data = await post({ kind: "deck", researchKey: forFunder?.key });
     setWriting(null);
     if (!data || !Array.isArray(data.slides)) return;
     const gaps = Array.isArray(data.gaps) ? (data.gaps as string[]) : [];
@@ -183,14 +192,14 @@ export default function PitchPage() {
     celebrate(`Your summary and deck are written. Look through the deck, then tell me what to change: you have ${left} redesign${left === 1 ? "" : "s"}.`, null, false);
   };
 
-  const redesign = async () => {
-    const fb = feedback.trim();
+  const redesign = async (request = feedback) => {
+    const fb = request.trim();
     if (!fb) {
       say("Tell me what to change first, for example “warmer colours and bigger numbers”.");
       return;
     }
     setWriting("redesign");
-    const data = await post({ kind: "redesign", slides, design, feedback: fb });
+    const data = await post({ kind: "redesign", slides, design, feedback: fb, researchKey: forFunder?.key });
     setWriting(null);
     if (!data || !Array.isArray(data.slides)) return;
     const next = cleanDesign(data.design);
@@ -356,6 +365,11 @@ export default function PitchPage() {
               ? "The more real detail you give me, the fewer brackets you'll have to fill. Skip anything you don't know yet. It saves as you type."
               : "Write your story here so it's in one place. When you're signed in, Claude uses it to write your deck and grant answers."}
           </p>
+          <div className="card mb-8 p-5 sm:p-6">
+            <h3 className="font-display text-lg font-semibold">The part only you can tell</h3>
+            <p className="mb-5 mt-1 text-sm text-ink-600">Numbers get you considered. A true story is what they remember. I use it once, where it counts, and I never make any of it up.</p>
+            <StoryFields />
+          </div>
           <div className="grid gap-4">
             {FACT_FIELDS.map((f) => (
               <label key={f.key} className="block">
@@ -463,6 +477,26 @@ export default function PitchPage() {
             <button className="btn-primary !py-1.5 text-xs" onClick={() => printPack("deck")}>Save PDF</button>
           </DocActions>
           <Gaps gaps={ws.packGaps?.deck} onClick={() => setTab("story")} />
+          {ai && forFunder && (
+            <div className="mb-6 flex flex-col items-start justify-between gap-4 rounded-2xl bg-ink p-5 text-white sm:flex-row sm:items-center">
+              <div>
+                <p className="font-display text-lg font-semibold">Working on your deck for {forFunder.name}</p>
+                <p className="mt-1 max-w-xl text-sm text-ink-200">
+                  {!deckWritten
+                    ? "I'll write it from your story, in the order they need to hear it."
+                    : roundsLeft > 0
+                      ? "I'll reorder and reword it for them. Your current version is kept, so you can go back. This uses one redesign."
+                      : "You've used this deck's redesigns. Follow the order in the research by hand, or write a fresh deck."}{" "}
+                  <Link href={researchHref(forFunder.key)} className="underline underline-offset-2">See the research</Link>
+                </p>
+              </div>
+              {(!deckWritten || roundsLeft > 0) && (
+                <button className="btn shrink-0 bg-white text-ink hover:bg-ink-50" disabled={!!writing} onClick={() => (deckWritten ? redesign(`Arrange this deck for ${forFunder.name}, following the research.`) : writeDeck())}>
+                  {deckWritten ? "Arrange it for them" : "Write it for them"}
+                </button>
+              )}
+            </div>
+          )}
           <div className="card mb-6 p-5">
             {ai && deckWritten && versions.length > 0 && (
               <div className="mb-5 border-b border-ink-100 pb-5">
@@ -518,7 +552,7 @@ export default function PitchPage() {
                         value={feedback}
                         onChange={(e) => setFeedback(e.target.value)}
                       />
-                      <button className="btn-mint shrink-0 sm:self-stretch" onClick={redesign} disabled={!!writing || !feedback.trim()}>
+                      <button className="btn-mint shrink-0 sm:self-stretch" onClick={() => redesign()} disabled={!!writing || !feedback.trim()}>
                         Redesign
                       </button>
                     </div>

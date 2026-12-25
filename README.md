@@ -17,7 +17,8 @@ Built with Next.js (App Router), TypeScript, Tailwind CSS, Postgres (Neon) and A
 | 3 | Template Vault & Pitch Pack | `/workspace/pitch` | Cold emails, LinkedIn openers, 1-page memo, follow-ups, grant summary; editable 10-slide pitch pack and tailored grant answers; one-click copy and print/PDF export. |
 | 4 | Outreach | `/workspace/outreach` | For investors only. FundPatnr drafts the message, the founder sends it from their own Gmail, Outlook or mail app (or pastes it on a website or LinkedIn), and the page groups people by whose move it is: They replied / Your turn / Waiting / Closed. |
 | 5 | Apply | `/workspace/apply` | For anything with a form: grants, accelerators, prizes, public funding. Every answer drafted, a checklist, then the founder pastes and submits on the funder's site. `lib/reach.ts` decides which page a target belongs to. |
-| 6 | Design & monetisation gate | everywhere | Ink `#0F172A` / off-white `#F8FAFC` / emerald `#10B981` UI. Free: briefing + top 3 matches + 3 exports. Pro (via `STRIPE_CHECKOUT_URL`): full list, unlimited exports, more applications. |
+| 6 | Deep research (Pro) | `/workspace/scout/research` | For a founder's best few matches: reads the funder's pages and what others say, keeps only facts whose exact words are on the page, then plans how to approach and meet them, how to arrange the application or deck, and where the founder's own story meets what they care about. Messages, applications and decks use it. Limits are in `lib/research.ts`; test cases run at `/api/dev/research-eval` on previews. |
+| 7 | Design & monetisation gate | everywhere | Ink `#0F172A` / off-white `#F8FAFC` / emerald `#10B981` UI. Free: briefing + top 3 matches + 3 exports. Pro (via `STRIPE_CHECKOUT_URL`): full list, unlimited exports, more applications. |
 
 ---
 
@@ -65,7 +66,7 @@ All are optional. See `.env.example`.
 | `AUTH_RESEND_KEY` | Resend API key used to send the sign-in email. | Same as above. |
 | `EMAIL_FROM` | Sender for the sign-in email, on a domain verified in Resend, e.g. `FundPatnr <login@yourdomain.com>`. | Same as above. |
 | `ANTHROPIC_API_KEY` | Claude (`claude-opus-5-5`) writes the funding plan, the "why they fit" notes for the top 6 matches, and first emails / LinkedIn notes. Only for signed-in founders, capped at 15 calls an hour on Free and 60 on Pro (`ai_runs` table). Scores, ranking and the checklist stay rule-based. | The built-in rules write everything. Any Claude error or timeout also falls back to the rules. |
-| `ADMIN_EMAILS` | Comma-separated sign-in emails that always get Pro without paying, plus much higher limits (300 Claude calls an hour, 50 live scouts an hour, 300 web searches and 10 "more like this" searches a day) so testing never gets stuck. Server-only, so no founder can make themselves an admin. | Nobody is an admin; everyone is on their paid plan. |
+| `ADMIN_EMAILS` | Comma-separated sign-in emails that always get Pro without paying, plus much higher limits (300 Claude calls an hour, 50 live scouts an hour, 300 web searches, 40 deep researches a month and 10 "more like this" searches a day) so testing never gets stuck. Server-only, so no founder can make themselves an admin. | Nobody is an admin; everyone is on their paid plan. |
 | `SCOUT_WEBHOOK_URL` | Live web scouting via Firecrawl / Perplexity / Make / n8n. | Built-in illustrative dataset, ranked by the matching engine. |
 | `OUTREACH_WEBHOOK_URL` | Dispatches emails and applications to Instantly / Resend / a Playwright auto-apply worker. | Dispatch is simulated and items are marked sent. |
 | `OUTREACH_WEBHOOK_SECRET` | Sent as `x-fundpatnr-secret` on dispatch; required on status callbacks. | Status callback route is disabled. |

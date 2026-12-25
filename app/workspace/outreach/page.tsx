@@ -3,10 +3,13 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePartner } from "@/components/partner";
+import { useResearchList } from "@/components/research";
 import { CopyButton, EmptyState, HowItWorks, Loading, PageHeader } from "@/components/ui";
 import { contactUrl, EMAIL_RE, reachOf, splitOutreach } from "@/lib/reach";
+import { researchHref } from "@/lib/research";
 import { useWorkspace } from "@/lib/store";
 import { draftForTarget, TEMPLATES, unfilled } from "@/lib/templates";
+import { draftMessage } from "@/lib/write-to";
 import type { OutreachItem, OutreachReply, OutreachStatus, ReplyLabel, Target } from "@/lib/types";
 
 const REPLY_LABEL: Record<ReplyLabel, string> = {
@@ -316,7 +319,11 @@ function StepTitle({ n, children }: { n: number; children: React.ReactNode }) {
 }
 
 function Composer({ o, target, busy, tracked, onPatch, onSend, onSent }: { o: OutreachItem; target?: Target; busy: boolean; tracked: boolean; onPatch: (p: Partial<OutreachItem>) => void; onSend: (via: Mailer) => void; onSent: () => void }) {
-  const { ws } = useWorkspace();
+  const { ws, config, isPro } = useWorkspace();
+  const { say } = usePartner();
+  const { list, loaded } = useResearchList();
+  const research = list.find((r) => r.key === o.targetId && r.status === "ready");
+  const [drafting, setDrafting] = useState(false);
   const c = checks(o);
   const reach = reachOf(o);
   const url = contactUrl(o.contact);
@@ -342,9 +349,30 @@ function Composer({ o, target, busy, tracked, onPatch, onSend, onSent }: { o: Ou
     onPatch(draftForTarget(ws.intake, ws.briefing, t));
   }
 
+  async function rewriteWithResearch() {
+    if (!target || !confirm("Write this message again using the research? Your current one will be replaced.")) return;
+    setDrafting(true);
+    const d = await draftMessage(ws, target);
+    setDrafting(false);
+    if (d) onPatch(d);
+    else say("I couldn't rewrite it just now. Your message is untouched.");
+  }
+
   return (
     <div>
       <StepTitle n={1}>Check the message</StepTitle>
+      {config.ai && loaded && target && (
+        <p className="mt-3 text-sm text-ink-600">
+          {research ? (
+            <>
+              I&apos;ve researched them. <Link href={researchHref(o.targetId)} className="font-medium text-mint-700 underline-offset-2 hover:underline">See what I found</Link> or{" "}
+              <button className="font-medium text-mint-700 underline-offset-2 hover:underline" disabled={drafting} onClick={() => void rewriteWithResearch()}>{drafting ? "rewriting…" : "rewrite this with it"}</button>.
+            </>
+          ) : (
+            <>Want this to land better? <Link href={researchHref(o.targetId)} className="font-medium text-mint-700 underline-offset-2 hover:underline">Research them first</Link>{!isPro && " (Pro)"}, and I&apos;ll write it around what they really care about.</>
+          )}
+        </p>
+      )}
       {oldMemo && (
         <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
           This one was written as a one-page memo, which is long for a first message.{" "}
@@ -420,6 +448,12 @@ function Composer({ o, target, busy, tracked, onPatch, onSend, onSent }: { o: Ou
             }}
           >
             <label className="block">
+              {research?.emails[0] && (
+                <span className="mb-3 block rounded-xl bg-mint-50 px-4 py-3 text-mint-700">
+                  They publish <strong className="break-all font-medium">{research.emails[0].email}</strong> on <a href={research.emails[0].url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">this page</a>.{" "}
+                  <button type="button" className="font-medium underline underline-offset-2" onClick={() => onPatch({ contact: research.emails[0].email, channel: "Direct Cold Email" })}>Use it</button>
+                </span>
+              )}
               <span className="font-medium">Found an email address?</span>
               <span className="mt-1.5 flex gap-2">
                 <input className="input !py-2 text-sm" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@fund.com" />

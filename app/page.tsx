@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Logo, TAGLINE } from "@/components/Logo";
 import { CountUp, Reveal } from "@/components/motion";
 import { PartnerMark, PartnerNote } from "@/components/partner";
+import { RESEARCH_LIMITS } from "@/lib/research";
 import { FREE_APPLICATION_LIMIT, PRO_APPLICATIONS_A_MONTH } from "@/lib/apply";
 import { liveOpportunities, MIN_TO_SHOW, type Opportunity } from "@/lib/funding/opportunities";
 
@@ -523,6 +524,7 @@ export default async function Home() {
               <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Every matched angel, fund and grant</li>
               <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Unlimited copies and PDF exports</li>
               <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Up to {PRO_APPLICATIONS_A_MONTH} grant applications a month, every answer drafted</li>
+              <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Deep research on up to {RESEARCH_LIMITS.pro} funders a month: who they really fund, how to meet them, how to tell them your story</li>
               <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Find more like any grant you love, and alerts before it closes</li>
             </ul>
             <Link href="/workspace" className="btn mt-8 bg-white !py-3 text-ink hover:bg-ink-50">Start free, upgrade inside</Link>

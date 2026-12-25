@@ -1,0 +1,61 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { CHANCE_LABEL, EMPTY_FACTS, researchHref, STORY_FIELDS, type FunderPlan, type ResearchSummary } from "@/lib/research";
+import { useWorkspace } from "@/lib/store";
+import type { PitchFacts } from "@/lib/types";
+
+/** Everything this founder has had researched, and how many are left this month. */
+export function useResearchList() {
+  const { config, ready } = useWorkspace();
+  const [state, setState] = useState<{ list: ResearchSummary[]; left: number; cap: number; loaded: boolean }>({ list: [], left: 0, cap: 0, loaded: false });
+  const reload = useCallback(async () => {
+    const d = await fetch("/api/research", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    setState((s) => ({ ...s, ...(d ?? {}), loaded: true }));
+  }, []);
+  useEffect(() => { if (ready && config.accounts) void reload(); }, [ready, config.accounts, reload]);
+  return { ...state, reload };
+}
+
+export function ChanceChip({ chance }: { chance: FunderPlan["chance"] }) {
+  return <span className={`chip ${chance === "strong" ? "bg-mint text-white" : chance === "possible" ? "bg-mint-50 text-mint-700" : "bg-amber-50 text-amber-800"}`}>{CHANCE_LABEL[chance]}</span>;
+}
+
+/** A line inside Apply or Outreach that says whether this funder has been researched, and opens it. */
+export function ResearchStrip({ researchKey, form }: { researchKey: string; form: boolean }) {
+  const { list, loaded } = useResearchList();
+  const { config, isPro } = useWorkspace();
+  if (!config.ai || !loaded) return null;
+  const r = list.find((x) => x.key === researchKey);
+  const done = r?.status === "ready";
+  return (
+    <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-100 bg-white px-4 py-3">
+      <p className="min-w-0 flex-1 text-sm text-ink-600">
+        {done
+          ? <><strong className="font-medium text-ink">I&apos;ve researched them.</strong> {form ? "Your answers use it: who they fund, how they decide and where your story fits." : "Your message uses it."}</>
+          : <><strong className="font-medium text-ink">Know them before you write.</strong> I&apos;ll find who they really fund, how they decide and how to approach them, then write with it.</>}
+      </p>
+      <Link href={researchHref(researchKey)} className="btn-ghost shrink-0 !px-3 !py-1.5 text-xs">{done ? "Open research" : r && r.status !== "failed" ? "Carry on" : isPro ? "Research them" : "Research them · Pro"}</Link>
+    </div>
+  );
+}
+
+/** The three questions only the founder can answer. Saved as they type, and shared by everything Claude writes. */
+export function StoryFields() {
+  const { ws, update } = useWorkspace();
+  const facts = { ...EMPTY_FACTS, ...ws.pitchFacts };
+  const set = (k: keyof PitchFacts, v: string) => update((w) => ({ ...w, pitchFacts: { ...EMPTY_FACTS, ...w.pitchFacts, [k]: v } }));
+  return (
+    <div className="grid gap-5">
+      {STORY_FIELDS.map((f) => (
+        <label key={f.key} className="block">
+          <span className="font-display text-[15px] font-semibold text-ink">{f.label}</span>
+          <span className="mt-0.5 block text-sm text-ink-400">{f.hint}</span>
+          <textarea className="input mt-2 text-sm leading-relaxed" rows={3} maxLength={1500} value={facts[f.key]} onChange={(e) => set(f.key, e.target.value)} />
+        </label>
+      ))}
+      <p className="text-xs text-ink-400">Write it badly, I&apos;ll keep the good bits. Only share what you&apos;re happy for a funder to read. It&apos;s never used in web searches.</p>
+    </div>
+  );
+}

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Thinking, usePartner } from "@/components/partner";
+import { ResearchStrip } from "@/components/research";
 import { CopyButton, EmptyState, HowItWorks, Loading, PageHeader } from "@/components/ui";
 import {
   applicationText,
@@ -23,6 +24,7 @@ import {
   toQuestions,
 } from "@/lib/apply";
 import { contactUrl, isApplication, splitOutreach } from "@/lib/reach";
+import { applicationKey } from "@/lib/research";
 import { useWorkspace } from "@/lib/store";
 import type { Application, ApplicationOutcome, AppQuestion, AppTask, OutreachItem, Target, TaskKind, VideoScript, Workspace } from "@/lib/types";
 
@@ -38,6 +40,7 @@ function contextOf(ws: Workspace, a: Application) {
     programme: a.programme,
     funder: a.funder,
     about: a.about,
+    researchKey: applicationKey(a),
   };
 }
 
@@ -453,6 +456,8 @@ function ApplicationView({ app, onBack }: { app: Application; onBack: () => void
           {app.questions.length > 0 && <span className="chip bg-ink-50 text-ink-600">{p.done} of {p.questions} answers ready</span>}
         </div>
       </PageHeader>
+
+      {app.programme.trim().length > 2 && app.status !== "submitted" && <ResearchStrip researchKey={applicationKey(app)} form />}
 
       {/* Step 1: the grant */}
       <Step n={1} title="The grant" done={!!app.programme}>

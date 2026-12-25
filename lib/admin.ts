@@ -1,5 +1,6 @@
 import "server-only";
 import { isAdminEmail } from "./auth";
+import { OWNED_BUSINESSES } from "./businesses";
 import { spending, type ClaudeWork, type Spending } from "./claude-usage";
 import type { Queryable } from "./funding/db";
 import { findProblems, type Problem } from "./funding/health";
@@ -116,16 +117,17 @@ const has = (path: string) => `(case when jsonb_typeof(${path}) = 'array' then j
 /** The pitch page fills in a starter outline by itself, so a deck only counts once Claude has written it. */
 const DECK_WRITTEN = `(case when jsonb_typeof(w.data->'slides') = 'array' then exists (select 1 from jsonb_array_elements(w.data->'slides') s where s->>'by' = 'ai') else false end)`;
 
+/** One row per person: a founder with several businesses has reached a step if any of them has. */
 async function founderRows(q: Queryable): Promise<Founder[]> {
   const { rows } = await q.query<{ email: string; tier: "free" | "pro"; joined: Date; seen: Date } & Record<Step, boolean>>(
-    `select u.email, w.plan as tier, w.created_at as joined, w.updated_at as seen,
-            coalesce(w.data->'intake'->>'building', '') <> '' as story,
-            coalesce(jsonb_typeof(w.data->'briefing'), 'null') = 'object' as plan,
-            ${has("w.data->'targets'")} as matches, ${DECK_WRITTEN} as deck, ${has("w.data->'applications'")} as apply,
-            exists (select 1 from outreach_items o where o.workspace_id = w.id and o.status in ('Sent / Applied', 'Reply / Meeting'))
-              or (case when jsonb_typeof(w.data->'applications') = 'array' then exists (select 1 from jsonb_array_elements(w.data->'applications') a where a->>'status' = 'submitted') else false end) as sent,
-            exists (select 1 from outreach_items o where o.workspace_id = w.id and o.status = 'Reply / Meeting') as reply
-       from workspaces w join users u on u.id = w.user_id order by w.updated_at desc limit 1000`);
+    `select u.email, max(w.plan) filter (where w.parent_id is null) as tier, min(w.created_at) as joined, max(w.updated_at) as seen,
+            bool_or(coalesce(w.data->'intake'->>'building', '') <> '') as story,
+            bool_or(coalesce(jsonb_typeof(w.data->'briefing'), 'null') = 'object') as plan,
+            bool_or(${has("w.data->'targets'")}) as matches, bool_or(${DECK_WRITTEN}) as deck, bool_or(${has("w.data->'applications'")}) as apply,
+            bool_or(exists (select 1 from outreach_items o where o.workspace_id = w.id and o.status in ('Sent / Applied', 'Reply / Meeting'))
+              or (case when jsonb_typeof(w.data->'applications') = 'array' then exists (select 1 from jsonb_array_elements(w.data->'applications') a where a->>'status' = 'submitted') else false end)) as sent,
+            bool_or(exists (select 1 from outreach_items o where o.workspace_id = w.id and o.status = 'Reply / Meeting')) as reply
+       from ${OWNED_BUSINESSES} w join users u on u.id = w.owner group by u.id, u.email order by seen desc limit 1000`);
   return rows.map((r) => {
     const you = isAdminEmail(r.email);
     return {

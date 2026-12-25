@@ -137,7 +137,7 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
       how: ["One line per founder: the most relevant thing you've done before.", "Name any gap (for example no technical co-founder) and how you're covering it."],
       time: "10 minutes",
       when: "now",
-      actions: [{ kind: "help", task: "team_story", label: "Help me write it" }],
+      actions: [{ kind: "goto", href: "/workspace/why-you", label: "Write why investors should choose you" }],
     },
     !!p?.team.trim() || !!f?.team.trim(),
   );
@@ -277,12 +277,12 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
       group: "reach",
       label: "A shortlist of funders that match your business",
       why: "You'll get more replies from a few funders that match your business than from a long general list.",
-      how: ["Open Funding matches and pick the 3 to 5 best matches.", "Add each one to Outreach."],
+      how: ["Open Funding matches and pick the 3 to 5 best matches.", "For an investor, tap Write to them. For a grant or programme, tap Apply with me."],
       time: "15 minutes",
       when: "now",
       actions: [{ kind: "goto", href: "/workspace/scout", label: "See my funding matches" }],
     },
-    ws.outreach.length >= 2,
+    new Set([...ws.outreach.map((o) => o.targetId), ...(ws.applications ?? []).map((a) => a.targetId ?? a.id)]).size >= 2,
   );
 
   return steps.map(({ auto, ...s }) => {

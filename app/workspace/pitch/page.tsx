@@ -4,12 +4,16 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { PartnerNote, Thinking, usePartner } from "@/components/partner";
+import { StoryFields, useResearchList } from "@/components/research";
+import { WhyYouStrip } from "@/components/why-you";
 import { CopyButton, EmptyState, Loading, PageHeader } from "@/components/ui";
 import { TAGLINE } from "@/components/Logo";
 import { downloadPptx, SlideView, SummaryPage } from "@/components/pitch-docs";
+import { SpeakArea, SpeakInput } from "@/components/SpeakField";
 import { FREE_EXPORT_LIMIT, useWorkspace } from "@/lib/store";
 import { buildGrantAnswers, buildPitchSlides, buildSummary, TEMPLATES, unfilled } from "@/lib/templates";
 import { cleanDesign, DEFAULT_DESIGN, DESIGN_ROUNDS, FONT_IDS, FONTS, LAYOUT_IDS, LAYOUTS, slideStyle, THEME_IDS, THEMES, withBrand } from "@/lib/deck-design";
+import { EMPTY_FACTS, researchHref } from "@/lib/research";
 import type { DeckDesign, DeckVersion, GrantBrief, InvestorSummary, PitchFacts, Slide, SlideLayout, SlideTone } from "@/lib/types";
 
 type Tab = "story" | "summary" | "deck" | "grant" | "vault";
@@ -32,11 +36,10 @@ const DOC_INFO: Record<Exclude<Tab, "story">, { what: string; when: string }> = 
   },
   vault: {
     what: "Short first emails, LinkedIn notes and follow-ups.",
-    when: "Use them to start the conversation. Outreach drafts these for each backer for you.",
+    when: "Use them to start the conversation. Outreach writes one for each investor you choose.",
   },
 };
 
-const EMPTY_FACTS: PitchFacts = { problem: "", solution: "", traction: "", team: "", market: "", model: "", competition: "", whyNow: "", milestone: "", notes: "" };
 const EMPTY_BRIEF: GrantBrief = { programme: "", about: "", questions: "" };
 
 /** The questions Claude needs answered to write a specific pitch, in the order an investor reads one. */
@@ -81,6 +84,20 @@ export default function PitchPage() {
   const [writing, setWriting] = useState<null | "deck" | "grant" | "redesign">(null);
   const [feedback, setFeedback] = useState("");
   const [rewriting, setRewriting] = useState<string | null>(null);
+  // Opened from a funder's research: the deck is written or rearranged for them.
+  const [forKey, setForKey] = useState("");
+  const research = useResearchList();
+  useEffect(() => {
+    const k = new URLSearchParams(window.location.search).get("for");
+    if (k) { setForKey(k); setTab("deck"); }
+  }, []);
+  const forFunder = research.list.find((r) => r.key === forKey && r.status === "ready");
+
+  // Documents links straight to one tab: /workspace/pitch?tab=deck
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab");
+    if (t === "story" || t === "summary" || t === "deck" || t === "grant" || t === "vault") setTab(t);
+  }, []);
 
   // Build editable packs from the intake on first visit.
   useEffect(() => {
@@ -117,7 +134,7 @@ export default function PitchPage() {
     );
 
   const ai = config.ai;
-  const facts = ws.pitchFacts ?? EMPTY_FACTS;
+  const facts = { ...EMPTY_FACTS, ...ws.pitchFacts };
   const brief = ws.grantBrief ?? EMPTY_BRIEF;
   // Until Claude has written a deck, a founder starts on their story.
   const activeTab: Tab = tab ?? (ai && !ws.slides?.some((x) => x.by === "ai") ? "story" : "summary");
@@ -164,7 +181,7 @@ export default function PitchPage() {
     if (deckWritten && !confirm("Write a fresh summary and deck? Your edits on the current ones will be replaced.")) return;
     if (activeTab !== "deck") setTab("summary");
     setWriting("deck");
-    const data = await post({ kind: "deck" });
+    const data = await post({ kind: "deck", researchKey: forFunder?.key });
     setWriting(null);
     if (!data || !Array.isArray(data.slides)) return;
     const gaps = Array.isArray(data.gaps) ? (data.gaps as string[]) : [];
@@ -183,14 +200,14 @@ export default function PitchPage() {
     celebrate(`Your summary and deck are written. Look through the deck, then tell me what to change: you have ${left} redesign${left === 1 ? "" : "s"}.`, null, false);
   };
 
-  const redesign = async () => {
-    const fb = feedback.trim();
+  const redesign = async (request = feedback) => {
+    const fb = request.trim();
     if (!fb) {
       say("Tell me what to change first, for example “warmer colours and bigger numbers”.");
       return;
     }
     setWriting("redesign");
-    const data = await post({ kind: "redesign", slides, design, feedback: fb });
+    const data = await post({ kind: "redesign", slides, design, feedback: fb, researchKey: forFunder?.key });
     setWriting(null);
     if (!data || !Array.isArray(data.slides)) return;
     const next = cleanDesign(data.design);
@@ -309,6 +326,8 @@ export default function PitchPage() {
         )}
       </PageHeader>
 
+      <WhyYouStrip use="your deck, summary and grant answers" />
+
       <div className="no-print mb-6 flex gap-2 overflow-x-auto border-b border-ink-100">
         {(
           [
@@ -356,12 +375,17 @@ export default function PitchPage() {
               ? "Answer as many as you can, and skip any you don't know yet. Your answers save as you type."
               : "Answer as many as you can. When you're signed in, Claude uses your answers to write your pitch deck and grant answers."}
           </p>
+          <div className="card mb-8 p-5 sm:p-6">
+            <h3 className="font-display text-lg font-semibold">About you and your customers</h3>
+            <p className="mb-5 mt-1 text-sm text-ink-600">I use these answers in your pitch deck, messages and applications so funders hear your real reasons. They&apos;re optional, and I never add anything you didn&apos;t say.</p>
+            <StoryFields />
+          </div>
           <div className="grid gap-4">
             {FACT_FIELDS.map((f) => (
               <label key={f.key} className="block">
                 <span className="font-display text-[15px] font-semibold text-ink">{f.label}</span>
                 <span className="mt-0.5 block text-xs text-ink-400">{f.hint}</span>
-                <textarea className="input mt-2 text-sm leading-relaxed" rows={f.rows ?? 2} placeholder={f.example && `For example: ${f.example}`} value={facts[f.key]} maxLength={f.key === "notes" ? 6000 : 1500} onChange={(e) => setFact(f.key, e.target.value)} />
+                <SpeakArea className="input text-sm leading-relaxed" wrap="mt-2" rows={f.rows ?? 2} placeholder={f.example && `For example: ${f.example}`} value={facts[f.key]} maxLength={f.key === "notes" ? 6000 : 1500} onChange={(e) => setFact(f.key, e.target.value)} />
               </label>
             ))}
           </div>
@@ -430,7 +454,7 @@ export default function PitchPage() {
           <h3 className="mt-8 font-display text-lg font-semibold">Edit the text</h3>
           <label className="mt-3 block">
             <span className="label">One-line description</span>
-            <input className="input mt-1.5 text-sm" value={summary.tagline} maxLength={200} onChange={(e) => editSummary({ tagline: e.target.value })} />
+            <SpeakInput className="input text-sm" wrap="mt-1.5" value={summary.tagline} maxLength={200} onChange={(e) => editSummary({ tagline: e.target.value })} />
           </label>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             {summary.sections.map((x, i) => (
@@ -463,6 +487,26 @@ export default function PitchPage() {
             <button className="btn-primary !py-1.5 text-xs" onClick={() => printPack("deck")}>Save PDF</button>
           </DocActions>
           <Gaps gaps={ws.packGaps?.deck} onClick={() => setTab("story")} />
+          {ai && forFunder && (
+            <div className="mb-6 flex flex-col items-start justify-between gap-4 rounded-2xl bg-ink p-5 text-white sm:flex-row sm:items-center">
+              <div>
+                <p className="font-display text-lg font-semibold">Your pitch deck for {forFunder.name}</p>
+                <p className="mt-1 max-w-xl text-sm text-ink-200">
+                  {!deckWritten
+                    ? "I'll write it from your story, and put first what this funder looks for."
+                    : roundsLeft > 0
+                      ? "I'll reorder and reword it for them. Your current version is kept, so you can go back. This uses one redesign."
+                      : "You've used this deck's redesigns. You can still move slides yourself, following the order in the research."}{" "}
+                  <Link href={researchHref(forFunder.key)} className="underline underline-offset-2">See the research</Link>
+                </p>
+              </div>
+              {(!deckWritten || roundsLeft > 0) && (
+                <button className="btn shrink-0 bg-white text-ink hover:bg-ink-50" disabled={!!writing} onClick={() => (deckWritten ? redesign(`Arrange this deck for ${forFunder.name}, following the research.`) : writeDeck())}>
+                  {deckWritten ? "Rearrange my deck" : "Write my deck"}
+                </button>
+              )}
+            </div>
+          )}
           <div className="card mb-6 p-5">
             {ai && deckWritten && versions.length > 0 && (
               <div className="mb-5 border-b border-ink-100 pb-5">
@@ -475,7 +519,7 @@ export default function PitchPage() {
                         : "That's your final design. You can still edit any slide by hand or change the style below."}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5" aria-label="Versions">
+                  <div className="flex flex-wrap items-center gap-1.5" aria-label="Versions">
                     {versions.map((v) => {
                       const current = v.slides === slides || (JSON.stringify(v.slides) === JSON.stringify(slides) && v.design.theme === design.theme && v.design.font === design.font);
                       return (
@@ -510,7 +554,7 @@ export default function PitchPage() {
                       ))}
                     </div>
                     <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                      <textarea
+                      <SpeakArea
                         className="input text-sm"
                         rows={2}
                         maxLength={600}
@@ -518,7 +562,7 @@ export default function PitchPage() {
                         value={feedback}
                         onChange={(e) => setFeedback(e.target.value)}
                       />
-                      <button className="btn-mint shrink-0 sm:self-stretch" onClick={redesign} disabled={!!writing || !feedback.trim()}>
+                      <button className="btn-mint shrink-0 sm:self-stretch" onClick={() => redesign()} disabled={!!writing || !feedback.trim()}>
                         Redesign
                       </button>
                     </div>
@@ -529,7 +573,7 @@ export default function PitchPage() {
             <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
               <div className="flex items-center gap-3">
                 <span className="label">Colours</span>
-                <div className="flex gap-1.5">
+                <div className="flex flex-wrap gap-1.5">
                   {design.brand && (
                     <button
                       onClick={() => setDesign({ useBrand: true })}
@@ -620,17 +664,17 @@ export default function PitchPage() {
                   ))}
                 </select>
               )}
-              <input className="input mt-1.5 text-sm" placeholder="e.g. Innovate UK Smart Grants" value={brief.programme} maxLength={300} onChange={(e) => setBrief({ programme: e.target.value })} />
+              <SpeakInput className="input text-sm" wrap="mt-1.5" placeholder="e.g. Innovate UK Smart Grants" value={brief.programme} maxLength={300} onChange={(e) => setBrief({ programme: e.target.value })} />
             </label>
             <label className="block">
               <span className="label">What it funds (optional)</span>
-              <textarea className="input mt-1.5 text-sm" rows={3} placeholder="Paste the programme's aims or scope" value={brief.about} maxLength={2000} onChange={(e) => setBrief({ about: e.target.value })} />
+              <SpeakArea className="input text-sm" wrap="mt-1.5" rows={3} placeholder="Paste the programme's aims or scope" value={brief.about} maxLength={2000} onChange={(e) => setBrief({ about: e.target.value })} />
             </label>
           </div>
           <label className="mt-4 block">
             <span className="label">The application questions</span>
-            <textarea
-              className="input mt-1.5 text-sm leading-relaxed"
+            <SpeakArea
+              className="input text-sm leading-relaxed" wrap="mt-1.5"
               rows={6}
               placeholder={"Paste the questions as they appear on the form, with any word limits. For example:\n1. What is the problem or opportunity? (300 words)\n2. What is innovative about your project? (400 words)"}
               value={brief.questions}
@@ -755,7 +799,7 @@ function RewriteBox({ onGo }: { onGo: (instruction: string) => void }) {
           setAsk("");
         }}
       >
-        <input className="input !py-2 text-sm" placeholder="Or say what to change, e.g. mention our NHS pilot" value={ask} maxLength={300} onChange={(e) => setAsk(e.target.value)} />
+        <SpeakInput className="input !py-2 text-sm" placeholder="Or say what to change, e.g. mention our NHS pilot" value={ask} maxLength={300} onChange={(e) => setAsk(e.target.value)} />
         <button className="btn-primary !py-1.5 text-xs" type="submit">Go</button>
       </form>
     </div>
@@ -803,25 +847,25 @@ function SlideEditor({
         <div>
           <label className="block">
             <span className="label">Headline: the one point this slide makes</span>
-            <input className="input mt-1.5 text-sm" value={slide.headline ?? ""} disabled={busy} maxLength={200} onChange={(e) => onChange({ headline: e.target.value })} />
+            <SpeakInput className="input text-sm" wrap="mt-1.5" value={slide.headline ?? ""} disabled={busy} maxLength={200} onChange={(e) => onChange({ headline: e.target.value })} />
           </label>
           <label className="mt-3 block">
             <span className="label">{style.layout === "quote" ? "Who said it, then any detail" : style.layout === "steps" || style.layout === "cards" ? "One per line, as Name: detail" : "Points, one per line"}</span>
-            <textarea className="input mt-1.5 text-sm leading-relaxed" rows={4} value={slide.body} disabled={busy} onChange={(e) => onChange({ body: e.target.value })} />
+            <SpeakArea className="input text-sm leading-relaxed" wrap="mt-1.5" rows={4} value={slide.body} disabled={busy} onChange={(e) => onChange({ body: e.target.value })} />
           </label>
         </div>
         <div>
           <span className="label">Big number (optional)</span>
-          <input
-            className="input mt-1.5 text-sm"
+          <SpeakInput
+            className="input text-sm" wrap="mt-1.5"
             placeholder="e.g. 340"
             value={slide.stat?.value ?? ""}
             maxLength={16}
             disabled={busy}
             onChange={(e) => onChange({ stat: e.target.value ? { value: e.target.value, label: slide.stat?.label ?? "" } : undefined })}
           />
-          <input
-            className="input mt-2 text-sm"
+          <SpeakInput
+            className="input text-sm" wrap="mt-2"
             placeholder="What it measures"
             value={slide.stat?.label ?? ""}
             maxLength={60}
@@ -942,8 +986,9 @@ function SectionCard({
         {s.by === "ai" && <span className="chip shrink-0 bg-mint-50 text-mint-700">Claude</span>}
       </div>
       {s.question && s.question !== s.title && <p className="mt-1.5 text-xs leading-relaxed text-ink-400">{s.question}</p>}
-      <textarea
-        className={`input mt-3 min-h-[130px] text-sm leading-relaxed ${busy ? "opacity-50" : ""}`}
+      <SpeakArea
+        className={`input min-h-[130px] text-sm leading-relaxed ${busy ? "opacity-50" : ""}`}
+        wrap="mt-3"
         rows={s.limit ? Math.min(14, Math.max(6, Math.round(s.limit / 30))) : undefined}
         value={s.body}
         disabled={busy}
@@ -983,7 +1028,7 @@ function SectionCard({
               go(ask);
             }}
           >
-            <input className="input !py-2 text-sm" placeholder="Or say what to change, e.g. mention our NHS pilot" value={ask} maxLength={300} onChange={(e) => setAsk(e.target.value)} />
+            <SpeakInput className="input !py-2 text-sm" placeholder="Or say what to change, e.g. mention our NHS pilot" value={ask} maxLength={300} onChange={(e) => setAsk(e.target.value)} />
             <button className="btn-primary !py-1.5 text-xs" type="submit">Go</button>
           </form>
         </div>

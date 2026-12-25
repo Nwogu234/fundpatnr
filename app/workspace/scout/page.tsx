@@ -5,10 +5,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CountUp } from "@/components/motion";
 import { Thinking, usePartner } from "@/components/partner";
 import { EmptyState, Loading, LockIcon, ModeBadge, PageHeader } from "@/components/ui";
+import { SharedValues, ValuesCard } from "@/components/values";
+import { SpeakInput } from "@/components/SpeakField";
 import { formatGBP } from "@/lib/briefing";
 import { FREE_MATCH_LIMIT, useWorkspace } from "@/lib/store";
-import { draftForTarget } from "@/lib/templates";
-import type { OutreachItem, Target, TargetKind } from "@/lib/types";
+import { bestToResearch, researchHref } from "@/lib/research";
+import { isApplication, reachOf, splitOutreach } from "@/lib/reach";
+import { answeredValues } from "@/lib/values";
+import { useWriteTo } from "@/lib/write-to";
+import type { Target, TargetKind } from "@/lib/types";
 
 const FILTERS: { id: "all" | TargetKind; label: string }[] = [
   { id: "all", label: "All" },
@@ -51,6 +56,7 @@ function stale(targets: Target[], source: "demo" | "live" | null, at?: string | 
 export default function ScoutPage() {
   const { ws, update, isPro, openUpgrade, config, ready } = useWorkspace();
   const { celebrate, say } = usePartner();
+  const writeTo = useWriteTo();
   const [scanning, setScanning] = useState(false);
   const [scanStep, setScanStep] = useState(0);
   const [filter, setFilter] = useState<"all" | "asked" | TargetKind>("all");
@@ -72,11 +78,11 @@ export default function ScoutPage() {
       const r = await fetch("/api/scout", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ workspaceId: ws.id, intake: ws.intake, primary: ws.briefing.primary, secondary: ws.briefing.secondary, fresh, more, quick }),
+        body: JSON.stringify({ workspaceId: ws.id, intake: ws.intake, primary: ws.briefing.primary, secondary: ws.briefing.secondary, values: ws.founderValues, fresh, more, quick }),
       });
       return { status: r.status, data: (await r.json().catch(() => ({}))) as ScoutResponse };
     },
-    [ws.briefing, ws.id, ws.intake],
+    [ws.briefing, ws.id, ws.intake, ws.founderValues],
   );
 
   const apply = useCallback(
@@ -237,6 +243,43 @@ export default function ScoutPage() {
     [isPro, openUpgrade, hunting, config.accounts, huntsLeft, say, celebrate, ws.intake, call, apply],
   );
 
+  // Once a search settles, compare what the founder stands for with what their best matches say.
+  // It runs once per set of answers and list, and again if some pages weren't read in time.
+  const [comparing, setComparing] = useState(false);
+  const [valuesNote, setValuesNote] = useState<string | null>(null);
+  const comparedFor = useRef("");
+  const { founderValues, scoutedAt, intake, briefing } = ws;
+  useEffect(() => {
+    if (!ready || !config.accounts || !config.ai || !briefing || !answeredValues(founderValues) || scanning || digging || hunting || comparing || !scoutedAt) return;
+    const job = JSON.stringify([founderValues, scoutedAt]);
+    if (comparedFor.current === job) return;
+    comparedFor.current = job;
+    setComparing(true);
+    setValuesNote(null);
+    void (async () => {
+      try {
+        for (let round = 0; round < 2; round++) {
+          const r = await fetch("/api/scout/values", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ intake, primary: briefing.primary, secondary: briefing.secondary, values: founderValues }),
+          });
+          const d = (await r.json().catch(() => ({}))) as { results?: Target[]; waiting?: number; error?: string };
+          if (!alive.current) return;
+          if (!r.ok || !Array.isArray(d.results)) { setValuesNote(d.error ?? "I couldn't compare your answers with your matches just now. Your list hasn't changed."); return; }
+          const results = d.results;
+          update((w) => ({ ...w, targets: results }));
+          if (!d.waiting) return;
+        }
+        setValuesNote("Some funders' websites didn't load, so I couldn't compare them with your answers. I'll try again next time you open this page.");
+      } catch {
+        if (alive.current) setValuesNote("I was interrupted while comparing your answers. Your list hasn't changed.");
+      } finally {
+        if (alive.current) setComparing(false);
+      }
+    })();
+  }, [ready, config.accounts, config.ai, briefing, founderValues, scoutedAt, intake, scanning, digging, hunting, comparing, update]);
+
   // Changing where they'd move changes what fits: search again with the new answer.
   const moveSeen = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -269,68 +312,19 @@ export default function ScoutPage() {
   const askedCount = ranked.filter((t) => askedFor(t)).length;
   const visible = filter === "all" ? ranked : filter === "asked" ? ranked.filter((t) => askedFor(t)) : ranked.filter((t) => t.kind === filter);
   const unlockedIds = new Set(ranked.slice(0, FREE_MATCH_LIMIT).map((t) => t.id));
-  const inCampaign = new Set(ws.outreach.map((o) => o.targetId));
-
-  function addToCampaign(t: Target, el?: Element | null) {
-    if (inCampaign.has(t.id)) return;
-    const first = name(t);
-    const what = t.kind === "grant" || t.channel === "Application Portal" ? "an application" : t.channel === "Warm Intro / LinkedIn" ? "a LinkedIn note" : "an email";
-    if (ws.outreach.length === 0) celebrate(<>First one in. I&apos;ve drafted {what} to {first}. It&apos;s waiting in Outreach.</>, el);
-    else say(<>Drafted {what} to {first}. It&apos;s in Outreach.</>);
-    const { subject, body } = draftForTarget(ws.intake, ws.briefing, t);
-    const now = new Date().toISOString();
-    const item: OutreachItem = {
-      id: `out-${t.id}-${Date.now().toString(36)}`,
-      targetId: t.id,
-      targetName: t.name,
-      targetOrg: t.org,
-      kind: t.kind,
-      channel: t.channel,
-      contact: t.contact,
-      subject,
-      body,
-      mode: "review",
-      approved: false,
-      status: "Draft",
-      createdAt: now,
-      updatedAt: now,
-    };
-    update((w) => ({ ...w, outreach: [...w.outreach, item] }));
-    // Claude rewrites emails and LinkedIn notes; applications keep the structured template.
-    if (config.ai && t.kind !== "grant" && t.channel !== "Application Portal") void aiRewrite(item, t);
-  }
-
-  async function aiRewrite(item: OutreachItem, t: Target) {
-    try {
-      const r = await fetch("/api/ai/draft", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ intake: ws.intake, briefing: ws.briefing, target: t }),
-      });
-      if (!r.ok) return;
-      const d = (await r.json()) as { subject?: string; body?: string };
-      if (!d.subject || !d.body) return;
-      const now = new Date().toISOString();
-      // Only replace the template if the founder hasn't started editing it.
-      update((w) => ({
-        ...w,
-        outreach: w.outreach.map((o) =>
-          o.id === item.id && o.updatedAt === item.updatedAt ? { ...o, subject: d.subject!, body: d.body!, updatedAt: now } : o,
-        ),
-      }));
-    } catch {
-      /* keep the template draft */
-    }
-  }
+  const people = splitOutreach(ws).people;
+  const inCampaign = new Set(people.map((o) => o.targetId));
+  const applying = new Set((ws.applications ?? []).map((a) => a.targetId));
+  const started = inCampaign.size + (ws.applications?.length ?? 0);
 
   const topNames = ranked.slice(0, 3).length;
   const headerNote = scanning
     ? null
     : ranked.length === 0
       ? null
-      : inCampaign.size === 0
-        ? <>I found {ranked.length} funder{ranked.length === 1 ? "" : "s"} that match{ranked.length === 1 ? "es" : ""} your business. Start with the one{topNames === 1 ? "" : "s"} at the top, which match best. Tap <strong className="font-medium text-ink">Add to outreach</strong> and I&apos;ll write the first message to them.</>
-        : <>You&apos;ve added {inCampaign.size} funder{inCampaign.size === 1 ? "" : "s"} to Outreach so far. Aim to contact five to ten.</>;
+      : started === 0
+        ? <>I found {ranked.length} funder{ranked.length === 1 ? "" : "s"} that match{ranked.length === 1 ? "es" : ""} your business. Start with the one{topNames === 1 ? "" : "s"} at the top, which match best. For an investor, tap <strong className="font-medium text-ink">Write to them</strong> and I&apos;ll write the first message. For a grant, tap <strong className="font-medium text-ink">Apply with me</strong> and I&apos;ll write the answers on the form.</>
+        : <>You&apos;ve started {started} message{started === 1 ? "" : "s"} or application{started === 1 ? "" : "s"} so far. Aim to contact five to ten funders.</>;
 
   return (
     <div>
@@ -352,7 +346,7 @@ export default function ScoutPage() {
           </>
         }
       >
-        Grants, prizes, loans and investors for any kind of business. Each one has a match score, up to 100%. It looks at how far along your business is, what it does, how much funding you need, and whether they are open now. The card says why they match.
+        Grants, prizes, loans and investors for any kind of business. Each one has a match score, up to 100%. It looks at how far along your business is, what it does, how much funding you need, and whether they are open now. The card says why they match. If you answer the five questions below, funders with the same goals as you move up.
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {ws.scoutSource === "live" && ranked.length > 0 && <ModeBadge live liveLabel="Real funders, with sources" />}
           {ws.scoutedAt && ws.scoutSource === "live" && <span className="text-xs text-ink-400">Updated {new Date(ws.scoutedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</span>}
@@ -364,6 +358,10 @@ export default function ScoutPage() {
           value={ws.intake.moveTo ?? ""}
           onChange={(moveTo) => update((w) => ({ ...w, intake: { ...w.intake, moveTo } }))}
         />
+      )}
+
+      {!scanning && config.accounts && config.ai && (
+        <ValuesCard business={intake.companyName} value={founderValues} busy={comparing} note={valuesNote} onChange={(v) => update((w) => ({ ...w, founderValues: v }))} />
       )}
 
       {!scanning && digging && !summary && (
@@ -429,6 +427,15 @@ export default function ScoutPage() {
 
       {!scanning && ranked.length > 0 && (
         <>
+          {bestToResearch(ranked).length > 0 && (
+            <div className="card mb-6 flex flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center">
+              <div>
+                <p className="font-display text-lg font-semibold">Research your best matches before you apply</p>
+                <p className="mt-1 max-w-2xl text-sm text-ink-600">Pick a funder and I&apos;ll find out who they&apos;ve funded, how they choose, how to contact them, and what to say in your application.</p>
+              </div>
+              <Link href="/workspace/scout/research" className="btn-primary shrink-0">Research my best matches{!isPro && " · Pro"}</Link>
+            </div>
+          )}
           <div className="mb-5 flex gap-2 overflow-x-auto pb-1">
             {[...FILTERS, ...(askedCount ? [{ id: "asked" as const, label: "Similar to ones you asked for" }] : [])].map((f) => {
               const n = f.id === "all" ? ranked.length : f.id === "asked" ? askedCount : ranked.filter((t) => t.kind === f.id).length;
@@ -454,7 +461,8 @@ export default function ScoutPage() {
                   t={t}
                   locked={locked}
                   added={inCampaign.has(t.id)}
-                  onAdd={(el) => addToCampaign(t, el)}
+                  applying={applying.has(t.id)}
+                  onAdd={(el) => writeTo(t, el)}
                   onMoreLike={() => moreLike({ targetId: t.id }, t.name)}
                   huntingThis={hunting === t.name}
                   watching={watched.has(t.id)}
@@ -578,9 +586,6 @@ function hostOf(url: string) {
   try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return "link"; }
 }
 
-function name(t: Target) {
-  return t.name;
-}
 
 function sizeLabel(t: Target): string {
   if (t.label === "Loan") return "Loan size";
@@ -589,11 +594,11 @@ function sizeLabel(t: Target): string {
   return "Cheque size";
 }
 
-/** Grants, programmes and anything applied to through a form get "Apply with me". */
-const canApply = (t: Target) => t.kind === "grant" || t.channel === "Application Portal" || ["grant", "accelerator", "prize", "public_finance"].includes(t.category ?? "");
+const REACH_LABEL = { email: "By email", linkedin: "On LinkedIn", website: "Through their website", none: "No contact listed" } as const;
 
-function TargetCard({ t, index, locked, added, onAdd, onUnlock, onMoreLike, huntingThis, isPro, watching, onAlert }: { t: Target; index: number; locked: boolean; added: boolean; onAdd: (el: Element) => void; onUnlock: () => void; onMoreLike: () => void; huntingThis: boolean; isPro: boolean; watching: boolean; onAlert?: () => void }) {
+function TargetCard({ t, index, locked, added, applying, onAdd, onUnlock, onMoreLike, huntingThis, isPro, watching, onAlert }: { t: Target; index: number; locked: boolean; added: boolean; applying: boolean; onAdd: (el: Element) => void; onUnlock: () => void; onMoreLike: () => void; huntingThis: boolean; isPro: boolean; watching: boolean; onAlert?: () => void }) {
   const match = t.match ?? 0;
+  const form = isApplication(t);
   const tone = match >= 80 ? "text-mint-700 bg-mint-50" : match >= 65 ? "text-ink bg-ink-50" : "text-ink-600 bg-ink-50";
   return (
     <article className={`card relative flex flex-col overflow-hidden ${locked ? "" : "lift"}`} style={{ ["--i" as string]: index }}>
@@ -617,7 +622,7 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock, onMoreLike, hunt
           </div>
           <div>
             <dt className="text-xs text-ink-400">How to reach</dt>
-            <dd className="font-semibold">{t.channel}</dd>
+            <dd className="font-semibold">{form ? "Application form" : REACH_LABEL[reachOf(t)]}</dd>
           </div>
         </dl>
         {t.relocateTo?.length ? (
@@ -659,7 +664,14 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock, onMoreLike, hunt
           </ul>
         )}
 
+        {t.values && <SharedValues v={t.values} match={match} />}
+
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Link href={researchHref(t.id)} className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-600 hover:text-ink" title="Who they fund, how they decide, how to approach them, and what to say">
+          <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 text-mint" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M10 5.5C8.5 4 6 3.5 3 3.5v11c3 0 5.5.5 7 2 1.5-1.5 4-2 7-2v-11c-3 0-5.5.5-7 2Zm0 0v11" /></svg>
+          Research this funder
+          {!isPro && <span className="chip bg-ink-50 !py-0 text-[10px] text-ink-400">Pro</span>}
+        </Link>
         <button
           className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-600 hover:text-ink"
           onClick={onMoreLike}
@@ -670,12 +682,6 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock, onMoreLike, hunt
           {huntingThis ? "Finding more like this…" : "Find more like this"}
           {!isPro && <span className="chip bg-ink-50 !py-0 text-[10px] text-ink-400">Pro</span>}
         </button>
-        {canApply(t) && (
-          <Link href={`/workspace/apply?target=${encodeURIComponent(t.id)}`} className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-600 hover:text-ink" title="I'll draft every answer on the application form with you">
-            <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 text-mint" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 3.5h7l3 3v10H5z" /><path d="M8 10h4M8 13h4" /></svg>
-            Apply with me
-          </Link>
-        )}
         {onAlert && (
           <button
             className={`inline-flex items-center gap-1.5 text-xs font-medium ${watching ? "text-mint-700" : "text-ink-600 hover:text-ink"}`}
@@ -698,16 +704,20 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock, onMoreLike, hunt
           ) : (
             <span className="chip bg-mint-50 text-mint-700">Real funder</span>
           )}
-          <button className={added ? "btn-ghost !py-2 text-xs !opacity-100" : "btn-primary !py-2 text-xs"} onClick={(e) => onAdd(e.currentTarget)} disabled={added}>
-            {added ? (
+          {form ? (
+            <Link href={`/workspace/apply?target=${encodeURIComponent(t.id)}`} className={`${applying ? "btn-ghost" : "btn-primary"} shrink-0 !py-2 text-xs`} title="I'll draft every answer on the application form with you">
+              {applying ? "Open application" : "Apply with me"}
+            </Link>
+          ) : added ? (
+            <Link href="/workspace/outreach" className="btn-ghost shrink-0 !py-2 text-xs" title="Your message is waiting in Outreach">
               <span className="anim-pop inline-flex items-center gap-1 text-mint-700">
                 <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m4.5 10.5 3.5 3.5 7.5-8" /></svg>
-                In outreach
+                Open message
               </span>
-            ) : (
-              "Add to outreach"
-            )}
-          </button>
+            </Link>
+          ) : (
+            <button className="btn-primary shrink-0 !py-2 text-xs" onClick={(e) => onAdd(e.currentTarget)}>Write to them</button>
+          )}
         </div>
       </div>
       {locked && (
@@ -742,8 +752,8 @@ function MoreLikePanel({ isPro, hunts, left, hunting, note, onStart, onShow, can
         className="mt-4 flex flex-col gap-2 sm:flex-row"
         onSubmit={(e) => { e.preventDefault(); if (text.trim().length >= 3) onStart(text.trim()); }}
       >
-        <input
-          className="input flex-1"
+        <SpeakInput
+          className="input" wrap="flex-1"
           placeholder="Name or link of the grant, e.g. Start-Up Chile"
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -818,7 +828,7 @@ function MoveCard({ value, onChange }: { value: string; onChange: (v: string) =>
         <button className="btn-ghost !py-2 text-sm" onClick={() => pick("no")}>No, I want to stay where I am</button>
         <button className="btn-primary !py-2 text-sm" onClick={() => pick("anywhere")}>Yes, anywhere</button>
         <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) pick(text.trim()); }}>
-          <input className="input !w-56 !py-2 text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder="Only to… e.g. Portugal" aria-label="Where you'd move" />
+          <SpeakInput className="input !py-2 text-sm" wrap="!w-56" value={text} onChange={(e) => setText(e.target.value)} placeholder="Only to… e.g. Portugal" aria-label="Where you'd move" />
           <button className="btn-ghost !py-2 text-sm" disabled={!text.trim()}>Save</button>
         </form>
       </div>

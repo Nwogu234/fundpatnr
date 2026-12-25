@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Logo } from "@/components/Logo";
 import { PartnerMark, PartnerNote } from "@/components/partner";
 import { signIn } from "next-auth/react";
@@ -9,7 +9,7 @@ import { useWorkspace } from "@/lib/store";
 
 // Auth.js sends errors back as /workspace?error=<code>.
 const SIGNIN_ERRORS: Record<string, string> = {
-  Verification: "That link has expired or was already used. Ask for a fresh one below.",
+  Verification: "That link or code didn't work. It may be mistyped, expired or already used. Ask for a fresh one below.",
   Configuration: "Sign-in isn't set up properly on this server yet.",
   EmailSignin: "I couldn't send the email. Check the address and try again.",
 };
@@ -19,6 +19,8 @@ const NOT_READY = "Sign-in isn't set up on this server yet. Add AUTH_SECRET, AUT
 export function SignIn() {
   const { config } = useWorkspace();
   const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [checking, setChecking] = useState(false);
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [error, setError] = useState<string | null>(() => {
     if (!config.signInReady) return NOT_READY;
@@ -26,6 +28,34 @@ export function SignIn() {
     const reason = new URLSearchParams(window.location.search).get("error");
     return reason ? SIGNIN_ERRORS[reason] ?? "Sign-in didn't work. Try again." : null;
   });
+
+  // Remembered only until the app closes, so a mistyped code doesn't mean typing the email again.
+  useEffect(() => {
+    try { setEmail(sessionStorage.getItem("fundpatnr.email") ?? ""); } catch { /* storage unavailable */ }
+  }, []);
+
+  /** Where to land after signing in: the page they were on. */
+  const back = () => {
+    const here = window.location.pathname.startsWith("/workspace") ? window.location.pathname : "/workspace";
+    try {
+      // A mistyped code always comes back to /workspace?error=, so remember where they started.
+      if (new URLSearchParams(window.location.search).has("error")) return sessionStorage.getItem("fundpatnr.back") || here;
+      sessionStorage.setItem("fundpatnr.back", here);
+    } catch { /* storage unavailable */ }
+    return here;
+  };
+
+  function submitCode(e: FormEvent) {
+    e.preventDefault();
+    const token = code.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (token.length !== 8) {
+      setError("The code is 8 letters and numbers, like ABCD-2345.");
+      return;
+    }
+    setChecking(true);
+    const q = new URLSearchParams({ token, email: email.trim().toLowerCase(), callbackUrl: window.location.origin + back() });
+    window.location.assign(`/api/auth/callback/resend?${q}`);
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -37,11 +67,13 @@ export function SignIn() {
     setState("sending");
     setError(null);
     try {
-      const res = await signIn("resend", { email: email.trim(), redirect: false, redirectTo: "/workspace" });
+      const res = await signIn("resend", { email: email.trim(), redirect: false, redirectTo: back() });
       if (res?.error) {
         setError(SIGNIN_ERRORS[res.error] ?? "I couldn't send the email. Try again in a moment.");
         setState("error");
       } else {
+        try { sessionStorage.setItem("fundpatnr.email", email.trim()); } catch { /* storage unavailable */ }
+        setCode("");
         setState("sent");
       }
     } catch {
@@ -61,13 +93,31 @@ export function SignIn() {
           {state === "sent" ? "Check your inbox." : "Sign in to your workspace."}
         </h1>
         {state === "sent" ? (
-          <p className="mt-3 text-[15px] leading-relaxed text-ink-600">
-            I&apos;ve sent a sign-in link to <strong className="font-medium text-ink">{email.trim()}</strong>. Open it on this device and you&apos;ll land straight back here. No password needed.
-          </p>
+          <>
+            <p className="mt-3 text-[15px] leading-relaxed text-ink-600">
+              I&apos;ve emailed <strong className="font-medium text-ink">{email.trim()}</strong>. Tap the button in it, or type the code here. On the phone app, use the code.
+            </p>
+            <form onSubmit={submitCode} className="mt-6 space-y-3">
+              <label htmlFor="signin-code" className="sr-only">Sign-in code</label>
+              <input
+                id="signin-code"
+                className="input text-center font-mono text-xl uppercase tracking-[0.2em]"
+                placeholder="ABCD-2345"
+                autoComplete="one-time-code"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
+                maxLength={12}
+                value={code}
+                onChange={(e) => { setCode(e.target.value); setError(null); }}
+              />
+              <button type="submit" className="btn-primary w-full" disabled={checking || !code.trim()}>{checking ? "Signing in…" : "Sign in"}</button>
+            </form>
+          </>
         ) : (
           <>
             <p className="mt-3 text-[15px] leading-relaxed text-ink-600">
-              Your plan, backers and drafts are saved to your account, so only you can see them. Enter your email and I&apos;ll send you a link.
+              Your funding plan, funding matches and drafts are saved to your account, so only you can see them. Enter your email and I&apos;ll send you a link and a code. No password.
             </p>
             <form onSubmit={submit} className="mt-6 space-y-3">
               <label htmlFor="signin-email" className="sr-only">Email address</label>
@@ -82,7 +132,7 @@ export function SignIn() {
                 onChange={(e) => setEmail(e.target.value)}
               />
               <button type="submit" className="btn-primary w-full" disabled={state === "sending"}>
-                {state === "sending" ? "Sending…" : "Email me a sign-in link"}
+                {state === "sending" ? "Sending…" : "Email me"}
               </button>
             </form>
             <p className="mt-3 text-xs text-ink-400">

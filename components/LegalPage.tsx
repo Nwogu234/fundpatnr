@@ -2,10 +2,9 @@ import type { ReactNode } from "react";
 import { Logo } from "@/components/Logo";
 
 export const CONTACT_EMAIL = "services@fundpatnr.com";
-export const LEGAL_UPDATED = "4 December 2026";
 
 /** Plain, readable layout for the privacy policy and terms. */
-export function LegalPage({ title, intro, updated = LEGAL_UPDATED, children }: { title: string; intro: string; updated?: string; children: ReactNode }) {
+export function LegalPage({ title, intro, updated, children }: { title: string; intro: string; updated: string; children: ReactNode }) {
   return (
     <div className="min-h-screen">
       <header className="wrap flex items-center justify-between py-6">

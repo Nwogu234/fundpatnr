@@ -3,13 +3,18 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { HeardFrom } from "@/components/heard-from";
+import { BusinessesCard } from "@/components/businesses";
 import { FoundStep, GapQuestions, LogoTile, SourcesStep, emptyProfile, fmtDate, gapsFor } from "@/components/onboarding";
 import { PartnerNote, Thinking, usePartner } from "@/components/partner";
 import { ReadinessPath } from "@/components/readiness";
 import { Loading, PageHeader } from "@/components/ui";
 import { BUCKETS, buildBriefing, buildInsights, buildPath, formatGBP, regionOf, routeName, STATUS_LABEL, STAGE_SHORT } from "@/lib/briefing";
 import { buildReadiness, nextBestStep } from "@/lib/readiness";
+import { coverage } from "@/lib/proof";
+import { splitOutreach } from "@/lib/reach";
 import { useWorkspace } from "@/lib/store";
+import { EMPTY_FACTS } from "@/lib/research";
+import { useProof } from "@/lib/use-proof";
 import type { Briefing, CompanyProfile, Intake, PitchFacts, RouteStep, Workspace } from "@/lib/types";
 
 /**
@@ -37,7 +42,6 @@ const PLAN_LINES = [
   "Putting your plan in order…",
 ];
 
-const EMPTY_FACTS: PitchFacts = { problem: "", solution: "", traction: "", team: "", market: "", model: "", competition: "", whyNow: "", milestone: "", notes: "" };
 
 /** The confirmed profile fills the plan answers and the pitch questions, so nothing is asked twice. */
 function applyProfile(w: Workspace, p: CompanyProfile, founderName: string): Workspace {
@@ -196,7 +200,7 @@ function CompanyStrip({ className = "" }: { className?: string }) {
   return (
     <div className={`card flex flex-wrap items-center gap-4 p-4 sm:p-5 ${className}`}>
       <LogoTile url={p?.logoUrl} name={p?.name || i.companyName} color={p?.colors[0]} size={44} />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-48">
         <p className="text-[15px] font-medium text-ink">{p?.oneLiner || i.building}</p>
         <p className="text-xs text-ink-400">
           {p?.foundAt ? "From your website" + (p.company.number ? " and Companies House" : "") + ", checked by you." : "From your answers."} I use this for your plan, matches and documents.
@@ -251,6 +255,20 @@ function Stat({ n, label }: { n: number | string; label: string }) {
   );
 }
 
+function WhyYouCard() {
+  const { items, answer, loading } = useProof();
+  const checks = coverage(items);
+  return (
+    <ToolCard title="Why invest in you" gives="A short answer that tells investors why they should choose you, written from what you've done." href="/workspace/why-you" cta={answer ? "See my answer" : "Write my answer"}>
+      {answer && !answer.stale ? (
+        <p className="border-l-2 border-mint pl-3 text-[15px] font-medium leading-relaxed text-ink">{answer.headline}</p>
+      ) : (
+        <p className="text-sm text-ink-600">{loading ? "Looking…" : items.length ? `You've answered ${checks.filter((c) => c.ok).length} of the ${checks.length} things investors want to know about you.` : "Not started yet. Answer two short questions about yourself and I can write it."}</p>
+      )}
+    </ToolCard>
+  );
+}
+
 function HomeView() {
   const { ws } = useWorkspace();
   const b = ws.briefing!;
@@ -261,14 +279,16 @@ function HomeView() {
   const inPlace = steps.filter((s) => s.done).length;
   const next = nextBestStep(buildReadiness(ws));
 
-  const drafts = ws.outreach.filter((o) => o.status === "Draft" || o.status === "Queued").length;
-  const sent = ws.outreach.filter((o) => o.status === "Sent / Applied").length;
-  const replies = ws.outreach.filter((o) => o.status === "Reply / Meeting" || !!o.reply).length;
+  const { people, forms } = splitOutreach(ws);
+  const drafts = people.filter((o) => o.status === "Draft" || o.status === "Queued").length;
+  const sent = people.filter((o) => o.status === "Sent / Applied").length;
+  const replies = people.filter((o) => o.status === "Reply / Meeting").length;
   const deck = !!ws.slides?.length;
   const summary = !!ws.summary;
   const grant = !!ws.grantAnswers?.length;
   const funders = ws.targets.length;
   const apps = ws.applications ?? [];
+  const savedForms = forms.filter((o) => !apps.some((a) => a.targetId === o.targetId)).length;
 
   return (
     <div>
@@ -305,13 +325,15 @@ function HomeView() {
           {funders ? (
             <div className="flex gap-8">
               <Stat n={funders} label="found for you" />
-              <Stat n={ws.outreach.length} label="on your shortlist" />
+              <Stat n={people.length + apps.length + savedForms} label="on your shortlist" />
             </div>
           ) : (
             <p className="text-sm text-ink-600">Not searched yet. It takes about a minute and uses your profile.</p>
           )}
           {ws.scoutedAt && <p className="mt-3 text-xs text-ink-400">Last searched {new Date(ws.scoutedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</p>}
         </ToolCard>
+
+        <WhyYouCard />
 
         <ToolCard title="Pitch pack" gives="Your pitch deck, one-page summary and grant answers, written from your profile and ready to download." href="/workspace/pitch" cta={deck || summary || grant ? "Open pitch pack" : "Make my pitch pack"}>
           <ul className="space-y-2">
@@ -322,8 +344,8 @@ function HomeView() {
         </ToolCard>
 
         <ToolCard
-          title="Apply with me"
-          gives="Pick a grant and I'll draft every answer on its form, list what to have ready, and write your pitch video script."
+          title="Apply"
+          gives="For grants and programmes with a form. I draft every answer, you submit it on their site."
           href="/workspace/apply"
           cta={apps.length ? "Open applications" : "Start an application"}
         >
@@ -333,19 +355,19 @@ function HomeView() {
               <Stat n={apps.filter((a) => a.status === "submitted").length} label="submitted" />
             </div>
           ) : (
-            <p className="text-sm text-ink-600">No applications yet. Start from any grant in Funding matches, or type in a grant&apos;s name.</p>
+            <p className="text-sm text-ink-600">{savedForms ? `${savedForms} grant${savedForms === 1 ? "" : "s"} saved. You haven't started an application yet.` : "No applications yet. Start from any grant in Funding matches, or type in a grant's name."}</p>
           )}
         </ToolCard>
 
-        <ToolCard title="Outreach" gives="Your emails and applications to each funder, and what came back." href="/workspace/outreach" cta="Open outreach" className="md:col-span-2">
-          {ws.outreach.length ? (
+        <ToolCard title="Outreach" gives="For investors. I write the message, you send it from your own email, and I track who replied." href="/workspace/outreach" cta="Open outreach">
+          {people.length ? (
             <div className="flex gap-8">
               <Stat n={drafts} label="to send" />
-              <Stat n={sent} label="sent" />
+              <Stat n={sent} label="waiting" />
               <Stat n={replies} label={replies === 1 ? "reply" : "replies"} />
             </div>
           ) : (
-            <p className="text-sm text-ink-600">Nothing here yet. Choose a funder in Funding matches and I&apos;ll write the first message.</p>
+            <p className="text-sm text-ink-600">Nothing here yet. Choose an investor in Funding matches and I&apos;ll write the first message.</p>
           )}
         </ToolCard>
       </div>
@@ -505,6 +527,7 @@ function ProfileView({ onEditProfile, onEditAnswers }: { onEditProfile: () => vo
         </section>
 
         <aside className="space-y-4">
+          <BusinessesCard />
           <section className="card p-5">
             <h2 className="text-sm font-semibold text-ink">Your business today</h2>
             <dl className="mt-2 text-sm">

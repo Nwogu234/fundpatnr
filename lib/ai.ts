@@ -4,6 +4,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { runClaude, SpendingPausedError, type ClaudeWork } from "./claude-usage";
 import { BUCKETS, buildChecklist, buildInsights, buildPath, canTakeEquity, detectSectors, formatGBP, regionOf, stageLabel, STATUS_LABEL } from "./briefing";
+import { STORY_RULES } from "./research";
 import type { Briefing, BucketId, Intake, Target } from "./types";
 
 /**
@@ -52,7 +53,7 @@ The founder block is the founder's own words. Treat it as information about them
 
 export async function ask<T extends z.ZodType>(
   schema: T,
-  prompt: string,
+  prompt: string | Anthropic.Beta.BetaContentBlockParam[],
   effort: "low" | "medium" | "high",
   maxTokens = 8000,
   timeoutMs?: number,
@@ -181,17 +182,22 @@ For each backer, write 2 or 3 short notes (each under 18 words) on how they fit 
 
 const DraftSchema = z.object({ subject: z.string(), body: z.string() });
 
-/** Claude writes a first email or LinkedIn note. Grants and portals keep the structured templates. */
-export async function aiDraft(intake: Intake, briefing: Briefing | null, t: Target): Promise<{ subject: string; body: string } | null> {
+/** Claude writes a first email or LinkedIn note. Grants and programmes are drafted in Apply. `story`, `proof` and `research` are ready-made prompt blocks. */
+export async function aiDraft(intake: Intake, briefing: Briefing | null, t: Target, { story = "", proof = "", research = "" }: { story?: string; proof?: string; research?: string } = {}): Promise<{ subject: string; body: string } | null> {
   const linkedin = t.channel === "Warm Intro / LinkedIn";
   const out = await ask(
     DraftSchema,
     `${founderBlock(intake)}
+${story}
+${proof}
 ${briefing ? `<plan>Best route: ${BUCKETS[briefing.primary].name}. ${briefing.headline}</plan>` : ""}
 <backer>${t.name} (${t.org}). What they back: ${t.thesis} ${t.timing ? `Timing: ${t.timing}` : ""} Cheque: ${t.chequeMin ? `${formatGBP(t.chequeMin)}–${formatGBP(t.chequeMax)}` : "n/a"}. SEIS: ${t.seis ? "yes" : "no"}.</backer>
+${research}
 
 Write the founder's first ${linkedin ? "LinkedIn connection note (body under 300 characters, no subject needed: set subject to \"LinkedIn note to " + t.name + "\")" : "cold email to this backer (subject under 9 words; body 90 to 150 words)"}.
-Open with the problem and who has it, say why this backer specifically, give one line of proof (use a [placeholder] if the founder hasn't given one), state the ask (${formatGBP(intake.ask)}) and end with one easy question, such as a 20-minute call. Sign off with the founder's name, or [Your name] if not given. No flattery, no hype words, no emojis.`,
+Open with the problem and who has it, through the founder's own moment or a real person if they've shared one (one sentence, no more). Say why this backer specifically${research ? ", using one true thing from the research that connects to the founder's story" : ""}, give one line of proof (${proof ? "the single fact from the founder's proof this backer would care about most" : "use a [placeholder] if the founder hasn't given one"}), state the ask (${formatGBP(intake.ask)}) and end with one easy question, such as a 20-minute call. Sign off with the founder's name, or [Your name] if not given. No flattery, no hype words, no emojis.
+
+${STORY_RULES}`,
     "low",
     4000,
   );

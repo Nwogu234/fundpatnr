@@ -107,6 +107,33 @@ export interface Target {
   eligible?: "yes" | "after_incorporating" | "unclear";
   /** Claude has judged this one against the founder's whole profile. */
   judged?: boolean;
+  /** What the founder and this backer share beyond the practical fit, with the backer's own words. */
+  values?: ValuesMatch;
+}
+
+export type ValueId = "vision" | "philosophy" | "workStyle" | "beliefs" | "outcomes";
+
+/** The founder's own answers on what they stand for. All optional. */
+export type FounderValues = Record<ValueId, string>;
+
+export interface SharedValue {
+  id: ValueId;
+  /** unknown when either side hasn't said: never a guess. */
+  verdict: "aligned" | "partly" | "clash" | "unknown";
+  note: string;
+  /** The backer's exact words, and the page they're on. */
+  quote?: string;
+  url?: string;
+}
+
+export interface ValuesMatch {
+  /** The practical fit before values moved it. */
+  fit: number;
+  dims: SharedValue[];
+  aligned: number;
+  partly: number;
+  clash: number;
+  unknown: number;
 }
 
 export type OutreachStatus = "Draft" | "Queued" | "Sent / Applied" | "Reply / Meeting";
@@ -204,6 +231,9 @@ export interface InvestorSummary {
 
 /** What the founder tells Claude beyond the four plan answers, so the pitch can be specific. */
 export interface PitchFacts {
+  origin: string; // the moment this became personal
+  person: string; // one real person it's for
+  drive: string; // what changes if it works, and why they won't give up
   problem: string; // who has the problem, how often, what it costs them
   solution: string; // how it works, the "oh nice" moment
   traction: string; // numbers, pilots, quotes
@@ -236,6 +266,8 @@ export interface Workspace {
   slides: Slide[] | null;
   grantAnswers: Slide[] | null;
   pitchFacts?: PitchFacts;
+  /** What the founder stands for, matched against what backers say about themselves. */
+  founderValues?: FounderValues;
   summary?: InvestorSummary | null;
   deckDesign?: DeckDesign;
   deckVersions?: DeckVersion[];
@@ -252,9 +284,19 @@ export interface Workspace {
   updatedAt: string;
 }
 
+/** One business on the founder's account, as the switcher shows it. */
+export interface BusinessSummary {
+  id: string;
+  /** Empty until the founder has named it. */
+  name: string;
+  logoUrl: string;
+  color?: string;
+  /** The first business on the account. It holds the plan, so it can't be removed. */
+  main: boolean;
+}
+
 export interface AppConfig {
   scoutLive: boolean;
-  outreachLive: boolean;
   /** A database is connected, so workspaces live on the server behind sign-in. */
   accounts: boolean;
   /** Sign-in has everything it needs (secret + email sender). */
@@ -340,6 +382,8 @@ export interface AppQuestion {
   missing?: { what: string; how: string }[];
   by?: "ai" | "rules" | "founder";
   done: boolean;
+  /** The founder has put this answer into the funder's own form. */
+  pasted?: boolean;
 }
 
 export type TaskKind = "document" | "video" | "eligibility" | "deadline" | "account" | "other";
@@ -363,6 +407,8 @@ export interface VideoScript {
   createdAt: string;
 }
 
+export type ApplicationOutcome = "interview" | "won" | "no";
+
 export interface Application {
   id: string;
   programme: string;
@@ -384,6 +430,8 @@ export interface Application {
   video?: VideoScript;
   status: "started" | "drafted" | "submitted";
   submittedAt?: string;
+  /** What the funder said, once the founder hears back. */
+  outcome?: ApplicationOutcome;
   createdAt: string;
   updatedAt: string;
 }

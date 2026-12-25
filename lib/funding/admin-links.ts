@@ -74,13 +74,13 @@ export async function addLink(q: Queryable, url: string): Promise<LinkResult> {
   const open = found.filter((o) => o.type === "programme" && (o.status === "open" || o.status === "upcoming"));
   const reached = new Set<string>();
   if (open.length) {
-    const { rows } = await q.query<{ id: string; intake: Intake }>(
-      `select id, data->'intake' as intake from workspaces where coalesce(data->'intake'->>'building', '') <> ''`);
+    const { rows } = await q.query<{ id: string; account: string; intake: Intake }>(
+      `select id, coalesce(parent_id, id) as account, data->'intake' as intake from workspaces where archived_at is null and coalesce(data->'intake'->>'building', '') <> ''`);
     for (const w of rows) {
       for (const o of open) {
         if (!takesFounder(w.intake, o.places, o.relocate)) continue;
         await linkHit(q, w.id, "programme", o.id, "Picked out by the FundPatnr team", url);
-        reached.add(w.id);
+        reached.add(w.account);
       }
     }
   }

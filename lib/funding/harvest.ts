@@ -104,7 +104,7 @@ async function linkKnownPage(q: Queryable, sourceId: number, url: string, ctx: H
  * Reads a page and saves what's on it. A page read in the last few days is not
  * read again; its records are linked to the founder instead.
  */
-export async function harvestPage(q: Queryable, url: string, ctx?: HarvestContext, rereadDays = 5): Promise<HarvestResult> {
+export async function harvestPage(q: Queryable, url: string, ctx?: HarvestContext, rereadDays = 5, reads = { provider: "claude_extract", cap: ctx ? EXTRACT_DAILY_CAP : BACKGROUND_EXTRACT_CAP }): Promise<HarvestResult> {
   const known = await q.query<{ id: number; content_hash: string | null; recent: boolean }>(
     // Only a page that was read to the end has a content_hash, so a failed read is tried again.
     `select id, content_hash, content_hash is not null and fetched_at > now() - make_interval(days => $2) as recent from sources where url = $1`,
@@ -126,7 +126,7 @@ export async function harvestPage(q: Queryable, url: string, ctx?: HarvestContex
     const linked = ctx ? await linkKnownPage(q, sourceId, url, ctx) : 0;
     return { read: true, offers: 0, deals: 0, linked };
   }
-  if (!(await takeProviderCall(q, "claude_extract", ctx ? EXTRACT_DAILY_CAP : BACKGROUND_EXTRACT_CAP))) throw new Error("daily Claude cap reached");
+  if (!(await takeProviderCall(q, reads.provider, reads.cap))) throw new Error("daily Claude cap reached");
   const found = await extractPage(url, page.text);
 
   let offers = 0;

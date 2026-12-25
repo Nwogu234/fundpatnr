@@ -1,5 +1,6 @@
 import "server-only";
 import { isAdminEmail } from "./auth";
+import { OWNED_BUSINESSES } from "./businesses";
 import type { Queryable } from "./funding/db";
 import { placesForCountry } from "./funding/candidates";
 import type { Heard } from "./origins";
@@ -7,7 +8,8 @@ import type { Heard } from "./origins";
 /**
  * What founders' activity adds up to: where they come from, what gets decks written, money applied
  * for, which funders answer, and where funding is thin. Like the rest of the admin area, it only
- * uses whether something was done, never what a founder wrote. Admins' own accounts are left out.
+ * uses whether something was done, never what a founder wrote. Admins' own accounts are left out,
+ * and a founder with several businesses counts once.
  */
 
 /** Below this many founders, a comparison is luck, so the page says so instead of showing one. */
@@ -46,7 +48,8 @@ export async function loadInsights(q: Queryable): Promise<Insights> {
     q.query<{ country: string; n: string }>(
       `select country, count(*) as n from founder_countries_seen where not (user_id = any($1::int[])) group by country order by n desc, country`, [admins]),
     q.query<{ opened: boolean; written: boolean; reworked: boolean } & Record<DeckSign, boolean>>(
-      `select jsonb_typeof(w.data->'slides') = 'array' as opened,
+      `select bool_or(opened) as opened, bool_or(written) as written, bool_or(reworked) as reworked, bool_or(story) as story, bool_or(profile) as profile, bool_or(matches) as matches, bool_or(help) as help
+         from (select w.owner, jsonb_typeof(w.data->'slides') = 'array' as opened,
               exists (select 1 from jsonb_array_elements(${arr("w.data->'slides'")}) s where s->>'by' = 'ai')
                 or exists (select 1 from ai_runs r where r.workspace_id = w.id and r.kind = 'pitch_deck' and r.ok) as written,
               exists (select 1 from ai_runs r where r.workspace_id = w.id and r.kind = 'pitch_redesign' and r.ok) as reworked,
@@ -54,19 +57,19 @@ export async function loadInsights(q: Queryable): Promise<Insights> {
               coalesce(w.data->'profile'->>'foundAt', '') <> '' as profile,
               jsonb_array_length(${arr("w.data->'targets'")}) > 0 as matches,
               exists (select 1 from ai_runs r where r.workspace_id = w.id and r.kind like 'help:%' and r.ok) as help
-         from workspaces w where not (w.user_id = any($1::int[]))`, [admins]),
+         from ${OWNED_BUSINESSES} w where not (w.owner = any($1::int[]))) each_business group by owner`, [admins]),
     q.query<{ applications: string; founders: string; gbp: string | null; unknown: string; replies: string }>(
       `with apps as (
-         select w.user_id, a->>'targetId' as target, a->>'url' as url
-           from workspaces w cross join lateral jsonb_array_elements(${arr("w.data->'applications'")}) a
-          where a->>'status' = 'submitted' and not (w.user_id = any($1::int[]))),
+         select w.owner as user_id, a->>'targetId' as target, a->>'url' as url
+           from ${OWNED_BUSINESSES} w cross join lateral jsonb_array_elements(${arr("w.data->'applications'")}) a
+          where a->>'status' = 'submitted' and not (w.owner = any($1::int[]))),
        priced as (
          select apps.user_id, (select p.amount_max_gbp from programmes p
                                 where 'programme-' || p.id = apps.target or (coalesce(apps.url, '') <> '' and p.url = apps.url)
                                 order by ('programme-' || p.id = apps.target) desc limit 1) as gbp from apps)
        select count(*) as applications, count(distinct user_id) as founders, sum(gbp) as gbp, count(*) filter (where gbp is null) as unknown,
-              (select count(*) from outreach_items o join workspaces w on w.id = o.workspace_id
-                where o.status = 'Reply / Meeting' and coalesce(o.reply->>'label', '') <> 'auto_reply' and not (w.user_id = any($1::int[]))) as replies
+              (select count(*) from outreach_items o join ${OWNED_BUSINESSES} w on w.id = o.workspace_id
+                where o.status = 'Reply / Meeting' and coalesce(o.reply->>'label', '') <> 'auto_reply' and not (w.owner = any($1::int[]))) as replies
          from priced`, [admins]),
   ]);
   const opened = decks.rows.filter((d) => d.opened || d.written);
@@ -107,8 +110,8 @@ export async function loadFunders(q: Queryable): Promise<FunderPage> {
          select coalesce(nullif(trim(o.target_org), ''), trim(o.target_name)) as name,
                 o.status = 'Reply / Meeting' and coalesce(o.reply->>'label', '') <> 'auto_reply' as replied,
                 coalesce(o.reply->>'label', '') in ('interested', 'meeting') as keen, o.updated_at
-           from outreach_items o join workspaces w on w.id = o.workspace_id
-          where o.status in ('Sent / Applied', 'Reply / Meeting') and not (w.user_id = any($1::int[]))),
+           from outreach_items o join ${OWNED_BUSINESSES} w on w.id = o.workspace_id
+          where o.status in ('Sent / Applied', 'Reply / Meeting') and not (w.owner = any($1::int[]))),
        scored as (
          select lower(name) as key, min(name) as name, count(*) as sent, count(*) filter (where replied) as replied, count(*) filter (where keen) as keen,
                 count(*) filter (where not replied and updated_at < now() - make_interval(days => $2)) as quiet
@@ -120,10 +123,10 @@ export async function loadFunders(q: Queryable): Promise<FunderPage> {
     q.query<{ country: string; n: string }>(
       `select country, count(*) as n from founder_countries_seen where not (user_id = any($1::int[])) group by country`, [admins]),
     q.query<{ sector: string; founders: string; open: string }>(
-      `select t.sector, count(distinct w.user_id) as founders,
+      `select t.sector, count(distinct w.owner) as founders,
               (select count(*) from programmes p where p.status = 'open' and (p.deadline is null or p.deadline >= current_date) and t.sector = any(p.sectors)) as open
-         from workspaces w cross join lateral jsonb_array_elements_text(${arr("w.data->'briefing'->'sectorTags'")}) t(sector)
-        where t.sector not in ('any', 'generalist') and not (w.user_id = any($1::int[])) group by t.sector order by open, founders desc limit 12`, [admins]),
+         from ${OWNED_BUSINESSES} w cross join lateral jsonb_array_elements_text(${arr("w.data->'briefing'->'sectorTags'")}) t(sector)
+        where t.sector not in ('any', 'generalist') and not (w.owner = any($1::int[])) group by t.sector order by open, founders desc limit 12`, [admins]),
   ]);
   const byCountry = await Promise.all(countries.rows.map(async (c) => {
     const { rows } = await q.query<{ open: string }>(

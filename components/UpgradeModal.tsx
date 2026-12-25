@@ -3,15 +3,18 @@
 import { useEffect, useState } from "react";
 import { PartnerMark, usePartner } from "@/components/partner";
 import { PRO_APPLICATIONS_A_MONTH } from "@/lib/apply";
+import { BUSINESS_LIMITS } from "@/lib/limits";
+import { RESEARCH_LIMITS } from "@/lib/research";
 import { useWorkspace } from "@/lib/store";
 
 const PRO_FEATURES = [
   "Every matched angel, fund and grant, not just your top 3",
+  `Deep research on up to ${RESEARCH_LIMITS.pro} funders a month: who they've funded, how to contact them, and what to put in your application`,
+  `Up to ${BUSINESS_LIMITS.pro} businesses on one account, each with its own plan, funding matches, pitch pack and outreach`,
   "Search for funding similar to a grant you already know, once a day",
   `Apply with me on up to ${PRO_APPLICATIONS_A_MONTH} grants a month: each answer drafted, a checklist and your pitch video script`,
   "Email alerts when a grant you choose opens, and before it closes",
   "Unlimited copies and PDF exports of your pitch pack and grant answers",
-  "Send emails and applications from one queue. Check each one, or let Auto-Pilot send them",
 ];
 
 export function UpgradeModal() {
@@ -46,7 +49,7 @@ export function UpgradeModal() {
       // Demo mode: no STRIPE_CHECKOUT_URL configured.
       update((w) => ({ ...w, plan: "pro" }));
       closeUpgrade();
-      celebrate("Pro is on (demo). Every match, unlimited exports, and sending from here.", null, true);
+      celebrate("Pro is on (demo). Every match, more applications, and unlimited exports.", null, true);
     } finally {
       setLoading(false);
     }

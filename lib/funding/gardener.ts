@@ -12,7 +12,7 @@
  */
 import { spending } from "../claude-usage";
 import type { Job, Queryable } from "./db";
-import { claimJobs, enqueue, failJob, finishJob, releaseJob } from "./db";
+import { claimJobs, enqueue, failJob, finishJob, postponeJob, releaseJob } from "./db";
 import { backfillAmounts, refreshFx } from "./fx";
 import { enrichFunder } from "./enrich";
 import { ExtractionError } from "./extract";
@@ -22,7 +22,8 @@ import { cachedSearch, pickPages } from "./live-scout";
 import { takeLeftoverHunts } from "./more-like";
 import { checkAlerts } from "./alerts";
 import { emailAlarm } from "./health";
-import { RADAR_JOB, runRadarJob } from "./radar";
+import { sendRequests } from "./radar-requests";
+import { OutOfAllowance, RADAR_JOB, runRadarJob } from "./radar";
 import { PREFER_OFFICIAL } from "./search/exa";
 
 /** Countries and regions the discovery searches cover, in rotation. */
@@ -177,6 +178,9 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
     return { done: 0, failed: 0, blocked: null };
   }
 
+  // What founders searched for and the database lacks, passed to Muse a few at a time.
+  try { await sendRequests(q, log); } catch (e) { log(`asking Muse failed: ${(e as Error).message}`); }
+
   const due = await q.query<{ url: string }>(
     `select url from programmes where url is not null and next_check_due <= now() and (status <> 'closed' or recurs is not null) order by next_check_due limit 50`);
   for (const r of due.rows) await enqueue(q, "recheck", { url: r.url }, { dedupeKey: `read:${r.url}`, priority: 80 });
@@ -186,6 +190,7 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
     `with old as (
        select workspace_id, plan, next_index from founder_scouts
         where next_index < jsonb_array_length(plan) and updated_at < now() - interval '20 minutes'
+          and workspace_id not in (select id from workspaces where archived_at is not null)
         limit 20 for update)
      update founder_scouts f set next_index = jsonb_array_length(f.plan), updated_at = now()
        from old where f.workspace_id = old.workspace_id
@@ -260,6 +265,7 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
         if (job.kind === "read_page" || job.kind === "recheck") blockedInARow = 0;
       } catch (e) {
         const reason = (e as Error).message;
+        if (e instanceof OutOfAllowance) { await postponeJob(q, job.id, reason); continue; }
         if (e instanceof ExtractionError && e.blocked) {
           // Claude refused the request itself, so the next page will fail too: keep the job and stop.
           await releaseJob(q, job.id, reason);

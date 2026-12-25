@@ -4,7 +4,7 @@ import type { PitchFacts, Target } from "./types";
 /**
  * Deep research on one funder, shared by the browser and the server.
  *
- * Volume belongs in Who fits; depth goes to a founder's few best matches. For each one,
+ * Volume belongs in Funding matches; depth goes to a founder's few best matches. For each one,
  * FundPatnr reads the funder's own pages and what others have written, keeps only facts it
  * can point to word for word, then works out where the founder's true story meets what
  * that funder demonstrably cares about. The result feeds the message, the application

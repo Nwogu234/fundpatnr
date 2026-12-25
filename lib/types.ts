@@ -375,7 +375,7 @@ export interface Application {
   funder: string;
   /** The grant's page or application page. */
   url: string;
-  /** Who fits card it came from, if any. */
+  /** Funding matches card it came from, if any. */
   targetId?: string;
   about: string;
   /** YYYY-MM-DD, when known. */

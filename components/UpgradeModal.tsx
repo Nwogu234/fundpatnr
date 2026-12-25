@@ -9,9 +9,9 @@ import { useWorkspace } from "@/lib/store";
 const PRO_FEATURES = [
   "Every matched angel, fund and grant, not just your top 3",
   `Deep research on up to ${RESEARCH_LIMITS.pro} funders a month: who they've funded, how to contact them, and what to put in your application`,
-  "Find more like any grant or programme you love: a search just for that kind, once a day",
+  "Search for funding similar to a grant you already know, once a day",
   `Apply with me on up to ${PRO_APPLICATIONS_A_MONTH} grants a month: each answer drafted, a checklist and your pitch video script`,
-  "Alerts on the funding you're aiming for: an email when it opens, and before it closes",
+  "Email alerts when a grant you choose opens, and before it closes",
   "Unlimited copies and PDF exports of your pitch pack and grant answers",
 ];
 
@@ -62,7 +62,7 @@ export function UpgradeModal() {
             <PartnerMark size={26} state="live" className="rounded-lg ring-1 ring-white/15" />
             <p className="text-[13px] font-medium text-mint">FundPatnr Pro</p>
           </div>
-          <h2 id="upgrade-title" className="mt-2 font-display text-[28px] font-semibold leading-tight tracking-tight">Get in front of them.</h2>
+          <h2 id="upgrade-title" className="mt-2 font-display text-[28px] font-semibold leading-tight tracking-tight">Upgrade to see every match and apply for more grants</h2>
           {upgradeReason && <p className="mt-2 text-sm text-ink-200">{upgradeReason}</p>}
         </div>
         <div className="px-8 py-7">
@@ -74,7 +74,7 @@ export function UpgradeModal() {
               </li>
             ))}
           </ul>
-          <p className="mt-5 text-sm text-ink-400">No pressure. Free always includes your funding plan and your top 3 matches, and your drafts stay yours either way.</p>
+          <p className="mt-5 text-sm text-ink-400">You can stay on Free. It always includes your funding plan and your top 3 matches, and your drafts stay yours either way.</p>
           <div className="mt-6 flex flex-col gap-2 sm:flex-row">
             <button className="btn-accent flex-1" onClick={checkout} disabled={loading}>
               {loading ? "Opening secure checkout…" : config.checkout ? "Upgrade to Pro" : config.accounts ? "Upgrade to Pro" : "Unlock Pro (demo mode)"}

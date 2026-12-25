@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CountUp } from "@/components/motion";
 import { Thinking, usePartner } from "@/components/partner";
 import { EmptyState, Loading, LockIcon, ModeBadge, PageHeader } from "@/components/ui";
+import { SpeakInput } from "@/components/SpeakField";
 import { formatGBP } from "@/lib/briefing";
 import { FREE_MATCH_LIMIT, useWorkspace } from "@/lib/store";
 import { bestToResearch, researchHref } from "@/lib/research";
@@ -22,19 +23,16 @@ const FILTERS: { id: "all" | TargetKind; label: string }[] = [
 const KIND_LABEL: Record<TargetKind, string> = { angel: "Angel investor", micro_vc: "Pre-seed fund", grant: "Grant" };
 
 const SCAN_STEPS = [
-  "Reading your story to work out your exact niche…",
-  "Planning searches across investors, grants, corporates and competitions…",
-  "Looking for startups like yours that raised money, and who backed them…",
-  "Searching for angels and funds with a thesis in your space…",
+  "Working out who funds businesses like yours…",
+  "Searching for grants, prizes and local funding you could apply for…",
   "Reading the funders' own pages…",
-  "Pulling out amounts, deadlines and how to apply, with the exact words…",
-  "Saving what I found to the funding database…",
-  "Scoring stage, sector, cheque size and timing…",
+  "Checking who can apply, how much they give and the deadline…",
+  "Choosing the first funders that match your business…",
 ];
 const STEP_MS = 5000;
 
 type Allowance = { used: number; cap: number; proCap: number; plan: "free" | "pro" };
-type ScoutSummary = { niche: string | null; planned: number; done: number; searches: number; pages: number; found: number; checked: number; judged?: number; ruledOut?: number; strong?: number; more: boolean; fromDatabase?: number; limited?: boolean; allowance?: Allowance } | null;
+type ScoutSummary = { niche: string | null; planned: number; done: number; searches: number; pages: number; found: number; checked: number; judged?: number; ruledOut?: number; strong?: number; more: boolean; fromDatabase?: number; limited?: boolean; allowance?: Allowance; first?: boolean } | null;
 type ScoutResponse = { source?: "live" | "demo"; results?: Target[]; note?: string | null; error?: string; scout?: ScoutSummary };
 /** Rounds the page runs by itself while the founder is here. The rest finishes overnight. */
 const MAX_ROUNDS = 8;
@@ -73,12 +71,12 @@ export default function ScoutPage() {
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const call = useCallback(
-    async (fresh: boolean, more: boolean) => {
+    async (fresh: boolean, more: boolean, quick = false) => {
       if (!ws.briefing) return null;
       const r = await fetch("/api/scout", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ workspaceId: ws.id, intake: ws.intake, primary: ws.briefing.primary, secondary: ws.briefing.secondary, fresh, more }),
+        body: JSON.stringify({ workspaceId: ws.id, intake: ws.intake, primary: ws.briefing.primary, secondary: ws.briefing.secondary, fresh, more, quick }),
       });
       return { status: r.status, data: (await r.json().catch(() => ({}))) as ScoutResponse };
     },
@@ -124,13 +122,16 @@ export default function ScoutPage() {
   const scout = useCallback(
     async (fresh: boolean) => {
       if (!ws.briefing) return;
-      setScanning(true);
+      // Nothing real to show yet: get the first few finds up fast, then load the rest as they come.
+      // Otherwise keep the current list on screen while the search runs.
+      const quick = !ws.targets.some((t) => !t.illustrative);
+      if (quick) setScanning(true); else setDigging(true);
       setScanStep(0);
       setNote(null);
       const timer = setInterval(() => setScanStep((s) => Math.min(s + 1, SCAN_STEPS.length - 1)), STEP_MS);
       let next: ScoutSummary = null;
       try {
-        const res = await call(fresh, false);
+        const res = await call(fresh, false, quick);
         if (!res || !Array.isArray(res.data.results)) {
           // Keep the current list; explain what happened in the partner's voice.
           setNote(res?.data.error ?? "Scouting failed. Try again in a moment.");
@@ -144,10 +145,11 @@ export default function ScoutPage() {
       } finally {
         clearInterval(timer);
         setScanning(false);
+        if (!next?.more) setDigging(false);
       }
       if (next?.more) void dig(next);
     },
-    [ws.briefing, call, apply, dig, say],
+    [ws.briefing, ws.targets, call, apply, dig, say],
   );
 
   const loadHunts = useCallback(async () => {
@@ -260,8 +262,8 @@ export default function ScoutPage() {
   if (!ws.briefing)
     return (
       <EmptyState
-        title="Let's set up your profile first"
-        body="I can't tell you who fits until I know what you're building, how far along you are and what the money is for. Without that, any list of investors is a guess."
+        title="Set up your profile to see your funding matches"
+        body="I need to know what your business does, how far along it is and what you'd spend the funding on. Then I can find investors and grants that match."
         action={<Link href="/workspace" className="btn-primary">Set up your profile</Link>}
       />
     );
@@ -282,18 +284,18 @@ export default function ScoutPage() {
     : ranked.length === 0
       ? null
       : started === 0
-        ? <>I found {ranked.length} that fit. Start with the top {topNames}: they match your stage and cheque size best. For an investor, I&apos;ll write a message for you to send. For a grant or programme, I&apos;ll draft the application form.</>
-        : <>{started} started so far. Most founders get their first meeting from five to ten good asks, so keep it short and specific.</>;
+        ? <>I found {ranked.length} funder{ranked.length === 1 ? "" : "s"} that match{ranked.length === 1 ? "es" : ""} your business. Start with the one{topNames === 1 ? "" : "s"} at the top, which match best. For an investor, tap <strong className="font-medium text-ink">Write to them</strong> and I&apos;ll write the first message. For a grant, tap <strong className="font-medium text-ink">Apply with me</strong> and I&apos;ll write the answers on the form.</>
+        : <>You&apos;ve started {started} message{started === 1 ? "" : "s"} or application{started === 1 ? "" : "s"} so far. Aim to contact five to ten funders.</>;
 
   return (
     <div>
       <PageHeader
-        eyebrow="Who fits"
-        title="A short list, with a reason for every name."
+        eyebrow="Funding matches"
+        title="Investors and grants that match your business"
         note={headerNote}
         actions={
           <>
-          <Link href="/workspace/scout/missed" className="btn-ghost">Missed &amp; alerts</Link>
+          <Link href="/workspace/scout/missed" className="btn-ghost">Closed grants and alerts</Link>
           <button
             className="btn-ghost"
             onClick={() => (summary?.limited ? openUpgrade(limitText(summary.allowance)) : scout(true))}
@@ -305,7 +307,7 @@ export default function ScoutPage() {
           </>
         }
       >
-        Angels, pre-seed funds and grants, scored on four things: your stage, your sector, the size of your ask, and whether now is a good time for them.
+        Grants, prizes, loans and investors for any kind of business. Each one has a match score, up to 100%. It looks at how far along your business is, what it does, how much funding you need, and whether they are open now. The card says why they match.
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {ws.scoutSource === "live" && ranked.length > 0 && <ModeBadge live liveLabel="Real funders, with sources" />}
           {ws.scoutedAt && ws.scoutSource === "live" && <span className="text-xs text-ink-400">Updated {new Date(ws.scoutedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</span>}
@@ -322,11 +324,21 @@ export default function ScoutPage() {
       {!scanning && digging && !summary && (
         <div className="card mb-6 overflow-hidden">
           <div className="relative h-1 overflow-hidden bg-ink-100"><div className="scan-bar absolute inset-y-0 w-1/3 bg-mint" /></div>
-          <p className="p-5 text-sm text-ink-600">Picking up your search where it left off. New finds appear here as they come in, usually within a minute.</p>
+          <p className="p-5 text-sm text-ink-600">Continuing your last search. New funders appear here as they come in, usually within a minute.</p>
         </div>
       )}
       {!scanning && summary?.limited && <LimitCard a={summary.allowance} isPro={isPro} onUpgrade={() => openUpgrade(limitText(summary.allowance))} />}
-      {!scanning && summary && (summary.searches > 0 || !!summary.fromDatabase) && <ScaleBar s={summary} digging={digging} isPro={isPro} onUpgrade={() => openUpgrade(limitText(summary.allowance))} />}
+      {!scanning && digging && summary?.first && (
+        <div className="card mb-6 overflow-hidden" role="status">
+          <div className="relative h-1 overflow-hidden bg-ink-100"><div className="scan-bar absolute inset-y-0 w-1/3 bg-mint" /></div>
+          <p className="p-5 text-sm text-ink-600">
+            {ranked.length
+              ? <><strong className="font-medium text-ink">{ranked.length === 1 ? "Here is the first funder I found." : `Here are the first ${ranked.length} funders I found.`}</strong> I&apos;m still searching, and new ones appear here as I find them. You can close this page, and I&apos;ll finish the search tonight.</>
+              : <><strong className="font-medium text-ink">I haven&apos;t found a good match yet, so I&apos;m searching more places.</strong> This usually takes a minute or two, and matches appear here as I find them. You can close this page, and I&apos;ll finish the search tonight.</>}
+          </p>
+        </div>
+      )}
+      {!scanning && summary && !summary.first && (summary.searches > 0 || !!summary.fromDatabase) && <ScaleBar s={summary} digging={digging} isPro={isPro} onUpgrade={() => openUpgrade(limitText(summary.allowance))} />}
       {note && <div className="mb-6 rounded-xl bg-ink-50 px-4 py-3 text-sm text-ink-600">{note}</div>}
       {!scanning && ws.scoutSource === "live" && (
         <MoreLikePanel
@@ -341,11 +353,11 @@ export default function ScoutPage() {
         />
       )}
 
-      {!scanning && ranked.length === 0 && ws.scoutSource === "live" && (
+      {!scanning && !digging && ranked.length === 0 && ws.scoutSource === "live" && (
         <div className="card mb-8 p-6">
-          <p className="font-display text-lg font-semibold">No real matches yet</p>
+          <p className="font-display text-lg font-semibold">No funding matches found yet</p>
           <p className="mt-2 max-w-xl text-sm text-ink-600">
-            I only show funders and grants I&apos;ve read on their own pages, so you can check every detail. I haven&apos;t found one that fits you yet. The funding database grows every night, and each search reads new pages.
+            I only show funders and grants whose own page I&apos;ve read, and I haven&apos;t found one that matches your business yet. I add new ones every night, or you can search again now.
           </p>
           <button className="btn-primary mt-4" onClick={() => scout(true)}>Search the web again</button>
         </div>
@@ -382,7 +394,7 @@ export default function ScoutPage() {
             </div>
           )}
           <div className="mb-5 flex gap-2 overflow-x-auto pb-1">
-            {[...FILTERS, ...(askedCount ? [{ id: "asked" as const, label: "More like what you asked" }] : [])].map((f) => {
+            {[...FILTERS, ...(askedCount ? [{ id: "asked" as const, label: "Similar to ones you asked for" }] : [])].map((f) => {
               const n = f.id === "all" ? ranked.length : f.id === "asked" ? askedCount : ranked.filter((t) => t.kind === f.id).length;
               return (
                 <button
@@ -417,12 +429,13 @@ export default function ScoutPage() {
                 />
               );
             })}
+            {digging && filter === "all" && Array.from({ length: 3 }, (_, i) => <LoadingCard key={`loading-${i}`} />)}
           </div>
 
           {!isPro && ranked.length > FREE_MATCH_LIMIT && (
             <div className="card mt-8 flex flex-col items-start justify-between gap-4 bg-ink p-6 text-white sm:flex-row sm:items-center">
               <div>
-                <p className="font-display text-xl font-semibold">{ranked.length - FREE_MATCH_LIMIT} more backers fit you</p>
+                <p className="font-display text-xl font-semibold">{ranked.length - FREE_MATCH_LIMIT === 1 ? "1 more funder matches your business" : `${ranked.length - FREE_MATCH_LIMIT} more funders match your business`}</p>
                 <p className="mt-1 text-sm text-ink-200">Free shows your top {FREE_MATCH_LIMIT}. Pro shows every angel, fund and grant that matched.</p>
               </div>
               <button className="btn bg-white text-ink hover:bg-ink-50" onClick={() => openUpgrade(`See all ${ranked.length} matches.`)}>See the full list</button>
@@ -434,6 +447,19 @@ export default function ScoutPage() {
           </p>
         </>
       )}
+    </div>
+  );
+}
+
+/** Holds a place in the list for a match that is still being found. */
+function LoadingCard() {
+  return (
+    <div className="card animate-pulse p-6" aria-hidden>
+      <div className="h-3 w-24 rounded bg-ink-100" />
+      <div className="mt-4 h-5 w-3/4 rounded bg-ink-100" />
+      <div className="mt-6 h-3 w-full rounded bg-ink-50" />
+      <div className="mt-2 h-3 w-5/6 rounded bg-ink-50" />
+      <div className="mt-8 h-9 w-full rounded-xl bg-ink-50" />
     </div>
   );
 }
@@ -463,7 +489,7 @@ function ScaleBar({ s, digging, isPro, onUpgrade }: { s: NonNullable<ScoutSummar
     { n: s.searches, label: s.searches === 1 ? "search run" : "searches run" },
     { n: s.pages, label: s.pages === 1 ? "page read" : "pages read" },
     { n: s.checked, label: "funders checked" },
-    { n: s.found, label: s.fromDatabase ? "matched your niche" : "found for you" },
+    { n: s.found, label: s.fromDatabase ? "already in our list" : "found for you" },
   ];
   return (
     <div className="card mb-6 overflow-hidden">
@@ -474,11 +500,11 @@ function ScaleBar({ s, digging, isPro, onUpgrade }: { s: NonNullable<ScoutSummar
       )}
       <div className="p-5">
         <p className="text-sm text-ink-600">
-          {s.niche ? <>I&apos;m hunting for money for <strong className="font-medium text-ink">{s.niche}</strong>. </> : null}
+          {s.niche ? <>I&apos;m searching for funding for <strong className="font-medium text-ink">{s.niche}</strong>. </> : null}
           {s.fromDatabase
             ? `${s.fromDatabase} matches for your niche were already in our database, so I didn't need to search the web. Press Search again and I'll search the web for more.`
             : digging
-            ? `Still digging: ${s.done} of ${s.planned} planned searches done. New finds appear as I go.`
+            ? `Still searching: ${s.done} of ${s.planned} planned searches done. New finds appear as I go.`
             : s.done < s.planned
               ? `${s.done} of ${s.planned} planned searches done. I'll finish the rest tonight.`
               : `All ${s.planned} planned searches done. Press Search again and I'll plan new ones.`}
@@ -542,7 +568,7 @@ function TargetCard({ t, index, locked, added, applying, onAdd, onUnlock, onMore
           </div>
           <div className={`shrink-0 rounded-xl px-2.5 py-1.5 text-center ${tone}`}>
             <div className="font-display text-xl font-semibold leading-none">{locked ? match : <CountUp to={match} start duration={900} />}%</div>
-            <div className="mt-0.5 text-[10px] font-medium">fit</div>
+            <div className="mt-0.5 text-[10px] font-medium">match</div>
           </div>
         </div>
 
@@ -567,7 +593,7 @@ function TargetCard({ t, index, locked, added, applying, onAdd, onUnlock, onMore
 
         {(t.why?.length || t.evidence?.length) ? (
           <div className="mt-4 rounded-xl bg-mint-50 p-3 text-sm">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-mint-700">Why them, for you</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-mint-700">Why they match your business</p>
             <ul className="mt-1.5 space-y-1 text-ink">
               {(t.why ?? []).map((w) => <li key={w} className="flex gap-1.5"><span className="text-mint">→</span>{w}</li>)}
             </ul>
@@ -583,12 +609,12 @@ function TargetCard({ t, index, locked, added, applying, onAdd, onUnlock, onMore
 
         <div className="mt-4 space-y-2 text-sm">
           <p><span className="font-medium text-ink">What they back: </span><span className="text-ink-600">{t.thesis}</span></p>
-          {t.timing && <p><span className="font-medium text-ink">Why now: </span><span className="text-ink-600">{t.timing}</span></p>}
+          {t.timing && <p><span className="font-medium text-ink">Timing: </span><span className="text-ink-600">{t.timing}</span></p>}
         </div>
 
         {t.fitNotes && t.fitNotes.length > 0 && (
           <ul className="mt-3 space-y-1 text-xs text-ink-600">
-            {t.notesBy === "ai" && <li className="text-[11px] font-medium text-ink-400">Claude&apos;s read</li>}
+            {t.notesBy === "ai" && <li className="text-[11px] font-medium text-ink-400">Claude&apos;s notes</li>}
             {t.fitNotes.map((n) => (
               <li key={n} className="flex gap-1.5"><span className="text-mint">{t.notesBy === "ai" ? "•" : "✓"}</span>{n}</li>
             ))}
@@ -652,9 +678,9 @@ function TargetCard({ t, index, locked, added, applying, onAdd, onUnlock, onMore
       {locked && (
         <button onClick={onUnlock} className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/50 px-6 text-center text-ink">
           <span className="grid h-10 w-10 place-items-center rounded-full bg-ink text-white"><LockIcon /></span>
-          <span className="text-xs font-medium text-ink-400">{t.label ?? KIND_LABEL[t.kind]} · {t.match ?? 0}% fit</span>
+          <span className="text-xs font-medium text-ink-400">{t.label ?? KIND_LABEL[t.kind]} · {t.match ?? 0}% match</span>
           {t.why?.[0] && <span className="max-w-[16rem] text-sm font-medium leading-snug">{t.why[0]}</span>}
-          <span className="text-sm font-semibold text-mint-700">See who it is with Pro</span>
+          <span className="text-sm font-semibold text-mint-700">Upgrade to Pro to see the name</span>
         </button>
       )}
     </article>
@@ -673,17 +699,17 @@ function MoreLikePanel({ isPro, hunts, left, hunting, note, onStart, onShow, can
         <p className="text-[11px] font-semibold uppercase tracking-wide text-mint-700">Find more like this</p>
         <span className="chip bg-ink text-[10px] text-white">Pro</span>
       </div>
-      <p className="mt-1.5 font-display text-lg font-semibold">Found one you love? I&apos;ll find more like it.</p>
+      <p className="mt-1.5 font-display text-lg font-semibold">Search for funding similar to a grant you already know</p>
       <p className="mt-1 max-w-2xl text-sm text-ink-600">
-        Tap <strong className="font-medium text-ink">Find more like this</strong> on any card, or name a grant or programme you&apos;ve seen anywhere, like Start-Up Chile. I work out what makes it that kind of money (who runs it, what it gives, who can apply) and search the world for others like it, just for you.
+        Tap <strong className="font-medium text-ink">Find more like this</strong> on any card, or name a grant or programme you&apos;ve seen anywhere, like Start-Up Chile. I look at who runs it, what it gives and who can apply, then search worldwide for similar ones.
       </p>
       <form
         className="mt-4 flex flex-col gap-2 sm:flex-row"
         onSubmit={(e) => { e.preventDefault(); if (text.trim().length >= 3) onStart(text.trim()); }}
       >
-        <input
-          className="input flex-1"
-          placeholder="A name or link, e.g. Start-Up Chile"
+        <SpeakInput
+          className="input" wrap="flex-1"
+          placeholder="Name or link of the grant, e.g. Start-Up Chile"
           value={text}
           onChange={(e) => setText(e.target.value)}
           maxLength={300}
@@ -696,7 +722,7 @@ function MoreLikePanel({ isPro, hunts, left, hunting, note, onStart, onShow, can
       <p className="mt-2 text-xs text-ink-400">
         {isPro
           ? left > 0 ? "You have one of these today. It runs 10 web searches from your daily allowance and resets at midnight GMT." : "You've used today's. It resets at midnight GMT, and what it found stays on your list."
-          : "Part of Pro: one of these a day, each a 10-search hunt just for you."}
+          : "Part of Pro: one of these a day, each one runs 10 web searches."}
       </p>
 
       {latest.length > 0 && (
@@ -744,20 +770,20 @@ function MoveCard({ value, onChange }: { value: string; onChange: (v: string) =>
   if (answered)
     return (
       <p className="mb-6 text-sm text-ink-600">
-        {value === "no" ? "Only showing money you can take where you are." : value === "anywhere" ? "Also showing programmes that pay founders to move there, anywhere in the world." : <>Also showing programmes that pay founders to move to <strong className="font-medium text-ink">{value}</strong>.</>}{" "}
+        {value === "no" ? "Only showing funding you can get without moving country." : value === "anywhere" ? "Also showing programmes that pay founders to move there, anywhere in the world." : <>Also showing programmes that pay founders to move to <strong className="font-medium text-ink">{value}</strong>.</>}{" "}
         <button className="font-medium text-mint-700 underline-offset-2 hover:underline" onClick={() => setEditing(true)}>Change</button>
       </p>
     );
   const pick = (v: string) => { onChange(v); setEditing(false); };
   return (
     <div className="card mb-6 p-5">
-      <p className="font-display text-lg font-semibold">Would you move country for the right funding?</p>
-      <p className="mt-1 max-w-xl text-sm text-ink-600">Some governments give founders from abroad equity-free money and a visa to build there for a few months. Say yes and I&apos;ll include them.</p>
+      <p className="font-display text-lg font-semibold">Would you move to another country to get funding?</p>
+      <p className="mt-1 max-w-xl text-sm text-ink-600">Some governments give founders from abroad a grant and a visa to build their business there for a few months. If you say yes, I&apos;ll include those in your matches.</p>
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button className="btn-ghost !py-2 text-sm" onClick={() => pick("no")}>No, I&apos;ll stay put</button>
+        <button className="btn-ghost !py-2 text-sm" onClick={() => pick("no")}>No, I want to stay where I am</button>
         <button className="btn-primary !py-2 text-sm" onClick={() => pick("anywhere")}>Yes, anywhere</button>
         <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) pick(text.trim()); }}>
-          <input className="input !w-56 !py-2 text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder="Or where? e.g. Portugal, Latin America" aria-label="Where you'd move" />
+          <SpeakInput className="input !py-2 text-sm" wrap="!w-56" value={text} onChange={(e) => setText(e.target.value)} placeholder="Only to… e.g. Portugal" aria-label="Where you'd move" />
           <button className="btn-ghost !py-2 text-sm" disabled={!text.trim()}>Save</button>
         </form>
       </div>

@@ -32,10 +32,10 @@ async function aiPlan(intake: Intake, profile: CompanyProfile | null): Promise<B
 }
 
 const PLAN_LINES = [
-  "Looking at how you're set up…",
-  "Working out what you can go for today…",
+  "Reading your answers…",
+  "Working out which funding you can apply for today…",
   "Checking which tax reliefs and schemes apply to you…",
-  "Putting it in the right order…",
+  "Putting your plan in order…",
 ];
 
 
@@ -72,7 +72,7 @@ function applyProfile(w: Workspace, p: CompanyProfile, founderName: string): Wor
 }
 
 /** "A registered Ltd company" -> "a registered Ltd company": lower the first letter only, so names keep their capitals. */
-const lowerFirst = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+const lowerFirst = (t: string) => (/^[A-Z]{2}/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1));
 
 type Mode = "sources" | "found" | "gaps" | "view";
 export type WorkspaceView = "home" | "plan" | "profile";
@@ -105,13 +105,13 @@ export function WorkspaceHub({ view }: { view: WorkspaceView }) {
     let briefing: Briefing | null = null;
     if (config.ai) briefing = await aiPlan(intake, ws.profile ?? null);
     await minWait;
-    // New answers mean a new profile: clear old matches so Who fits re-scouts against it.
+    // New answers mean a new profile: clear old matches so Funding matches searches again against it.
     update((w) => ({ ...w, intake, briefing: briefing ?? buildBriefing(intake), slides: null, grantAnswers: null, targets: [], scoutedAt: null, scoutSource: null }));
     setMode("view");
     setAskAll(false);
     setBuilding(false);
     celebrate(
-      first ? "You're set up. Your plan, funders, pitch pack and outreach all work from this profile now." : "Updated. Your plan, matches and pitch now use your new answers.",
+      first ? "Your funding plan is ready. I'll use the same answers to find funders and write your pitch documents." : "Your answers are saved, and your funding plan is updated.",
       null,
       true,
     );
@@ -191,13 +191,13 @@ function CompanyStrip({ className = "" }: { className?: string }) {
   return (
     <div className={`card flex flex-wrap items-center gap-4 p-4 sm:p-5 ${className}`}>
       <LogoTile url={p?.logoUrl} name={p?.name || i.companyName} color={p?.colors[0]} size={44} />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-48">
         <p className="text-[15px] font-medium text-ink">{p?.oneLiner || i.building}</p>
         <p className="text-xs text-ink-400">
-          {p?.foundAt ? "From your website" + (p.company.number ? " and Companies House" : "") + ", checked by you." : "From your answers."} Every tool here uses this.
+          {p?.foundAt ? "From your website" + (p.company.number ? " and Companies House" : "") + ", checked by you." : "From your answers."} I use this for your plan, matches and documents.
         </p>
       </div>
-      <Link href="/workspace/profile" className="btn-link">Your profile</Link>
+      <Link href="/workspace/profile" className="btn-link">See or change your profile</Link>
     </div>
   );
 }
@@ -277,25 +277,25 @@ function HomeView() {
 
       {next && (
         <PartnerNote className="mb-8 max-w-2xl">
-          Your next best move: <strong className="font-semibold">{lowerFirst(next.label)}</strong>. It takes {lowerFirst(next.time)}.{" "}
-          <Link href="/workspace/plan" className="underline underline-offset-2">Open your plan</Link>
+          Next on your list: <strong className="font-semibold">{lowerFirst(next.label)}</strong>. Time needed: {lowerFirst(next.time)}.{" "}
+          <Link href="/workspace/plan" className="underline underline-offset-2">See how to do it</Link>
         </PartnerNote>
       )}
 
       <div className="grid gap-4 md:grid-cols-2">
-        <ToolCard title="Funding plan" gives="Your route to money, and the things backers check, with help on each." href="/workspace/plan" cta="Open plan">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-mint-700">Start with</p>
+        <ToolCard title="Funding plan" gives="Which funding to go for first, and a checklist of what funders look at before they say yes." href="/workspace/plan" cta="Open plan">
+          <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-mint-700">Go for this first</p>
           <p className="mt-0.5 font-medium text-ink">{path[0]?.title || routeName(b.primary, region)}</p>
           <div className="mt-4 flex items-baseline justify-between gap-3 text-sm">
-            <span className="text-ink-600">Things backers check</span>
-            <span className="font-medium text-ink">{inPlace} of {steps.length} in place</span>
+            <span className="text-ink-600">What funders check</span>
+            <span className="font-medium text-ink">{inPlace} of {steps.length} done</span>
           </div>
           <div className="mt-2"><Meter value={inPlace} of={steps.length} /></div>
         </ToolCard>
 
         <ToolCard
-          title="Who fits"
-          gives="Named angels, funds and grants that fit what you're building, with why each one fits."
+          title="Funding matches"
+          gives="Investors and grants that match your business, and the reason each one matches."
           href="/workspace/scout"
           cta={funders ? "See funders" : "Find funders"}
         >
@@ -310,7 +310,7 @@ function HomeView() {
           {ws.scoutedAt && <p className="mt-3 text-xs text-ink-400">Last searched {new Date(ws.scoutedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</p>}
         </ToolCard>
 
-        <ToolCard title="Pitch pack" gives="The documents backers ask for, written from your profile and ready to download." href="/workspace/pitch" cta={deck || summary || grant ? "Open pitch pack" : "Make my pitch pack"}>
+        <ToolCard title="Pitch pack" gives="Your pitch deck, one-page summary and grant answers, written from your profile and ready to download." href="/workspace/pitch" cta={deck || summary || grant ? "Open pitch pack" : "Make my pitch pack"}>
           <ul className="space-y-2">
             <Made ok={deck}>Pitch deck</Made>
             <Made ok={summary}>One-page summary</Made>
@@ -330,7 +330,7 @@ function HomeView() {
               <Stat n={apps.filter((a) => a.status === "submitted").length} label="submitted" />
             </div>
           ) : (
-            <p className="text-sm text-ink-600">{savedForms ? `${savedForms} saved, not started yet.` : "No applications yet. Start from any grant on Who fits, or type one in."}</p>
+            <p className="text-sm text-ink-600">{savedForms ? `${savedForms} grant${savedForms === 1 ? "" : "s"} saved. You haven't started an application yet.` : "No applications yet. Start from any grant in Funding matches, or type in a grant's name."}</p>
           )}
         </ToolCard>
 
@@ -342,7 +342,7 @@ function HomeView() {
               <Stat n={replies} label={replies === 1 ? "reply" : "replies"} />
             </div>
           ) : (
-            <p className="text-sm text-ink-600">Nothing here yet. Choose an investor on Who fits and I&apos;ll draft the first message.</p>
+            <p className="text-sm text-ink-600">Nothing here yet. Choose an investor in Funding matches and I&apos;ll write the first message.</p>
           )}
         </ToolCard>
       </div>
@@ -350,9 +350,9 @@ function HomeView() {
   );
 }
 
-/* ---------- Plan: the route and the readiness path ---------- */
+/* ---------- Plan: the funding plan and the checklist ---------- */
 
-const WHEN_LABEL: Record<RouteStep["when"], string> = { now: "Now", next: "Next", later: "Then" };
+const WHEN_LABEL: Record<RouteStep["when"], string> = { now: "Do this now", next: "Do this next", later: "Do this later" };
 
 function PlanView({ onEditAnswers }: { onEditAnswers: () => void }) {
   const { ws } = useWorkspace();
@@ -365,18 +365,18 @@ function PlanView({ onEditAnswers }: { onEditAnswers: () => void }) {
   const next = nextBestStep(buildReadiness(ws));
 
   const take = next
-    ? `Start with ${routeName(b.primary, region).toLowerCase().replace("seis", "SEIS")}. Your next best move is "${lowerFirst(next.label)}", and it takes ${lowerFirst(next.time)}.`
-    : "You've got everything backers usually check for this stage. Go to Who fits and start with the top three.";
+    ? `Next on your list: ${lowerFirst(next.label)}. Time needed: ${lowerFirst(next.time)}. The steps are in the checklist below.`
+    : "You have everything funders usually check at your stage. Open Funding matches and contact the top three.";
 
   return (
     <div>
       <PageHeader
         eyebrow="Funding plan"
-        title={i.companyName ? `${i.companyName}: here's your route.` : "Here's your route."}
+        title={i.companyName ? `Funding plan for ${i.companyName}` : "Your funding plan"}
         actions={
           <>
             <button className="btn-ghost" onClick={onEditAnswers}>Change answers</button>
-            <Link href="/workspace/scout" className="btn-primary">See who fits →</Link>
+            <Link href="/workspace/scout" className="btn-primary">See my funding matches →</Link>
           </>
         }
       >
@@ -389,7 +389,7 @@ function PlanView({ onEditAnswers }: { onEditAnswers: () => void }) {
       <section className="card anim-rise overflow-hidden">
         <div className="bg-ink px-6 py-7 text-white sm:px-8">
           <p className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-mint">
-            The route I recommend
+            Which funding to go for, in order
             {b.source === "ai" && <span className="chip bg-white/10 text-ink-200">Written with Claude</span>}
           </p>
           <h2 className="mt-2 max-w-3xl font-display text-2xl font-semibold tracking-tight sm:text-[30px] sm:leading-tight">{b.headline}</h2>
@@ -405,7 +405,7 @@ function PlanView({ onEditAnswers }: { onEditAnswers: () => void }) {
         </div>
         <div className="grid gap-8 px-6 py-7 sm:px-8 lg:grid-cols-2">
           <div>
-            <h3 className="text-sm font-semibold text-ink">Why {routeName(b.primary, region).replace(/ \(SEIS\)/, "").toLowerCase()} first</h3>
+            <h3 className="text-sm font-semibold text-ink">Why I recommend starting there</h3>
             <ul className="stagger mt-3 space-y-3">
               {b.why.map((w, k) => (
                 <li key={k} className="flex gap-3 text-[15px] leading-relaxed" style={{ ["--i" as string]: k + 3 }}>
@@ -415,11 +415,11 @@ function PlanView({ onEditAnswers }: { onEditAnswers: () => void }) {
               ))}
             </ul>
             <div className="mt-5 rounded-xl bg-paper px-4 py-3.5 text-sm leading-relaxed text-ink-600">
-              <strong className="font-semibold text-ink">Not yet:</strong> {b.notYet}
+              <strong className="font-semibold text-ink">What to leave for later:</strong> {b.notYet}
             </div>
           </div>
           <div>
-            <h3 className="text-sm font-semibold text-ink">Things you might not know</h3>
+            <h3 className="text-sm font-semibold text-ink">Useful facts about funding</h3>
             <ul className="mt-3 space-y-3">
               {insights.map((n, k) => (
                 <li key={k} className="rounded-xl border border-mint/30 bg-mint-50/50 px-4 py-3">
@@ -471,7 +471,7 @@ function ProfileView({ onEditProfile, onEditAnswers }: { onEditProfile: () => vo
           </>
         }
       >
-        <span className="text-ink-400">Your plan, Who fits, Pitch pack and Outreach all read from this. Change it here and they follow.</span>
+        <span className="text-ink-400">I use these details for your funding plan, funding matches, pitch documents and messages. Change something here and new work uses it.</span>
       </PageHeader>
 
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
@@ -491,11 +491,11 @@ function ProfileView({ onEditProfile, onEditAnswers }: { onEditProfile: () => vo
           </div>
           <dl>
             <Fact label="What you do">{p?.oneLiner || i.building}</Fact>
-            <Fact label="Who pays">{p?.customer}</Fact>
-            <Fact label="The problem">{p?.problem}</Fact>
-            <Fact label="Proof so far">{p?.traction || ws.pitchFacts?.traction}</Fact>
+            <Fact label="Your customers">{p?.customer}</Fact>
+            <Fact label="The problem you solve">{p?.problem}</Fact>
+            <Fact label="Results so far">{p?.traction || ws.pitchFacts?.traction}</Fact>
             <Fact label="Team">{p?.team || ws.pitchFacts?.team}</Fact>
-            <Fact label="What the money is for">{i.spend}</Fact>
+            <Fact label="What you'd spend funding on">{i.spend}</Fact>
             <Fact label="Website">{link(p?.website)}</Fact>
             <Fact label="LinkedIn">{link(p?.linkedin)}</Fact>
           </dl>
@@ -503,14 +503,14 @@ function ProfileView({ onEditProfile, onEditAnswers }: { onEditProfile: () => vo
 
         <aside className="space-y-4">
           <section className="card p-5">
-            <h2 className="text-sm font-semibold text-ink">Where you are</h2>
+            <h2 className="text-sm font-semibold text-ink">Your business today</h2>
             <dl className="mt-2 text-sm">
               {[
                 ["Stage", STAGE_SHORT[i.stage]],
-                ["Set up as", STATUS_LABEL[i.status]],
+                ["Registered as", STATUS_LABEL[i.status]],
                 ["Based in", i.location],
-                ["Looking for", i.ask ? formatGBP(i.ask) : ""],
-                ["Would move for funding", !i.moveTo ? "" : i.moveTo === "no" ? "No" : i.moveTo === "anywhere" ? "Yes, anywhere" : `Yes: ${i.moveTo}`],
+                ["Funding needed", i.ask ? formatGBP(i.ask) : ""],
+                ["Would move country for funding", !i.moveTo ? "" : i.moveTo === "no" ? "No" : i.moveTo === "anywhere" ? "Yes, anywhere" : `Yes: ${i.moveTo}`],
               ].map(([k, v]) => (
                 <div key={k} className="flex justify-between gap-3 border-t border-ink-100 py-2 first:border-0">
                   <dt className="text-ink-400">{k}</dt>

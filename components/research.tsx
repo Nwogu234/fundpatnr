@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { SpeakArea } from "@/components/SpeakField";
 import { CHANCE_LABEL, EMPTY_FACTS, researchHref, STORY_FIELDS, type FunderPlan, type ResearchSummary } from "@/lib/research";
 import { useWorkspace } from "@/lib/store";
 import type { PitchFacts } from "@/lib/types";
@@ -53,7 +54,7 @@ export function StoryFields() {
           <span className="font-display text-[15px] font-semibold text-ink">{f.label} <span className="font-sans text-xs font-normal text-ink-400">(optional)</span></span>
           <span className="mt-0.5 block text-sm text-ink-600">{f.hint}</span>
           <span className="mt-1 block text-sm text-ink-400">For example: &ldquo;{f.example}&rdquo;</span>
-          <textarea className="input mt-2 text-sm leading-relaxed" rows={3} maxLength={1500} value={facts[f.key]} onChange={(e) => set(f.key, e.target.value)} />
+          <SpeakArea wrap="mt-2" className="input text-sm leading-relaxed" rows={3} maxLength={1500} value={facts[f.key]} onChange={(e) => set(f.key, e.target.value)} />
         </label>
       ))}
       <p className="text-xs text-ink-400">Rough notes are fine. Only write what you&apos;re happy for a funder to read. I never put these answers into web searches.</p>

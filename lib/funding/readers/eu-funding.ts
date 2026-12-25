@@ -30,6 +30,9 @@ function statusFromDates(opens?: string, deadline?: string): ProgrammeRecord["st
   return deadline || opens ? "open" : "unknown";
 }
 
+/** Horizon calls (apart from the EIC, which backs single companies) normally need a consortium. Said first, so it isn't missed. */
+const consortiumNote = (id: string) => (/^horizon-(?!eic)/i.test(id) ? "Joint research call: normally needs at least three organisations from different European countries applying together. " : "");
+
 function toRecord(h: Hit): ProgrammeRecord | null {
   const m = h.metadata ?? {};
   const id = first(m, "identifier") ?? first(m, "callIdentifier") ?? h.reference;
@@ -48,7 +51,7 @@ function toRecord(h: Hit): ProgrammeRecord | null {
     category: "grant",
     funderName: "European Commission",
     url: `https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/topic-details/${id.toLowerCase()}`,
-    summary: (first(m, "descriptionByte") ?? h.content ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 2000) || undefined,
+    summary: (consortiumNote(id) + (first(m, "descriptionByte") ?? h.content ?? "")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 2000) || undefined,
     investsIn: ["EU"],
     currency: "EUR",
     amountMax: budget,

@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { PartnerNote, Thinking } from "@/components/partner";
 import { PageHeader } from "@/components/ui";
+import { SpeakArea, SpeakInput } from "@/components/SpeakField";
 import { formatGBP } from "@/lib/briefing";
 import { emptyProfile } from "@/lib/profile/empty";
 import type { CompanyMatch, CompanyProfile, CompanyStatus, FactSource, Intake, Stage } from "@/lib/types";
@@ -11,7 +12,7 @@ export { emptyProfile };
 
 /* ------------------------------------------------------------------
    Onboarding, in three beats:
-   1. "Where can I look?"  website, Companies House, LinkedIn/About text
+   1. Website and company details: website, Companies House, LinkedIn/About text
    2. "Here's what I found" the founder checks and corrects it
    3. Only the questions the profile couldn't answer
 ------------------------------------------------------------------- */
@@ -26,11 +27,11 @@ export const STAGES: { id: Stage; label: string; hint: string }[] = [
 export const STATUSES: { id: CompanyStatus; label: string; hint: string }[] = [
   { id: "uk_ltd", label: "UK limited company", hint: "Registered at Companies House" },
   { id: "sole_trader", label: "Sole trader", hint: "Trading under your own name" },
-  { id: "pre_inc", label: "Not set up yet", hint: "No company registered" },
+  { id: "pre_inc", label: "Not registered yet", hint: "You haven't set up a company or registered as a sole trader" },
   { id: "global", label: "Registered outside the UK", hint: "For example a US, Nigerian or EU company" },
 ];
 
-const READ_LINES = ["Opening your website…", "Picking out your logo and colours…", "Checking Companies House…", "Reading what you do and who it's for…"];
+const READ_LINES = ["Opening your website…", "Finding your logo and colours…", "Checking Companies House…", "Reading what your business does and who it's for…"];
 
 /* ---------------------------------------------------------------- step 1 */
 
@@ -113,16 +114,16 @@ export function SourcesStep({
 
   return (
     <div className="mx-auto max-w-2xl">
-      <PageHeader eyebrow="Let's get you fundable" title="Start with what you already have.">
-        Point me at anything that's already online about your business. I'll pull out your logo, colours, what you do and how you're set up, so you don't have to type it all again.
+      <PageHeader eyebrow="Set up your profile" title="Add your website or company details">
+        I'll read them and fill in your profile for you: what your business does, who it's for, and your logo and colours. You check everything before it's saved. Fill in any one of these, or skip this step.
       </PageHeader>
 
       <div className="card space-y-6 p-6 sm:p-8">
-        <Field label="Your website" hint="Even a one-page site or a landing page helps.">
+        <Field label="Your website" hint="A simple one-page site is fine.">
           <input className="input" inputMode="url" placeholder="hireadrone.co.uk" value={website} onChange={(e) => setWebsite(e.target.value)} autoFocus />
         </Field>
 
-        <Field label="Companies House" hint={chReady ? "Search your company name or number. Skip it if you're not registered yet." : "Companies House lookup isn't switched on yet. You can tell me your status in a moment."}>
+        <Field label="Your company on Companies House (the UK company register)" hint={chReady ? "Search your company name or number. Skip it if you're not registered yet." : "Companies House lookup isn't switched on yet. I'll ask how your business is registered in a moment."}>
           {chPicked ? (
             <div className="flex items-center justify-between gap-3 rounded-xl border border-mint/40 bg-mint-50 px-4 py-3">
               <div className="min-w-0">
@@ -136,7 +137,7 @@ export function SourcesStep({
             </div>
           ) : (
             <div className="relative">
-              <input className="input" placeholder="Company name or number" value={chQuery} onChange={(e) => setChQuery(e.target.value)} disabled={!chReady} />
+              <SpeakInput className="input" placeholder="Company name or number" value={chQuery} onChange={(e) => setChQuery(e.target.value)} disabled={!chReady} />
               {(chBusy || chResults.length > 0) && (
                 <ul className="absolute inset-x-0 top-full z-10 mt-1 max-h-72 overflow-auto rounded-xl border border-ink-100 bg-white p-1 shadow-lift">
                   {chBusy && <li className="px-3 py-2 text-sm text-ink-400">Searching…</li>}
@@ -158,24 +159,24 @@ export function SourcesStep({
           )}
         </Field>
 
-        <Field label="LinkedIn" optional hint="Your company or personal page.">
+        <Field label="Your LinkedIn page" optional hint="Your company page or your personal page.">
           <input className="input" inputMode="url" placeholder="linkedin.com/company/…" value={linkedin} onChange={(e) => setLinkedin(e.target.value)} />
         </Field>
 
         {showAbout ? (
-          <Field label="Anything you've already written about it" optional hint="Paste your LinkedIn About, an old pitch, a grant answer. I'll use the useful bits.">
-            <textarea className="input min-h-[120px]" value={about} onChange={(e) => setAbout(e.target.value)} />
+          <Field label="Something you've already written about your business" optional hint="For example your LinkedIn About section, an old pitch or a past grant application. I'll use it to fill in your profile.">
+            <SpeakArea className="input min-h-[120px]" value={about} onChange={(e) => setAbout(e.target.value)} />
           </Field>
         ) : (
-          <button type="button" className="btn-link" onClick={() => setShowAbout(true)}>+ Paste something you've already written</button>
+          <button type="button" className="btn-link" onClick={() => setShowAbout(true)}>+ Paste something you've already written about your business</button>
         )}
 
         {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
         <PartnerNote animate={false}>
           {hasAny
-            ? "Good. I'll read these and show you what I found before anything is used."
-            : "No website or company yet? That's completely fine. Most founders I work with start exactly there."}
+            ? "I'll read these, then show you what I found so you can correct it."
+            : "No website or company yet? That's fine. Press \"I don't have any of these yet\" and I'll ask you four short questions instead."}
         </PartnerNote>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
@@ -183,7 +184,7 @@ export function SourcesStep({
             {onCancel && <button className="btn-ghost" onClick={onCancel}>Cancel</button>}
             <button className="btn-ghost" onClick={onSkip}>I don&apos;t have any of these yet</button>
           </div>
-          <button className="btn-primary" disabled={!hasAny} onClick={() => void read()}>Read these</button>
+          <button className="btn-primary" disabled={!hasAny} onClick={() => void read()}>Read and fill in my profile</button>
         </div>
       </div>
       <p className="mt-4 text-center text-xs text-ink-400">I only read public pages you point me to. Nothing is used until you&apos;ve checked it.</p>
@@ -215,10 +216,10 @@ export function FoundStep({
 
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader eyebrow="Your company profile" title={found ? "Here's what I found. Anything wrong?" : "Tell me the basics."}>
+      <PageHeader eyebrow="Your company profile" title={found ? "Check what I found about your business" : "Tell me about your business"}>
         {found
-          ? "Fix anything I got wrong. This profile feeds your plan, your matches, your pitch deck and your grant answers, so you only do this once."
-          : "Fill in what you can. Leave anything you're unsure about, and I'll ask about it later."}
+          ? "Correct anything that's wrong. I use these details to write your funding plan, pitch deck and grant answers, and to find funders that match."
+          : "Fill in what you can, and leave the rest blank. I use these details to write your funding plan and find funders that match."}
       </PageHeader>
 
       {p.notes.length > 0 && (
@@ -234,7 +235,7 @@ export function FoundStep({
         <div className="flex flex-wrap items-center gap-5 border-b border-ink-100 p-6 sm:p-8" style={p.colors[0] ? { background: `linear-gradient(135deg, ${p.colors[0]}14, transparent 60%)` } : undefined}>
           <LogoTile url={p.logoUrl} name={p.name} color={p.colors[0]} size={64} />
           <div className="min-w-0 flex-1">
-            <input
+            <SpeakInput
               className="w-full bg-transparent font-display text-[28px] font-semibold tracking-tight text-ink outline-none placeholder:text-ink-300"
               placeholder="Company or project name"
               value={p.name}
@@ -264,18 +265,18 @@ export function FoundStep({
         </div>
 
         <div className="grid gap-5 p-6 sm:grid-cols-2 sm:p-8">
-          <TextFact className="sm:col-span-2" label="What it is, in one sentence" src={p.sources.oneLiner} value={p.oneLiner} onChange={(v) => set("oneLiner", v)} placeholder="A marketplace where film crews and surveyors hire licensed drone pilots by the day." rows={2} />
-          <TextFact label="Who pays for it" src={p.sources.customer} value={p.customer} onChange={(v) => set("customer", v)} placeholder="Events firms, surveyors, film crews" />
+          <TextFact className="sm:col-span-2" label="What your business does, in one sentence" src={p.sources.oneLiner} value={p.oneLiner} onChange={(v) => set("oneLiner", v)} placeholder="A marketplace where film crews and surveyors hire licensed drone pilots by the day." rows={2} />
+          <TextFact label="Who your customers are" src={p.sources.customer} value={p.customer} onChange={(v) => set("customer", v)} placeholder="Events firms, surveyors, film crews" />
           <TextFact label="Where you're based" src={p.sources.location} value={p.location} onChange={(v) => set("location", v)} placeholder="Manchester, UK" />
-          <TextFact className="sm:col-span-2" label="The problem it solves" src={p.sources.problem} value={p.problem} onChange={(v) => set("problem", v)} placeholder="Finding a licensed, insured drone pilot at short notice takes days of phone calls." rows={2} />
-          <TextFact label="Proof so far" src={p.sources.traction} value={p.traction} onChange={(v) => set("traction", v)} placeholder="Users, customers, revenue, pilots, awards" rows={2} />
-          <TextFact label="Team" src={p.sources.team} value={p.team} onChange={(v) => set("team", v)} placeholder="Who's building it, and their background" rows={2} />
+          <TextFact className="sm:col-span-2" label="What problem your business solves for them" src={p.sources.problem} value={p.problem} onChange={(v) => set("problem", v)} placeholder="Finding a licensed, insured drone pilot at short notice takes days of phone calls." rows={2} />
+          <TextFact label="Your results so far" src={p.sources.traction} value={p.traction} onChange={(v) => set("traction", v)} placeholder="For example: 40 customers, £2,000 a month in sales, one award" rows={2} />
+          <TextFact label="Who is on the team" src={p.sources.team} value={p.team} onChange={(v) => set("team", v)} placeholder="For example: Alex, founder, 8 years as a drone pilot" rows={2} />
           <label className="block">
             <span className="text-sm font-medium text-ink-600">Your name</span>
-            <input className="input mt-1.5" value={founderName} onChange={(e) => setFounderName(e.target.value)} placeholder="Alex Morgan" />
+            <SpeakInput className="input" wrap="mt-1.5" value={founderName} onChange={(e) => setFounderName(e.target.value)} placeholder="Alex Morgan" />
             <span className="mt-1 block text-xs text-ink-400">Used to sign your emails.</span>
           </label>
-          <TextFact label="Website" src={p.sources.website} value={p.website} onChange={(v) => set("website", v)} placeholder="Not yet" />
+          <TextFact link label="Website" src={p.sources.website} value={p.website} onChange={(v) => set("website", v)} placeholder="Not yet" />
         </div>
 
         {/* Company record */}
@@ -295,11 +296,11 @@ export function FoundStep({
               <SourceChip s="companies_house" />
             </div>
           ) : (
-            <p className="text-sm text-ink-400">No company record linked. I&apos;ll ask how you&apos;re set up next.</p>
+            <p className="text-sm text-ink-400">No registered company added. I&apos;ll ask how your business is registered next.</p>
           )}
           {p.stageGuess && (
             <div className="mt-5">
-              <p className="label">How far along you look</p>
+              <p className="label">How far along your business is</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {STAGES.map((s) => (
                   <button
@@ -320,7 +321,7 @@ export function FoundStep({
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <button className="btn-ghost" onClick={onBack}>Back</button>
         <button className="btn-primary" disabled={!p.name.trim() && !p.oneLiner.trim()} onClick={() => onConfirm({ ...p, confirmedAt: new Date().toISOString() }, founderName.trim())}>
-          {found ? "Looks right" : "Next"}
+          {found ? "This is correct" : "Next"}
         </button>
       </div>
     </div>
@@ -331,7 +332,7 @@ function guessFounder(p: CompanyProfile) {
   return p.company.officers.length === 1 ? p.company.officers[0] : "";
 }
 
-function TextFact({ label, src, value, onChange, placeholder, rows, className = "" }: { label: string; src?: FactSource; value: string; onChange: (v: string) => void; placeholder: string; rows?: number; className?: string }) {
+function TextFact({ label, src, value, onChange, placeholder, rows, link, className = "" }: { label: string; src?: FactSource; value: string; onChange: (v: string) => void; placeholder: string; rows?: number; link?: boolean; className?: string }) {
   return (
     <label className={`block ${className}`}>
       <span className="flex items-center justify-between gap-2 text-sm font-medium text-ink-600">
@@ -339,9 +340,11 @@ function TextFact({ label, src, value, onChange, placeholder, rows, className = 
         <SourceChip s={src} />
       </span>
       {rows ? (
-        <textarea className="input mt-1.5" rows={rows} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
+        <SpeakArea className="input" wrap="mt-1.5" rows={rows} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
+      ) : link ? (
+        <input className="input mt-1.5" inputMode="url" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
       ) : (
-        <input className="input mt-1.5" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
+        <SpeakInput className="input" wrap="mt-1.5" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
       )}
     </label>
   );
@@ -377,25 +380,25 @@ type Gap = "building" | "stage" | "spend" | "status";
 const ASKS = [25000, 50000, 75000, 100000, 150000, 250000];
 
 const STAGE_TAKE: Record<Stage, string> = {
-  idea: "Honest answer, thank you. At the idea stage, grants and customer conversations will get you further than investors. I'll show you how.",
-  prototype: "Good place to start from. Backers like seeing something real, even if it's rough round the edges.",
-  live: "Users are your best argument. We'll lead with them in everything you send.",
-  revenue: "Paying customers change the conversation. You can be pickier about whose money you take.",
+  idea: "At the idea stage, grants are usually easier to get than investors. Your plan will start there.",
+  prototype: "Good. Funders like to see something people can try, even if it isn't finished.",
+  live: "Good. Having users helps you with every funder, so I'll put them first in your pitch and messages.",
+  revenue: "Good. With paying customers, more types of funding are open to you.",
 };
 
 const STATUS_TAKE: Record<CompanyStatus, string> = {
-  uk_ltd: "Great. A UK limited company can offer SEIS, which is the strongest card in your hand with angels.",
-  sole_trader: "Good to know. You can go for grants straight away. Investors can't buy shares in a sole trader, so I'll show you when and how to set up a company.",
-  pre_inc: "No problem. Lots of grants don't need a company. I'll show you when it's worth registering one.",
-  global: "That's fine. Money can come from anywhere. I'll only suggest schemes that apply to you.",
+  uk_ltd: "Good. A UK limited company may be able to offer SEIS, a tax scheme that lets investors claim back up to half of what they put in. It makes them more likely to say yes.",
+  sole_trader: "You can apply for many grants as a sole trader. Investors can only buy shares in a company, so I'll show you when and how to register one.",
+  pre_inc: "That's fine. Many grants don't need a registered company. I'll tell you when to register one.",
+  global: "That's fine. I'll only suggest funding that companies in your country can get.",
 };
 
 function buildingTake(text: string): ReactNode {
   const n = text.trim().length;
-  if (n === 0) return "Start rough. Say it like you would to a friend, and we'll tighten it later.";
-  if (n < 15) return "Keep going. What is it, and who pays for it?";
-  if (n > 220) return "That's a lot for one line. Backers skim, so try cutting it in half.";
-  return "Clear. That's the sentence you'll open every email with.";
+  if (n === 0) return "Write it the way you'd say it to a friend. You can change it later.";
+  if (n < 15) return "Add a bit more: what do you sell or make, and who pays you for it?";
+  if (n > 220) return "This is long. Funders read quickly, so try to cut it to one sentence.";
+  return "That's clear. I'll use this sentence in your emails, pitch deck and grant answers.";
 }
 
 function spendTake(text: string, ask: number): ReactNode {
@@ -405,10 +408,10 @@ function spendTake(text: string, ask: number): ReactNode {
       ? `${formatGBP(ask)} is a size one or two angels, or a single grant, could cover.`
       : ask <= 150000
         ? `${formatGBP(ask)} usually means a few angels together, a larger grant, or one small fund.`
-        : `${formatGBP(ask)} is a serious round. You'll want proof people want it.`;
-  if (n < 5) return <>Be specific. &ldquo;Marketing&rdquo; tells a backer nothing. &ldquo;A paid pilot with 10 clinics&rdquo; tells them everything.</>;
-  if (!/\d/.test(text)) return <>Can you add a number? &ldquo;6 months&rdquo;, &ldquo;10 clinics&rdquo;, &ldquo;2 hires&rdquo;. Specifics win. {askLine}</>;
-  return <>Specific, with numbers. That&apos;s what makes an ask easy to say yes to. {askLine}</>;
+        : `${formatGBP(ask)} is a large amount for a first raise. Funders will want to see that people already use or want your product.`;
+  if (n < 5) return <>Say exactly what you&apos;d buy or do. &ldquo;Marketing&rdquo; is too vague. &ldquo;A 3-month trial with 10 clinics&rdquo; is clear.</>;
+  if (!/\d/.test(text)) return <>Can you add a number? &ldquo;6 months&rdquo;, &ldquo;10 clinics&rdquo;, &ldquo;2 hires&rdquo;. Funders look for numbers here. {askLine}</>;
+  return <>Good, that&apos;s specific and has numbers. {askLine}</>;
 }
 
 /** Which questions the profile left open. Spend is always asked: only the founder knows it. */
@@ -434,14 +437,14 @@ export function GapQuestions({ initial, gaps, foundSomething, onDone, onBack }: 
   const gap = gaps[idx];
   const total = gaps.length;
   const canNext = { building: form.building.trim().length >= 15, stage: !!form.stage, spend: form.spend.trim().length >= 5, status: !!form.status }[gap];
-  const word = ["", "One question", "Two questions", "Three questions", "Four questions"][total] ?? `${total} questions`;
+  const word = ["", "One", "Two", "Three", "Four"][total] ?? String(total);
 
   return (
     <div className="mx-auto max-w-2xl">
-      <PageHeader eyebrow="Your funding plan" title={foundSomething ? `${word} I couldn't answer myself.` : `${word}. About three minutes.`}>
+      <PageHeader eyebrow="Your funding plan" title={`${word} ${foundSomething ? "more " : ""}question${total === 1 ? "" : "s"} about your business`}>
         {foundSomething
-          ? "I've filled in the rest from what I found. Then I'll recommend the best route for you, in order, and what to do first."
-          : "Answer the way you'd explain it to a friend. Then I'll recommend the best route for you, in order, and what to do first."}
+          ? "I couldn't find this online, so I need to ask you. Then I'll show you which funding to go for first, and what to do."
+          : "This takes about three minutes. Then I'll show you which funding to go for first, and what to do."}
       </PageHeader>
 
       {total > 1 && (
@@ -461,19 +464,19 @@ export function GapQuestions({ initial, gaps, foundSomething, onDone, onBack }: 
           {gap === "building" && (
             <div className="mt-3 space-y-5">
               <label className="block">
-                <span className="font-display text-[22px] font-semibold tracking-tight">What are you building, and who is it for?</span>
-                <textarea className="input mt-3 min-h-[110px]" placeholder="e.g. A booking app for independent physios, paid for by the clinics, that cuts no-shows with smart reminders." value={form.building} onChange={(e) => set("building", e.target.value)} autoFocus />
-                <span className="mt-1.5 block text-xs text-ink-400">One sentence. If a friend outside your industry wouldn&apos;t get it, simplify.</span>
+                <span className="font-display text-[22px] font-semibold tracking-tight">What does your business do, and who pays for it?</span>
+                <SpeakArea className="input min-h-[110px]" wrap="mt-3" placeholder="For example: A booking app for independent physio clinics. The clinics pay monthly, and it reminds patients so fewer miss appointments." value={form.building} onChange={(e) => set("building", e.target.value)} autoFocus />
+                <span className="mt-1.5 block text-xs text-ink-400">One or two sentences. Use words a friend outside your industry would understand.</span>
               </label>
               {(!form.companyName || !form.founderName) && (
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block">
                     <span className="text-sm font-medium text-ink-600">Your name</span>
-                    <input className="input mt-1.5" value={form.founderName} onChange={(e) => set("founderName", e.target.value)} placeholder="Alex Morgan" />
+                    <SpeakInput className="input" wrap="mt-1.5" value={form.founderName} onChange={(e) => set("founderName", e.target.value)} placeholder="Alex Morgan" />
                   </label>
                   <label className="block">
                     <span className="text-sm font-medium text-ink-600">Company or project name</span>
-                    <input className="input mt-1.5" value={form.companyName} onChange={(e) => set("companyName", e.target.value)} placeholder="Physiobook" />
+                    <SpeakInput className="input" wrap="mt-1.5" value={form.companyName} onChange={(e) => set("companyName", e.target.value)} placeholder="Physiobook" />
                   </label>
                 </div>
               )}
@@ -482,7 +485,7 @@ export function GapQuestions({ initial, gaps, foundSomething, onDone, onBack }: 
 
           {gap === "stage" && (
             <fieldset className="mt-3">
-              <legend className="font-display text-[22px] font-semibold tracking-tight">How far along are you?</legend>
+              <legend className="font-display text-[22px] font-semibold tracking-tight">How far along is your business today?</legend>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {STAGES.map((s) => (
                   <OptionCard key={s.id} active={form.stage === s.id} onClick={() => set("stage", s.id)} label={s.label} hint={s.hint} />
@@ -494,11 +497,12 @@ export function GapQuestions({ initial, gaps, foundSomething, onDone, onBack }: 
           {gap === "spend" && (
             <div className="mt-3 space-y-5">
               <label className="block">
-                <span className="font-display text-[22px] font-semibold tracking-tight">If the money landed tomorrow, what would you spend it on first?</span>
-                <textarea className="input mt-3 min-h-[100px]" placeholder="e.g. Hire a part-time developer for 6 months and run a paid pilot with 10 clinics." value={form.spend} onChange={(e) => set("spend", e.target.value)} autoFocus />
+                <span className="font-display text-[22px] font-semibold tracking-tight">If you got funding, what would you spend the money on first?</span>
+                <span className="mt-1.5 block text-sm text-ink-400">Every funder asks this. One or two things is enough.</span>
+                <SpeakArea className="input min-h-[100px]" wrap="mt-3" placeholder="For example: Hire a part-time developer for 6 months and run a paid trial with 10 clinics." value={form.spend} onChange={(e) => set("spend", e.target.value)} autoFocus />
               </label>
               <div>
-                <span className="text-sm font-medium text-ink-600">Roughly how much do you need?</span>
+                <span className="text-sm font-medium text-ink-600">Roughly how much funding do you need?</span>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {ASKS.map((a) => (
                     <button key={a} type="button" onClick={() => set("ask", a)} className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition ${form.ask === a ? "border-ink bg-ink text-white" : "border-ink-100 bg-white text-ink-600 hover:border-ink-200"}`}>
@@ -513,7 +517,7 @@ export function GapQuestions({ initial, gaps, foundSomething, onDone, onBack }: 
           {gap === "status" && (
             <div className="mt-3 space-y-5">
               <fieldset>
-                <legend className="font-display text-[22px] font-semibold tracking-tight">How is the business set up today?</legend>
+                <legend className="font-display text-[22px] font-semibold tracking-tight">How is your business registered today?</legend>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   {STATUSES.map((s) => (
                     <OptionCard key={s.id} active={form.status === s.id} onClick={() => set("status", s.id)} label={s.label} hint={s.hint} />
@@ -521,20 +525,20 @@ export function GapQuestions({ initial, gaps, foundSomething, onDone, onBack }: 
                 </div>
               </fieldset>
               <label className="block">
-                <span className="text-sm font-medium text-ink-600">Where are you based?</span>
-                <input className="input mt-1.5" value={form.location} onChange={(e) => set("location", e.target.value)} placeholder="Manchester, UK" />
+                <span className="text-sm font-medium text-ink-600">Which town and country are you based in?</span>
+                <SpeakInput className="input" wrap="mt-1.5" value={form.location} onChange={(e) => set("location", e.target.value)} placeholder="Manchester, UK" />
               </label>
               <label className="block">
-                <span className="text-sm font-medium text-ink-600">Would you move country for the right funding? <span className="text-ink-400">(optional)</span></span>
-                <input className="input mt-1.5" value={form.moveTo ?? ""} onChange={(e) => set("moveTo", e.target.value)} placeholder="No, anywhere, or where: e.g. Portugal, Latin America" />
-                <span className="mt-1 block text-xs text-ink-400">Some governments give founders from abroad equity-free money and a visa to build there.</span>
+                <span className="text-sm font-medium text-ink-600">Would you move to another country to get funding? <span className="text-ink-400">(optional)</span></span>
+                <SpeakInput className="input" wrap="mt-1.5" value={form.moveTo ?? ""} onChange={(e) => set("moveTo", e.target.value)} placeholder="For example: no, anywhere, or Portugal" />
+                <span className="mt-1 block text-xs text-ink-400">Some governments give founders from abroad a grant and a visa to build their business there. Say yes and I&apos;ll include those.</span>
               </label>
             </div>
           )}
 
           <PartnerNote className="mt-7" animate={false}>
             {gap === "building" && buildingTake(form.building)}
-            {gap === "stage" && (form.stage ? STAGE_TAKE[form.stage] : "Be honest here. The plan is only as good as this answer.")}
+            {gap === "stage" && (form.stage ? STAGE_TAKE[form.stage] : "Pick the closest one. Some funders only back new ideas and others only back businesses with sales, so this decides which ones I show you.")}
             {gap === "spend" && spendTake(form.spend, form.ask)}
             {gap === "status" && (form.status ? STATUS_TAKE[form.status] : "This decides which grants, tax reliefs and investors are open to you. If you're not sure, pick the closest.")}
           </PartnerNote>
@@ -547,7 +551,7 @@ export function GapQuestions({ initial, gaps, foundSomething, onDone, onBack }: 
           {idx < total - 1 ? (
             <button className="btn-primary" disabled={!canNext} onClick={() => setIdx(idx + 1)}>Next</button>
           ) : (
-            <button className="btn-accent" disabled={!canNext} onClick={() => onDone(form)}>Show my route</button>
+            <button className="btn-accent" disabled={!canNext} onClick={() => onDone(form)}>Show my funding plan</button>
           )}
         </div>
       </div>

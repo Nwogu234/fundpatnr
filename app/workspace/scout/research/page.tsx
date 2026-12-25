@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Thinking, usePartner } from "@/components/partner";
 import { ChanceChip, StoryFields, useResearchList } from "@/components/research";
+import { SpeakArea } from "@/components/SpeakField";
 import { EmptyState, Loading, PageHeader } from "@/components/ui";
 import { isApplication } from "@/lib/reach";
 import { applicationKey, bestToResearch, EMPTY_FACTS, factsVersion, hasStory, MAX_REWORKS, RESEARCH_LIMITS, researchHref, type Finding, type FindingTopic, type FunderPlan, type Research, type ResearchStatus } from "@/lib/research";
@@ -64,14 +65,14 @@ function Shortlist({ onOpen }: { onOpen: (key: string) => void }) {
   // Free founders only see the names of their unlocked matches, so only those are listed.
   const best = bestToResearch(isPro ? ws.targets : ws.targets.slice(0, 3));
   const rows = [
-    ...best.map((t) => ({ key: t.id, name: t.name, sub: `${isApplication(t) ? "Grant or programme" : "Investor"} · ${t.match ?? 0}% fit` })),
+    ...best.map((t) => ({ key: t.id, name: t.name, sub: `${isApplication(t) ? "Grant or programme" : "Investor"} · ${t.match ?? 0}% match` })),
     ...list.filter((r) => !best.some((t) => t.id === r.key)).map((r) => ({ key: r.key, name: r.name, sub: r.form ? "Grant or programme" : "Investor" })),
   ];
   return (
     <div>
-      <Link href="/workspace/scout" className="btn-link mb-4 text-ink-600">← Back to your matches</Link>
+      <Link href="/workspace/scout" className="btn-link mb-4 text-ink-600">← Funding matches</Link>
       <PageHeader eyebrow="Research" title="Research a funder before you apply">
-        These are the funders that fit your business best, with grants first. Pick one and I&apos;ll read about that funder online, then tell you who they&apos;ve funded, how they choose, how to contact them, and what to put in your application or pitch deck.
+        These are your best funding matches, with grants first. Pick one and I&apos;ll read about that funder online, then tell you who they&apos;ve funded, how they choose, how to contact them, and what to put in your application or pitch deck.
         <span className="mt-2 block text-sm text-ink-400">
           {isPro ? (loaded ? `You have ${left} of ${cap} funder researches left this month.` : "") : `Part of Pro: up to ${RESEARCH_LIMITS.pro} funders a month.`}
         </span>
@@ -79,8 +80,8 @@ function Shortlist({ onOpen }: { onOpen: (key: string) => void }) {
       {rows.length === 0 ? (
         <EmptyState
           title="No strong matches to research yet"
-          body="I only suggest researching funders that fit your business at 50% or more, and I haven't found one yet. Search for more matches, or start an application for a grant you already know about and research it from there."
-          action={<Link href="/workspace/scout" className="btn-primary">Back to your matches</Link>}
+          body="I only suggest researching funders that are at least a 50% match for your business, and I haven't found one yet. Search for more matches, or start an application for a grant you already know about and research it from there."
+          action={<Link href="/workspace/scout" className="btn-primary">Back to Funding matches</Link>}
         />
       ) : (
         <ul className="space-y-3">
@@ -465,7 +466,7 @@ function StoryGaps({ gaps }: { gaps: FunderPlan["storyGaps"] }) {
               <span className="font-medium text-ink">{g.ask}</span>
               <span className="mt-0.5 block text-sm text-ink-600">{g.why}</span>
               {g.example && <span className="mt-1 block text-sm text-ink-400">For example: &ldquo;{g.example}&rdquo;</span>}
-              <textarea className="input mt-2 text-sm leading-relaxed" rows={3} maxLength={1500} disabled={saved.includes(i)} value={answers[i] ?? ""} onChange={(e) => setAnswers((a) => ({ ...a, [i]: e.target.value }))} />
+              <SpeakArea wrap="mt-2" className="input text-sm leading-relaxed" rows={3} maxLength={1500} disabled={saved.includes(i)} value={answers[i] ?? ""} onChange={(e) => setAnswers((a) => ({ ...a, [i]: e.target.value }))} />
             </label>
             <button className="btn-ghost mt-2 !px-3 !py-1.5 text-xs" disabled={saved.includes(i) || !(answers[i] ?? "").trim()} onClick={() => save(i)}>{saved.includes(i) ? "Saved" : "Save"}</button>
           </div>

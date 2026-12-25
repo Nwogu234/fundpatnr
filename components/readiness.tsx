@@ -9,7 +9,7 @@ import { useWorkspace } from "@/lib/store";
 import type { HelpDraft } from "@/lib/types";
 
 /**
- * The readiness path. Like an SEO audit: no step guarantees money, but each one is
+ * The "What funders check" list. Like an SEO audit: no step guarantees money, but each one is
  * something backers check. Steps tick themselves from what FundPatnr already knows,
  * and "Help me" does the work where FundPatnr can.
  */
@@ -28,20 +28,20 @@ export function ReadinessPath() {
   const mark = (s: ReadinessStep, done: boolean, el?: Element | null) => {
     update((w) => ({ ...w, checklistOverrides: { ...w.checklistOverrides, [s.id]: done } }));
     if (!done) {
-      say("Moved back. Better to be honest now than caught out in a meeting.");
+      say("Marked as not done. It's back on your list.");
       return;
     }
     const left = now.filter((x) => !x.done && x.id !== s.id).length;
-    celebrate(left === 0 ? "That's every box for this stage. Let's find who fits." : `Nice. ${left} to go for this stage.`, el, left === 0);
+    celebrate(left === 0 ? "You've done everything on the list for this stage. Next, open Funding matches." : `Done. ${left} left on your list for this stage.`, el, left === 0);
   };
 
   return (
     <section className="mt-12">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div className="max-w-2xl">
-          <h2 className="font-display text-[28px] font-semibold tracking-tight">Your readiness path</h2>
+          <h2 className="font-display text-[28px] font-semibold tracking-tight">What funders check before they say yes</h2>
           <p className="mt-1.5 text-[15px] leading-relaxed text-ink-400">
-            Nobody can promise funding. But these are the things backers check, and each one you do raises your odds. I tick them off as I spot them.
+            Work through this list to improve your chances. I&apos;ve ticked the ones your profile already covers. Nobody can promise you funding, but these are the things investors and grant assessors look at.
           </p>
         </div>
         <div className="text-right">
@@ -49,7 +49,7 @@ export function ReadinessPath() {
             {doneCount}
             <span className="text-ink-300"> / {now.length}</span>
           </p>
-          <p className="text-sm text-ink-400">in place for this stage</p>
+          <p className="text-sm text-ink-400">done for this stage</p>
         </div>
       </div>
 
@@ -76,7 +76,7 @@ export function ReadinessPath() {
       {next && (
         <div className="card anim-rise mb-8 overflow-hidden border-mint/40">
           <div className="flex flex-wrap items-center justify-between gap-3 bg-mint-50 px-5 py-3">
-            <p className="text-[13px] font-medium text-mint-700">Your next best move · {next.time}</p>
+            <p className="text-[13px] font-medium text-mint-700">Do this next · {next.time}</p>
           </div>
           <StepBody step={next} expanded onMark={mark} />
         </div>
@@ -104,7 +104,7 @@ export function ReadinessPath() {
         {later.length > 0 && (
           <div>
             <h3 className="font-semibold text-ink">Once your company is registered</h3>
-            <p className="text-sm text-ink-400">These open up after the company step. No need to think about them yet.</p>
+            <p className="text-sm text-ink-400">You can only do these after you register a company, so leave them for now.</p>
             <ul className="mt-3 space-y-2 opacity-70">
               {later.map((s) => (
                 <li key={s.id}>
@@ -127,7 +127,7 @@ function StepRow({ step, expanded, onToggle, onMark }: { step: ReadinessStep; ex
         <button type="button" className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left" onClick={onToggle} aria-expanded={expanded}>
           <span className="min-w-0">
             <span className={`block text-[15px] font-medium ${step.done ? "text-ink-400" : "text-ink"}`}>{step.label}</span>
-            {step.done && step.basis === "found" && <span className="text-xs text-mint-700">Spotted from your profile</span>}
+            {step.done && step.basis === "found" && <span className="text-xs text-mint-700">Already in your profile</span>}
             {!step.done && <span className="text-xs text-ink-400">{step.time}</span>}
           </span>
           <svg viewBox="0 0 20 20" className={`h-4 w-4 shrink-0 text-ink-300 transition-transform ${expanded ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="m5 8 5 5 5-5" /></svg>
@@ -149,7 +149,7 @@ function StepBody({ step, expanded = false, onMark }: { step: ReadinessStep; exp
       )}
       <div className="grid gap-5 md:grid-cols-2">
         <div>
-          <p className="label">Why backers care</p>
+          <p className="label">Why funders check this</p>
           <p className="mt-1.5 text-[15px] leading-relaxed text-ink-600">{step.why}</p>
         </div>
         <div>

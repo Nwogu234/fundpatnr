@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePartner } from "@/components/partner";
 import { useResearchList } from "@/components/research";
 import { CopyButton, EmptyState, HowItWorks, Loading, PageHeader } from "@/components/ui";
+import { SpeakArea, SpeakInput } from "@/components/SpeakField";
 import { contactUrl, EMAIL_RE, reachOf, splitOutreach } from "@/lib/reach";
 import { researchHref } from "@/lib/research";
 import { useWorkspace } from "@/lib/store";
@@ -13,13 +14,13 @@ import { draftMessage } from "@/lib/write-to";
 import type { OutreachItem, OutreachReply, OutreachStatus, ReplyLabel, Target } from "@/lib/types";
 
 const REPLY_LABEL: Record<ReplyLabel, string> = {
-  interested: "Interested",
-  meeting: "Wants to meet",
-  question: "Has a question",
+  interested: "Interested in your business",
+  meeting: "Wants a meeting",
+  question: "Asked you a question",
   not_now: "Not now",
-  pass: "Passed",
+  pass: "Said no",
   opt_out: "Asked not to be contacted",
-  auto_reply: "Auto-reply",
+  auto_reply: "Automatic reply",
   other: "Replied",
 };
 
@@ -40,8 +41,8 @@ function checks(o: OutreachItem) {
   const gaps = unfilled(`${o.subject}\n${o.body}`);
   const problems: string[] = [];
   if (reachOf(o) === "email" && !EMAIL_RE.test(o.contact.trim())) problems.push("add their email address");
-  if (gaps.length) problems.push(`fill ${gaps.length} gap${gaps.length > 1 ? "s" : ""}`);
-  if (o.body.trim().length < 40) problems.push("write a bit more");
+  if (gaps.length) problems.push(`fill in ${gaps.length} missing detail${gaps.length > 1 ? "s" : ""}`);
+  if (o.body.trim().length < 40) problems.push("make the message longer");
   return { ready: problems.length === 0, problems, gaps };
 }
 
@@ -50,10 +51,10 @@ const daysSince = (o: OutreachItem) => Math.max(0, Math.floor((Date.now() - new 
 const ago = (n: number) => (n === 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`);
 
 const GROUPS: { id: Group; title: string; hint: string }[] = [
-  { id: "replied", title: "They replied", hint: "Answer these first, from your own inbox." },
-  { id: "todo", title: "Your turn", hint: "Check each message, then send it." },
-  { id: "waiting", title: "Waiting to hear back", hint: "Nothing to do yet, unless I say so." },
-  { id: "closed", title: "Closed", hint: "They said no. That's useful too: it frees you up for the next one." },
+  { id: "replied", title: "Investors who replied", hint: "Answer these first, from your own email." },
+  { id: "todo", title: "Messages to send", hint: "Check each message, then send it from your own email." },
+  { id: "waiting", title: "Sent, no reply yet", hint: "I'll tell you when it's time to follow up." },
+  { id: "closed", title: "Investors who said no", hint: "Nothing more to do with these." },
 ];
 
 export default function OutreachPage() {
@@ -81,15 +82,15 @@ export default function OutreachPage() {
   const readyToSend = todo.filter((o) => o.status === "Draft" && checks(o).ready).length;
   const note =
     replied > 0
-      ? <>{replied === 1 ? "Someone has" : `${replied} people have`} replied. Answer within a day and suggest two times to talk.</>
+      ? <>{replied === 1 ? "One investor has" : `${replied} investors have`} replied to your message. Answer within a day and suggest two times for a call.</>
       : readyToSend > 0
-        ? <>{readyToSend === 1 ? "One message is" : `${readyToSend} messages are`} ready. Read {readyToSend === 1 ? "it" : "each one"} out loud once, then send.</>
+        ? <>{readyToSend === 1 ? "One message is" : `${readyToSend} messages are`} ready to send. Read {readyToSend === 1 ? "it" : "each one"} first, then send {readyToSend === 1 ? "it" : "them"} from your own email.</>
         : todo.length > 0
-          ? <>Your messages have a few [brackets] for things only you know, like a real number. Open one, fill them in, and it&apos;s ready to send.</>
+          ? <>Your messages have missing details, shown in [square brackets], that only you know, like how many customers you have. Open a message and fill them in. Then you can send it.</>
           : nudges > 0
-            ? <>{nudges === 1 ? "One person hasn't" : `${nudges} people haven't`} answered in a week. One polite follow-up is normal.</>
+            ? <>{nudges === 1 ? "One investor hasn't" : `${nudges} investors haven't`} answered your message in a week. Send {nudges === 1 ? "them" : "each of them"} one short follow-up.</>
             : people.length > 0
-              ? <>Nothing for you to do here right now. While you wait, write to someone else from <Link href="/workspace/scout" className="underline underline-offset-2">Who fits</Link>.</>
+              ? <>You have no messages to send or answer today. To write to another investor, choose one in <Link href="/workspace/scout" className="underline underline-offset-2">Funding matches</Link>.</>
               : null;
 
   const patch = (id: string, p: Partial<OutreachItem>) =>
@@ -113,8 +114,8 @@ export default function OutreachPage() {
       patch(o.id, { body: data.item?.body ?? o.body, status: "Queued", lastError: undefined });
       say(
         data.tracked
-          ? "It's open in your email. Press Send there. I'll see the hidden copy arrive and mark it as sent."
-          : "It's open in your email. Press Send there, then come back and tell me it's gone.",
+          ? "Your message is open in your email. Press Send there. I'll get a hidden copy and mark the message as sent."
+          : "Your message is open in your email. Press Send there, then come back here and press Yes, I sent it.",
       );
     } catch (e) {
       tab?.close();
@@ -126,10 +127,10 @@ export default function OutreachPage() {
 
   async function log(o: OutreachItem, action: "reply" | "sent", text = "") {
     const done = (item: OutreachItem) => {
-      if (action === "sent") return celebrate(`Sent to ${item.targetName}. Give it a week before you follow up.`);
+      if (action === "sent") return celebrate(`Message to ${item.targetName} marked as sent. If they don't reply in a week, send one follow-up.`);
       const r = item.reply;
       if (r?.label === "opt_out") say(`${o.targetName} asked not to be contacted. I've noted it, so I won't prepare another email to them.`);
-      else if (r?.label === "pass") say(`${o.targetName} passed. It happens to everyone. On to the next one.`);
+      else if (r?.label === "pass") say(`${o.targetName} said no. Next, write to another investor from Funding matches.`);
       else celebrate(r?.nextStep ? `${o.targetName} replied. ${r.nextStep}` : `${o.targetName} replied. Answer within a day.`, null, true);
     };
     // A draft's latest edits may not be saved on the server yet, so keep this browser's copy.
@@ -158,33 +159,33 @@ export default function OutreachPage() {
         eyebrow="Outreach"
         title="Message investors"
         note={note}
-        actions={people.length > 0 && <Link href="/workspace/scout" className="btn-ghost">Add someone</Link>}
+        actions={people.length > 0 && <Link href="/workspace/scout" className="btn-ghost">Choose another investor</Link>}
       >
-        For investors: angels, funds and networks. I write the first message, you send it from your own email, and this page shows who to chase and who replied. FundPatnr never sends anything for you.
+        Investors are people and funds who give your business money in return for shares. I write a first message to each investor you choose. You send it from your own email. This page then shows who replied and who to follow up. FundPatnr never sends a message for you.
       </PageHeader>
 
       <HowItWorks
         open={!people.some((o) => groupOf(o) !== "todo")}
         steps={[
-          { title: "I write the message", body: "Pick someone in Who fits. I draft a short note on why them, and mark the gaps only you can fill." },
-          { title: "You send it", body: "It opens in your own Gmail or Outlook, already filled in. If they don't list an email, I point you to their website or LinkedIn." },
-          { title: "They reply to you", body: "Answers land in your normal inbox. Tell me what they said here and I'll track it and suggest your next step." },
+          { title: "I write the message", body: "Choose an investor in Funding matches. I write a short message saying why you're contacting them, and mark any details only you can fill in." },
+          { title: "You send the message", body: "The message opens in your own Gmail or Outlook, already filled in, and you press Send. If the investor doesn't list an email address, I show you their website or LinkedIn instead." },
+          { title: "The investor replies to you", body: "Replies arrive in your normal email inbox. Paste a reply here and I'll tell you what to do next." },
         ]}
-        expect="The goal is a short call, not money straight away. Many people won't answer, and that's normal. A good call leads to your pitch, and a good pitch can lead to an offer."
+        expect="You are asking each investor for a short call, not for money yet. Many investors won't answer. If a call goes well, they'll ask to see your pitch, and after that they may offer to invest."
       />
 
       {forms.length > 0 && (
         <p className="mb-8 rounded-xl bg-mint-50 px-4 py-3 text-sm text-mint-700">
           {forms.length === 1 ? "The grant or programme you saved is" : `The ${forms.length} grants and programmes you saved are`} now in{" "}
-          <Link href="/workspace/apply" className="font-medium underline underline-offset-2">Apply</Link>, with your drafts. Those need a form, not a message.
+          <Link href="/workspace/apply" className="font-medium underline underline-offset-2">Apply</Link>, with your drafts. You get that money by filling in a form, not by sending a message.
         </p>
       )}
 
       {people.length === 0 ? (
         <EmptyState
-          title="Nobody to write to yet"
-          body="Open Who fits, choose an investor and tap Write to them. Their message will be waiting here for you to check and send."
-          action={<Link href="/workspace/scout" className="btn-primary">See who fits</Link>}
+          title="You haven't chosen any investors yet"
+          body="Open Funding matches, choose an investor and tap Write to them. I'll write the message, and it will be on this page for you to check and send."
+          action={<Link href="/workspace/scout" className="btn-primary">See my funding matches</Link>}
         />
       ) : (
         <div className="space-y-10">
@@ -212,7 +213,7 @@ export default function OutreachPage() {
                       onLog={(action, text) => void log(o, action, text)}
                       onRemove={() => {
                         update((w) => ({ ...w, outreach: w.outreach.filter((x) => x.id !== o.id) }));
-                        say("Removed. You can write to them again from Who fits.");
+                        say("Message deleted. You can write to this investor again from Funding matches.");
                       }}
                     />
                   ))}
@@ -226,7 +227,7 @@ export default function OutreachPage() {
       {replyAddr && people.some((o) => groupOf(o) !== "todo") && (
         <div className="mt-10 flex flex-wrap items-center gap-2 rounded-xl border border-ink-100 bg-white px-4 py-3 text-sm text-ink-600">
           <span>
-            Quicker than pasting: forward any reply to <strong className="break-all font-medium text-ink">{replyAddr}</strong> and I&apos;ll sort it for you.
+            You can also forward an investor's reply to <strong className="break-all font-medium text-ink">{replyAddr}</strong> from your email. I&apos;ll add it to this page and tell you what to do next.
           </span>
           <CopyButton text={replyAddr} label="Copy address" />
         </div>
@@ -238,17 +239,17 @@ export default function OutreachPage() {
 /** One line on where this message stands, and the one thing to do about it. */
 function statusOf(o: OutreachItem): { line: string; cta: string; urgent: boolean } {
   const group = groupOf(o);
-  if (group === "replied") return { line: o.reply ? REPLY_LABEL[o.reply.label] : "Replied", cta: "See next step", urgent: true };
-  if (group === "closed") return { line: o.reply ? REPLY_LABEL[o.reply.label] : "Closed", cta: "Open", urgent: false };
+  if (group === "replied") return { line: o.reply ? REPLY_LABEL[o.reply.label] : "Replied", cta: "See what to do next", urgent: true };
+  if (group === "closed") return { line: o.reply ? REPLY_LABEL[o.reply.label] : "Said no", cta: "Open message", urgent: false };
   if (group === "waiting") {
     const n = daysSince(o);
     return n >= FOLLOW_UP_DAYS
-      ? { line: `Sent ${ago(n)}, no reply yet`, cta: "Follow up", urgent: true }
-      : { line: `Sent ${ago(n)}. Follow up in ${FOLLOW_UP_DAYS - n} day${FOLLOW_UP_DAYS - n === 1 ? "" : "s"} if it's quiet`, cta: "They replied", urgent: false };
+      ? { line: `Sent ${ago(n)}, no reply yet`, cta: "Send a follow-up", urgent: true }
+      : { line: `Sent ${ago(n)}. Follow up in ${FOLLOW_UP_DAYS - n} day${FOLLOW_UP_DAYS - n === 1 ? "" : "s"} if they don't reply`, cta: "Add their reply", urgent: false };
   }
-  if (o.status === "Queued") return { line: "Opened in your email. Did you press Send?", cta: "Yes or no", urgent: true };
+  if (o.status === "Queued") return { line: "The message opened in your email. Did you send it?", cta: "Say if you sent it", urgent: true };
   const c = checks(o);
-  return c.ready ? { line: "Ready to send", cta: "Check and send", urgent: true } : { line: `Before you send: ${c.problems.join(", ")}`, cta: "Finish it", urgent: true };
+  return c.ready ? { line: "Ready to send", cta: "Check and send", urgent: true } : { line: `Before you send: ${c.problems.join(", ")}`, cta: "Finish this message", urgent: true };
 }
 
 function MessageCard({ o, target, open, busy, tracked, onToggle, onPatch, onSend, onLog, onRemove }: {
@@ -266,7 +267,7 @@ function MessageCard({ o, target, open, busy, tracked, onToggle, onPatch, onSend
           <p className={`mt-0.5 text-sm ${s.urgent ? "text-ink-600" : "text-ink-400"}`}>{s.line}</p>
         </div>
         <button className={`${!open && s.urgent ? "btn-primary" : "btn-ghost"} shrink-0 !py-2 text-[13px]`} onClick={onToggle} aria-expanded={open}>
-          {open ? "Close" : s.cta}
+          {open ? "Close message" : s.cta}
         </button>
       </div>
 
@@ -279,11 +280,11 @@ function MessageCard({ o, target, open, busy, tracked, onToggle, onPatch, onSend
           {o.status === "Queued" && (
             <div>
               <p className="text-[15px] text-ink-600">
-                {tracked ? "If you pressed Send, this moves to Waiting by itself soon after. If it doesn't, tell me:" : "Your email opened with the message filled in. Did it go?"}
+                {tracked ? "If you pressed Send, this message moves to \"Sent, no reply yet\" within a few minutes. If it doesn't move, tell me here:" : "Your email opened with the message filled in. Did you send it?"}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button className="btn-primary !py-2 text-[13px]" disabled={busy} onClick={() => onLog("sent")}>Yes, I sent it</button>
-                <button className="btn-ghost !py-2 text-[13px]" onClick={() => onPatch({ status: "Draft" })}>No, back to the message</button>
+                <button className="btn-ghost !py-2 text-[13px]" onClick={() => onPatch({ status: "Draft" })}>No, go back to the message</button>
               </div>
             </div>
           )}
@@ -299,9 +300,9 @@ function MessageCard({ o, target, open, busy, tracked, onToggle, onPatch, onSend
           )}
 
           <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 border-t border-ink-100 pt-4 text-xs text-ink-400">
-            {(target?.sourceUrl) && <a href={target.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink">Where I found them ↗</a>}
-            {group === "waiting" && <button className="underline underline-offset-2 hover:text-ink" onClick={() => onPatch({ status: "Draft" })}>I haven&apos;t sent this</button>}
-            <button className="underline underline-offset-2 hover:text-ink" onClick={() => confirm(`Remove ${o.targetName}? This message will be deleted.`) && onRemove()}>Remove</button>
+            {(target?.sourceUrl) && <a href={target.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink">See where I found this investor ↗</a>}
+            {group === "waiting" && <button className="underline underline-offset-2 hover:text-ink" onClick={() => onPatch({ status: "Draft" })}>I haven&apos;t sent this message</button>}
+            <button className="underline underline-offset-2 hover:text-ink" onClick={() => confirm(`Delete your message to ${o.targetName}?`) && onRemove()}>Delete this message</button>
           </div>
         </div>
       )}
@@ -344,7 +345,7 @@ function Composer({ o, target, busy, tracked, onPatch, onSend, onSent }: { o: Ou
   }
 
   function rewrite() {
-    if (!confirm("Swap this memo for a short first message? The memo will be replaced.")) return;
+    if (!confirm("Replace this long message with a short one? The long message will be deleted.")) return;
     const t = target ?? ({ name: o.targetName, org: o.targetOrg, kind: o.kind, channel: o.channel, contact: o.contact } as Target);
     onPatch(draftForTarget(ws.intake, ws.briefing, t));
   }
@@ -375,8 +376,8 @@ function Composer({ o, target, busy, tracked, onPatch, onSend, onSent }: { o: Ou
       )}
       {oldMemo && (
         <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          This one was written as a one-page memo, which is long for a first message.{" "}
-          <button className="font-medium underline underline-offset-2" onClick={rewrite}>Swap it for a short message</button>
+          This message is a full page long, which is too long for a first message.{" "}
+          <button className="font-medium underline underline-offset-2" onClick={rewrite}>Replace it with a short message</button>
         </p>
       )}
       <div className="mt-4 space-y-3">
@@ -389,17 +390,17 @@ function Composer({ o, target, busy, tracked, onPatch, onSend, onSent }: { o: Ou
         {!linkedinNote && (
           <label className="block text-sm">
             <span className="font-medium">Subject</span>
-            <input ref={subjectRef} className="input mt-1.5 text-sm" value={o.subject} onChange={(e) => onPatch({ subject: e.target.value })} />
+            <SpeakInput ref={subjectRef} className="input text-sm" wrap="mt-1.5" value={o.subject} onChange={(e) => onPatch({ subject: e.target.value })} />
           </label>
         )}
         <label className="block text-sm">
           <span className="font-medium">Message</span>
-          <textarea ref={bodyRef} className="input mt-1.5 min-h-[260px] text-sm leading-relaxed" value={o.body} onChange={(e) => onPatch({ body: e.target.value })} />
+          <SpeakArea ref={bodyRef} className="input min-h-[260px] text-sm leading-relaxed" wrap="mt-1.5" value={o.body} onChange={(e) => onPatch({ body: e.target.value })} />
         </label>
       </div>
       {c.gaps.length > 0 && (
         <div className="mt-3 rounded-xl bg-mint-50 p-3 text-sm">
-          <p className="font-medium text-mint-700">Only you know {c.gaps.length === 1 ? "this" : "these"}. Tap one to jump to it, then type over it.</p>
+          <p className="font-medium text-mint-700">{c.gaps.length === 1 ? "One detail is" : `${c.gaps.length} details are`} missing from your message. Tap {c.gaps.length === 1 ? "it" : "one"} below to find it in the message, then type the real detail over it.</p>
           <div className="mt-2 flex flex-wrap gap-2">
             {c.gaps.map((g) => (
               <button key={g} className="rounded-lg bg-white px-2.5 py-1.5 text-left text-[13px] text-ink-600 ring-1 ring-ink-100 hover:text-ink" onClick={() => showGap(g)}>{g}</button>
@@ -408,37 +409,37 @@ function Composer({ o, target, busy, tracked, onPatch, onSend, onSent }: { o: Ou
         </div>
       )}
 
-      <div className="mt-8"><StepTitle n={2}>Send it yourself</StepTitle></div>
-      {!c.ready && <p className="mt-3 text-sm font-medium text-amber-800">First: {c.problems.join(", ")}.</p>}
+      <div className="mt-8"><StepTitle n={2}>Send the message from your own email or account</StepTitle></div>
+      {!c.ready && <p className="mt-3 text-sm font-medium text-amber-800">Before you can send: {c.problems.join(", ")}.</p>}
 
       {reach === "email" ? (
         <div className="mt-3">
           <div className="flex flex-wrap gap-2">
             <button className="btn-primary !py-2 text-[13px]" disabled={!c.ready || busy} onClick={() => onSend("gmail")}>Open in Gmail</button>
             <button className="btn-ghost !py-2 text-[13px]" disabled={!c.ready || busy} onClick={() => onSend("outlook")}>Open in Outlook</button>
-            <button className="btn-ghost !py-2 text-[13px]" disabled={!c.ready || busy} onClick={() => onSend("mailto")}>Another email app</button>
+            <button className="btn-ghost !py-2 text-[13px]" disabled={!c.ready || busy} onClick={() => onSend("mailto")}>Open in another email app</button>
           </div>
           <p className="mt-3 max-w-2xl text-sm text-ink-400">
-            It opens filled in, from your own address. Nothing goes until you press Send there.{" "}
-            {tracked && "You'll see a FundPatnr address in the Bcc line: leave it in and I'll know it went. The person you're writing to can't see it. "}
-            I add one line at the end so they can say no thanks.
+            The message opens in your email, already filled in. It isn&apos;t sent until you press Send there.{" "}
+            {tracked && "You'll see a FundPatnr address in the Bcc line: leave it there so I can mark the message as sent. The investor can't see it. "}
+            I add one line at the end telling the investor how to ask for no more emails.
           </p>
         </div>
       ) : (
         <div className="mt-3 space-y-4 text-sm">
           <p className="max-w-2xl text-[15px] text-ink-600">
             {reach === "linkedin"
-              ? "Copy the message, open their LinkedIn, and paste it into a connection request."
+              ? "Copy the message, open this investor's LinkedIn page, and paste the message into a connection request."
               : reach === "website"
-                ? "I don't have an email address for them. Copy the message, open their website, and look for a contact or pitch page to paste it into."
-                : "I don't have a direct contact for them. Copy the message, then look them up on LinkedIn, or ask someone you both know for an introduction."}
+                ? "I don't have an email address for this investor. Copy the message, open their website, and paste it into their contact form."
+                : "I don't have an email address or website for this investor. Copy the message, then find them on LinkedIn and paste it there."}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <CopyButton text={linkedinNote || reach === "linkedin" ? o.body : `${o.subject}\n\n${o.body}`} label="Copy message" className={c.ready ? "btn-primary" : "btn-ghost"} />
             {reach === "linkedin" && url && <a className="btn-ghost !px-3 !py-1.5 text-xs" href={url} target="_blank" rel="noopener noreferrer">Open their LinkedIn ↗</a>}
             {reach === "website" && site && <a className="btn-ghost !px-3 !py-1.5 text-xs" href={site} target="_blank" rel="noopener noreferrer">Open their website ↗</a>}
             {reach === "none" && <a className="btn-ghost !px-3 !py-1.5 text-xs" href={`https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent(o.targetName)}`} target="_blank" rel="noopener noreferrer">Search LinkedIn ↗</a>}
-            <button className="btn-ghost !px-3 !py-1.5 text-xs" disabled={!c.ready} onClick={onSent}>I&apos;ve sent it</button>
+            <button className="btn-ghost !px-3 !py-1.5 text-xs" disabled={!c.ready} onClick={onSent}>I&apos;ve sent this message</button>
           </div>
           <form
             className="max-w-md"
@@ -454,10 +455,10 @@ function Composer({ o, target, busy, tracked, onPatch, onSend, onSent }: { o: Ou
                   <button type="button" className="font-medium underline underline-offset-2" onClick={() => onPatch({ contact: research.emails[0].email, channel: "Direct Cold Email" })}>Use it</button>
                 </span>
               )}
-              <span className="font-medium">Found an email address?</span>
+              <span className="font-medium">Do you have this investor&apos;s email address? Add it to send by email instead.</span>
               <span className="mt-1.5 flex gap-2">
                 <input className="input !py-2 text-sm" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@fund.com" />
-                <button className="btn-ghost shrink-0 !py-2 text-[13px]" disabled={!EMAIL_RE.test(email.trim())}>Use it</button>
+                <button className="btn-ghost shrink-0 !py-2 text-[13px]" disabled={!EMAIL_RE.test(email.trim())}>Use this address</button>
               </span>
             </label>
           </form>
@@ -478,18 +479,18 @@ function Waiting({ o, target, busy, onReply }: { o: OutreachItem; target?: Targe
       {due && (
         <div>
           <h3 className="font-display text-lg font-semibold">Send one follow-up</h3>
-          <p className="mt-1 text-sm text-ink-600">Reply on top of your first message, so they see both. Fill the bracket with something new. If this gets no answer either, leave it there and write to someone else.</p>
+          <p className="mt-1 text-sm text-ink-600">{o.targetName} hasn&apos;t answered in a week. In your email, open the message you sent, press Reply and paste this in. Replace the part in [square brackets] with news about your business. If they don&apos;t answer this one, don&apos;t write again.</p>
           <p className="mt-3 whitespace-pre-wrap rounded-xl border border-ink-100 bg-white p-4 text-sm leading-relaxed text-ink-600">{nudge}</p>
           <div className="mt-2"><CopyButton text={nudge} label="Copy follow-up" /></div>
         </div>
       )}
       <form onSubmit={(e) => { e.preventDefault(); onReply(text); }}>
         <label className="block">
-          <span className="font-display text-lg font-semibold">Did they reply?</span>
-          <span className="mt-1 block text-sm text-ink-600">Paste what they said and I&apos;ll tell you what to do next. You can also leave it blank and just mark it.</span>
-          <textarea className="input mt-3 min-h-[110px] text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder="Thanks for reaching out…" />
+          <span className="font-display text-lg font-semibold">Has {o.targetName} replied?</span>
+          <span className="mt-1 block text-sm text-ink-600">Paste their reply here and I&apos;ll tell you what to do next. You can leave the box empty if you only want to mark that they replied.</span>
+          <SpeakArea className="input min-h-[110px] text-sm" wrap="mt-3" value={text} onChange={(e) => setText(e.target.value)} placeholder="For example: Thanks for writing. Could you send your pitch deck?" />
         </label>
-        <button className="btn-primary mt-2 !py-2 text-[13px]" disabled={busy}>{busy ? "Reading it…" : "They replied"}</button>
+        <button className="btn-primary mt-2 !py-2 text-[13px]" disabled={busy}>{busy ? "Reading the reply…" : "Save their reply"}</button>
       </form>
     </div>
   );
@@ -501,11 +502,11 @@ function Replied({ reply, closed }: { reply?: OutreachReply; closed: boolean }) 
       {reply?.summary && <p className="text-ink-600"><strong className="font-medium text-ink">What they said:</strong> {reply.summary}</p>}
       <p className="mt-2 text-ink-600">
         <strong className="font-medium text-ink">What to do next:</strong>{" "}
-        {reply?.nextStep || (closed ? "Thank them, then move on to the next person." : "Answer from your own inbox within a day. Suggest two times for a 20-minute call.")}
+        {reply?.nextStep || (closed ? "Thank them, then write to another investor from Funding matches." : "Answer from your own email within a day. Suggest two times for a 20-minute call.")}
       </p>
       {!closed && (
         <p className="mt-2 text-ink-600">
-          If they want to see more, send your one-page summary or deck from your <Link href="/workspace/pitch" className="underline underline-offset-2">Pitch pack</Link>.
+          If they ask for more about your business, send your one-page summary or deck from your <Link href="/workspace/pitch" className="underline underline-offset-2">Pitch pack</Link>.
         </p>
       )}
     </div>

@@ -31,8 +31,8 @@ export function useWriteTo() {
     const people = splitOutreach(ws).people;
     if (people.some((o) => o.targetId === t.id)) return;
     const what = t.channel === "Warm Intro / LinkedIn" ? "a LinkedIn note" : "a first message";
-    if (people.length === 0) celebrate(<>First one in. I&apos;ve drafted {what} to {t.name}. It&apos;s waiting in Outreach.</>, el);
-    else say(<>Drafted {what} to {t.name}. It&apos;s in Outreach.</>);
+    if (people.length === 0) celebrate(<>I&apos;ve drafted your first message, to {t.name}. Open Outreach to read and send it.</>, el);
+    else say(<>I&apos;ve drafted {what} to {t.name}. Open Outreach to read and send it.</>);
     const now = new Date().toISOString();
     const item: OutreachItem = {
       id: `out-${t.id}-${Date.now().toString(36)}`,

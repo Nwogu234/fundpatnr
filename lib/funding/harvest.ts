@@ -104,9 +104,10 @@ async function linkKnownPage(q: Queryable, sourceId: number, url: string, ctx: H
  * Reads a page and saves what's on it. A page read in the last few days is not
  * read again; its records are linked to the founder instead.
  */
-export async function harvestPage(q: Queryable, url: string, ctx?: HarvestContext, rereadDays = 5): Promise<HarvestResult> {
+export async function harvestPage(q: Queryable, url: string, ctx?: HarvestContext, rereadDays = 5, reads = { provider: "claude_extract", cap: ctx ? EXTRACT_DAILY_CAP : BACKGROUND_EXTRACT_CAP }): Promise<HarvestResult> {
   const known = await q.query<{ id: number; content_hash: string | null; recent: boolean }>(
-    `select id, content_hash, fetched_at > now() - make_interval(days => $2) as recent from sources where url = $1`,
+    // Only a page that was read to the end has a content_hash, so a failed read is tried again.
+    `select id, content_hash, content_hash is not null and fetched_at > now() - make_interval(days => $2) as recent from sources where url = $1`,
     [url, rereadDays],
   );
   if (known.rows[0]?.recent) {
@@ -116,17 +117,17 @@ export async function harvestPage(q: Queryable, url: string, ctx?: HarvestContex
   const page = await readPage(q, url);
   if (!page) return { read: false, offers: 0, deals: 0, linked: 0 };
   const hash = createHash("sha256").update(page.text).digest("hex");
-  const sourceId = await upsertSource(q, { url, kind: "web", provider: page.via, httpStatus: 200, contentHash: hash });
+  const sourceId = await upsertSource(q, { url, kind: "web", provider: page.via, httpStatus: 200 });
   if (known.rows[0]?.content_hash === hash) {
     await q.query(`update programmes set last_verified_at = now(), next_check_due = now() + interval '14 days' where url = $1`, [url]);
     const linked = ctx ? await linkKnownPage(q, sourceId, url, ctx) : 0;
     return { read: true, offers: 0, deals: 0, linked };
   }
-  if (!(await takeProviderCall(q, "claude_extract", ctx ? EXTRACT_DAILY_CAP : BACKGROUND_EXTRACT_CAP))) throw new Error("daily Claude cap reached");
+  if (!(await takeProviderCall(q, reads.provider, reads.cap))) throw new Error("daily Claude cap reached");
   const found = await extractPage(url, page.text);
-  if (!found) throw new Error("extraction failed");
 
   let offers = 0;
+  let unsaved: string | null = null;
   let linked = 0;
   for (const o of found.offers.slice(0, 10)) {
     try {
@@ -134,10 +135,14 @@ export async function harvestPage(q: Queryable, url: string, ctx?: HarvestContex
       offers++;
       if (ctx) { await linkHit(q, ctx.workspaceId, o.kind === "programme" ? "programme" : "funder", id, ctx.lane, url); linked++; }
     } catch (e) {
-      console.error("saving an offer failed", (e as Error).message);
+      unsaved = (e as Error).message;
+      console.error("saving an offer failed", unsaved);
     }
   }
+  // Every offer failing to save is a fault on our side, not an empty page.
+  if (unsaved && !offers) throw new Error(`nothing on the page could be saved: ${unsaved}`);
   const investors = await saveDeals(q, found.deals, sourceId);
   if (ctx) for (const inv of investors) { await linkHit(q, ctx.workspaceId, "funder", inv.id, inv.reason, url); linked++; }
+  await upsertSource(q, { url, kind: "web", provider: page.via, httpStatus: 200, contentHash: hash });
   return { read: true, offers, deals: investors.length, linked };
 }

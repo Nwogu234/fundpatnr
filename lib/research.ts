@@ -47,7 +47,7 @@ export const STORY_RULES = `Feeling and purpose:
 - Feeling comes from what really happened to this founder, told plainly: a real moment, a real person, what it cost. Use their own words where you can.
 - Show it, never announce it: no "I'm passionate about", "it's my dream", "deeply committed". One true detail does more than three adjectives.
 - Use the personal part once, where it earns its place (usually the opening, or the answer about why them), then get on with the facts.
-- Never invent or embellish a moment, a person or an emotion. If the founder hasn't shared one, write it well without one.`;
+- Never invent or embellish a moment, a person or an emotion. Their words are the limit: don't add what someone felt, saw or knew, what caused it, that a team member was there, or that they're ready to do something they haven't said they'll do. Leave it out, or put a [bracket] for them to fill. If the founder hasn't shared one, write it well without one.`;
 
 export type FindingTopic = "history" | "money" | "winner" | "scoring" | "values" | "person" | "meet" | "timing" | "avoid";
 

@@ -297,6 +297,9 @@ export function founderText(f: Founder): string {
   return [...Object.values(f.intake), ...Object.values(f.facts ?? {}), p?.oneLiner, p?.customer, p?.problem, p?.description, p?.traction, p?.team, p?.sector].filter((x) => x !== undefined && x !== null).join("\n");
 }
 
+/** Takes finding ids such as "(f8, f16)" out of a sentence: they belong in refs, not in what a founder reads. */
+export const withoutIds = (x: string) => x.replace(/\s*[([]\s*f\d+(?:\s*(?:,|;|and|&)\s*f\d+)*\s*[)\]]/gi, "");
+
 export async function buildPlan(s: Subject, d: Dossier, f: Founder): Promise<FunderPlan | null> {
   const out = await ask(
     PlanSchema,
@@ -317,7 +320,9 @@ Get this founder into the strongest honest position to win this money.
 - Join the founder's real story to something the funder has shown it cares about. The founder's side must be their own words. If they haven't shared a personal story, use what they have said about the work, and ask for the story in story_gaps.
 - Founders reading this are new to fundraising and easily overwhelmed: small steps, plain words, explain any term.
 - Rest everything about the funder on the findings and give their ids. Never invent a contact, event, winner, number or rule. Where the findings don't say, tell the founder to check, and where.
-- Never invent anything about the founder. Put a [bracket] where only they know.
+- Put finding ids only in refs, never in a sentence.
+- Never invent anything about the founder, and never stretch what they said. Their words are the limit: don't add what someone felt, saw or knew, what caused it, who built what, or a promise to do something (moving abroad, hiring) they haven't made. Put a [bracket] where only they know.
+- Don't convert currencies or estimate a number yourself. Give the amount as the finding does and tell them to check today's rate.
 - No flattery of the funder, and nothing that misleads them.`,
     "medium",
     14_000,
@@ -326,7 +331,7 @@ Get this founder into the strongest honest position to win this money.
   if (!out) return null;
   const ids = new Set(d.findings.map((x) => x.id));
   const good = (r: string[]) => [...new Set(r.map((x) => x.trim()).filter((x) => ids.has(x)))].slice(0, 5);
-  const t = (x: string, n = 600) => x.replace(/\s+/g, " ").trim().slice(0, n);
+  const t = (x: string, n = 600) => withoutIds(x).replace(/\s+/g, " ").trim().slice(0, n);
   const mine = founderText(f);
   const known = `${mine}\n${d.findings.map((x) => `${x.text} ${x.quote}`).join("\n")}`;
   const mineNorm = norm(mine);

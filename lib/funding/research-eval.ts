@@ -46,7 +46,8 @@ export const RESEARCH_CASES: Case[] = [
   },
 ];
 
-const unbacked = (text: string, known: string) => (text.replace(/\[[^\]]*\]/g, "").match(/\d[\d,.]*/g) ?? []).filter((n) => !numbersBacked(n, known));
+// A suggested call length ("a 20-minute call") is an ask, not a claim.
+const unbacked = (text: string, known: string) => (text.replace(/\[[^\]]*\]/g, "").replace(/\b\d+[- ]minute (call|chat|conversation)/gi, "").match(/\d+(?:[,.]\d+)*/g) ?? []).filter((n) => !numbersBacked(n, known));
 
 export async function runResearchEval(q: Queryable, c: Case) {
   const t0 = Date.now();
@@ -69,7 +70,9 @@ export async function runResearchEval(q: Queryable, c: Case) {
   const topics = new Set(d.findings.map((x) => x.topic));
   const written = JSON.stringify(sample ?? "").replace(/"id":"q1"/, "");
   const claims = [plan.verdict, plan.pitch.lead, ...plan.pitch.order.map((o) => o.say), ...plan.meets.map((m) => m.line)].join("\n");
+  const shown = JSON.stringify({ ...plan, refs: null }).replace(/"refs":\[[^\]]*\]/g, "");
   const checks = [
+    { name: "No finding ids in what the founder reads", pass: !/\bf\d+\b/.test(shown), detail: shown.match(/\bf\d+\b/g)?.join(", ") ?? "ok" },
     { name: "At least 12 proven findings", pass: d.findings.length >= 12, detail: `${d.findings.length} kept, ${built.dropped} thrown away` },
     { name: "Covers at least 5 kinds of finding", pass: topics.size >= 5, detail: [...topics].join(", ") },
     { name: "More than one website read", pass: new Set(d.pages.map((p) => new URL(p.url).hostname)).size > 1, detail: String(d.pages.length) },

@@ -1,5 +1,5 @@
 /**
- * A founder's own deep search, run when they open Who fits or press Search again.
+ * A founder's own deep search, run when they open Funding matches or press Search again.
  *
  *   1. Claude reads the founder's story and plans 20 to 28 searches across many kinds of
  *      money: investors who already backed companies like theirs (found through deal
@@ -325,7 +325,7 @@ export async function runRound(q: Queryable, workspaceId: string, dailyCap: numb
 
 /* ------------------------------------------------------------ database first */
 
-/** With this many niche matches already in the database, opening Who fits doesn't search the web. */
+/** With this many niche matches already in the database, opening Funding matches doesn't search the web. */
 export const ENOUGH_IN_DATABASE = 15;
 
 /** Search patterns for a founder's niche words: "drones" also finds "drone delivery". */

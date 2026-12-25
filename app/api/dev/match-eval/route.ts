@@ -4,7 +4,7 @@ import { EVAL_PROFILES, runEval } from "@/lib/funding/match-eval";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 /**
  * Runs the matching test set for one founder profile (?p=drone-hire), or lists them.

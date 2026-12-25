@@ -484,4 +484,21 @@ create table if not exists funding_alerts (
   created_at      timestamptz not null default now(),
   unique (workspace_id, programme_id)
 );
+-- What a funder or programme says it stands for (vision, philosophy, way of working, beliefs, outcomes),
+-- each with the exact quote and page. Shared by every founder. An empty statements object means its pages didn't say.
+create table if not exists funder_values (
+  target_id     text primary key,                 -- 'programme-<id>' or 'funder-<id>'
+  statements    jsonb not null default '{}',      -- { vision: { says, quote, url }, ... }
+  pages         text[] not null default '{}',
+  read_at       timestamptz not null default now()
+);
+-- Claude's comparison of one founder's values with one funder's, so each pair is compared once.
+create table if not exists value_checks (
+  workspace_id  uuid not null references workspaces(id) on delete cascade,
+  target_id     text not null,
+  values_key    text not null,
+  dims          jsonb not null,
+  created_at    timestamptz not null default now(),
+  primary key (workspace_id, target_id)
+);
 `;

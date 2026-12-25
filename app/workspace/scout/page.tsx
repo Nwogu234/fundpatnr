@@ -5,9 +5,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CountUp } from "@/components/motion";
 import { Thinking, usePartner } from "@/components/partner";
 import { EmptyState, Loading, LockIcon, ModeBadge, PageHeader } from "@/components/ui";
+import { SharedValues, ValuesCard } from "@/components/values";
 import { formatGBP } from "@/lib/briefing";
 import { FREE_MATCH_LIMIT, useWorkspace } from "@/lib/store";
 import { draftForTarget } from "@/lib/templates";
+import { answeredValues } from "@/lib/values";
 import type { OutreachItem, Target, TargetKind } from "@/lib/types";
 
 const FILTERS: { id: "all" | TargetKind; label: string }[] = [
@@ -75,11 +77,11 @@ export default function ScoutPage() {
       const r = await fetch("/api/scout", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ workspaceId: ws.id, intake: ws.intake, primary: ws.briefing.primary, secondary: ws.briefing.secondary, fresh, more }),
+        body: JSON.stringify({ workspaceId: ws.id, intake: ws.intake, primary: ws.briefing.primary, secondary: ws.briefing.secondary, values: ws.founderValues, fresh, more }),
       });
       return { status: r.status, data: (await r.json().catch(() => ({}))) as ScoutResponse };
     },
-    [ws.briefing, ws.id, ws.intake],
+    [ws.briefing, ws.id, ws.intake, ws.founderValues],
   );
 
   const apply = useCallback(
@@ -236,6 +238,43 @@ export default function ScoutPage() {
     [isPro, openUpgrade, hunting, config.accounts, huntsLeft, say, celebrate, ws.intake, call, apply],
   );
 
+  // Once a search settles, compare what the founder stands for with what their best matches say.
+  // It runs once per set of answers and list, and again if some pages weren't read in time.
+  const [comparing, setComparing] = useState(false);
+  const [valuesNote, setValuesNote] = useState<string | null>(null);
+  const comparedFor = useRef("");
+  const { founderValues, scoutedAt, intake, briefing } = ws;
+  useEffect(() => {
+    if (!ready || !config.accounts || !config.ai || !briefing || !answeredValues(founderValues) || scanning || digging || hunting || comparing || !scoutedAt) return;
+    const job = JSON.stringify([founderValues, scoutedAt]);
+    if (comparedFor.current === job) return;
+    comparedFor.current = job;
+    setComparing(true);
+    setValuesNote(null);
+    void (async () => {
+      try {
+        for (let round = 0; round < 2; round++) {
+          const r = await fetch("/api/scout/values", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ intake, primary: briefing.primary, secondary: briefing.secondary, values: founderValues }),
+          });
+          const d = (await r.json().catch(() => ({}))) as { results?: Target[]; waiting?: number; error?: string };
+          if (!alive.current) return;
+          if (!r.ok || !Array.isArray(d.results)) { setValuesNote(d.error ?? "I couldn't compare values just now. Your list is unchanged."); return; }
+          const results = d.results;
+          update((w) => ({ ...w, targets: results }));
+          if (!d.waiting) return;
+        }
+        setValuesNote("Some of your matches' pages didn't load, so their values show as not compared. I'll try them again next time.");
+      } catch {
+        if (alive.current) setValuesNote("The comparison was interrupted. Your list is unchanged.");
+      } finally {
+        if (alive.current) setComparing(false);
+      }
+    })();
+  }, [ready, config.accounts, config.ai, briefing, founderValues, scoutedAt, intake, scanning, digging, hunting, comparing, update]);
+
   // Changing where they'd move changes what fits: search again with the new answer.
   const moveSeen = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -363,6 +402,10 @@ export default function ScoutPage() {
           value={ws.intake.moveTo ?? ""}
           onChange={(moveTo) => update((w) => ({ ...w, intake: { ...w.intake, moveTo } }))}
         />
+      )}
+
+      {!scanning && config.accounts && config.ai && (
+        <ValuesCard value={founderValues} busy={comparing} note={valuesNote} onChange={(v) => update((w) => ({ ...w, founderValues: v }))} />
       )}
 
       {!scanning && digging && !summary && (
@@ -633,6 +676,8 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock, onMoreLike, hunt
             ))}
           </ul>
         )}
+
+        {t.values && <SharedValues v={t.values} match={match} />}
 
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
         <button

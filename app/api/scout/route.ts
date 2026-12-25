@@ -4,13 +4,15 @@ import { rankTargets, scoreTarget } from "@/lib/matching";
 import { aiMatchReasons } from "@/lib/ai";
 import { aiGate, logAi } from "@/lib/ai-gate";
 import { ADMIN_LIMITS, requireWorkspace, searchCap, type WorkspaceAccess } from "@/lib/auth";
-import { FREE_MATCH_LIMIT } from "@/lib/limits";
+import { forPlan } from "@/lib/plan-view";
 import { db, env, postJSON } from "@/lib/server";
 import { loadCandidates } from "@/lib/funding/candidates";
 import { ENOUGH_IN_DATABASE, ensurePlan, linkFromDatabase, loadScout, profileKey, runRound, searchAllowance, stateOf } from "@/lib/funding/live-scout";
 import { judgeAndRank } from "@/lib/funding/judge";
+import { applyValues, loadValueChecks } from "@/lib/funding/values";
+import { cleanValues } from "@/lib/values";
 import { backfillAmounts, refreshFx } from "@/lib/funding/fx";
-import type { BucketId, Channel, Intake, Stage, Target } from "@/lib/types";
+import type { BucketId, Channel, FounderValues, Intake, Stage, Target } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -21,6 +23,8 @@ interface Body {
   intake: Intake;
   primary?: BucketId;
   secondary?: BucketId;
+  /** What the founder stands for, so saved values comparisons still apply. */
+  values?: FounderValues;
   /** The founder pressed Search again. */
   fresh?: boolean;
   /** The page is asking for the next round of an ongoing search. */
@@ -209,7 +213,8 @@ export async function POST(req: NextRequest) {
         timeoutMs: Math.min(45_000, 112_000 - (Date.now() - started)),
       }, results);
       if (outcome.judgedNow) await logAi(access, "matches", true);
-      results = outcome.results;
+      // Values already compared move the order here; new ones are compared by /api/scout/values.
+      results = applyValues(outcome.results, await loadValueChecks(pool, workspaceId, cleanValues(body.values)));
       if (scout) { scout.judged = outcome.judged; scout.ruledOut = outcome.ruledOut; scout.strong = outcome.strong; }
     } catch (e) {
       console.error("ranking with Claude failed", e);
@@ -239,26 +244,6 @@ async function storyOf(pool: NonNullable<ReturnType<typeof db>>, workspaceId: st
 }
 
 const AI_REASON_COUNT = 6;
-
-/**
- * Free accounts get full details for their top matches only. The rest keep their
- * score, type, cheque range and why they fit (so the founder sees what Pro unlocks)
- * but not who they are, their sources or how to reach them. Demo mode has no server-side plan, so it is untouched.
- */
-function forPlan(access: WorkspaceAccess, results: Target[]): Target[] {
-  if (access.mode !== "auth" || access.plan === "pro") return results;
-  return results.map((t, i) =>
-    i < FREE_MATCH_LIMIT
-      ? t
-      : {
-          ...t, name: "Hidden match", org: "Included in Pro", contact: "", thesis: "Upgrade to see who this is and how to reach them.", timing: "",
-          fitNotes: undefined, notesBy: undefined, sourceUrl: undefined,
-          // The reason stays visible (it's what makes the list worth unlocking); links and names don't.
-          why: t.why?.map((w) => w.replaceAll(t.name, "This investor")),
-          evidence: t.evidence?.map((e) => ({ label: e.label })),
-        },
-  );
-}
 
 /** When Claude is on, it rewrites the fit notes for the top matches. Scores and order stay rule-based. */
 async function withReasons(access: WorkspaceAccess, intake: Intake, results: Target[]): Promise<Target[]> {

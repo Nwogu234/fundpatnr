@@ -469,7 +469,7 @@ function StoryGaps({ gaps }: { gaps: FunderPlan["storyGaps"] }) {
               {g.example && <span className="mt-1 block text-sm text-ink-400">For example: &ldquo;{g.example}&rdquo;</span>}
               <SpeakArea wrap="mt-2" className="input text-sm leading-relaxed" rows={3} maxLength={1500} disabled={saved.includes(i)} value={answers[i] ?? ""} onChange={(e) => setAnswers((a) => ({ ...a, [i]: e.target.value }))} />
             </label>
-            <button className="btn-ghost mt-2 !px-3 !py-1.5 text-xs" disabled={saved.includes(i) || !(answers[i] ?? "").trim()} onClick={() => save(i)}>{saved.includes(i) ? "Saved" : "Save"}</button>
+            <button data-saves className="btn-ghost mt-2 !px-3 !py-1.5 text-xs" disabled={saved.includes(i) || !(answers[i] ?? "").trim()} onClick={() => save(i)}>{saved.includes(i) ? "Saved" : "Save"}</button>
           </div>
         ))}
         {!hasStory(ws.pitchFacts) && !gaps.length && <StoryFields />}

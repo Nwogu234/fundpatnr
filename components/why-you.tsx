@@ -155,7 +155,7 @@ function Answer({ answer, items, canWrite, writesLeft, ai, onWrite, onSave }: { 
         <Field label="What makes you different"><SpeakArea className="input" rows={4} maxLength={1500} value={draft.special} onChange={(e) => set({ special: e.target.value })} /></Field>
         <Field label="Why you can do this"><SpeakArea className="input" rows={4} maxLength={1500} value={draft.capable} onChange={(e) => set({ capable: e.target.value })} /></Field>
         {draft.points.map((p, k) => (
-          <Field key={k} label={`Fact ${k + 1}`}><SpeakInput className="input" maxLength={400} value={p.claim} onChange={(e) => set({ points: draft.points.map((x, j) => (j === k ? { ...x, claim: e.target.value } : x)) })} /></Field>
+          <Field key={k} label={`Fact ${k + 1}`}><SpeakInput tidy className="input" maxLength={400} value={p.claim} onChange={(e) => set({ points: draft.points.map((x, j) => (j === k ? { ...x, claim: e.target.value } : x)) })} /></Field>
         ))}
         {draft.weakSpot && (
           <Field label={`Your reply if an investor says: "${draft.weakSpot.worry.replace(/^["\u201c]|["\u201d]$/g, "")}"`}><SpeakArea className="input" rows={3} maxLength={800} value={draft.weakSpot.answer} onChange={(e) => set({ weakSpot: { ...draft.weakSpot!, answer: e.target.value } })} /></Field>
@@ -163,7 +163,7 @@ function Answer({ answer, items, canWrite, writesLeft, ai, onWrite, onSave }: { 
         <Field label="Short version"><SpeakArea className="input" rows={3} maxLength={900} value={draft.short} onChange={(e) => set({ short: e.target.value })} /></Field>
         {error && <p role="alert" className="text-sm text-amber-800">{error}</p>}
         <div className="flex flex-wrap gap-2">
-          <button className="btn-primary" onClick={() => void save({ ...draft, by: "founder", stale: false }, "Saved. I'll use this version when I write for you.")}>Save</button>
+          <button data-saves className="btn-primary" onClick={() => void save({ ...draft, by: "founder", stale: false }, "Saved. I'll use this version when I write for you.")}>Save</button>
           <button className="btn-ghost" onClick={() => setDraft(null)}>Cancel</button>
         </div>
       </section>
@@ -344,11 +344,11 @@ function AskForm({ first, onAdd }: { first: ProofKind; onAdd: (d: ProofDraft[]) 
       <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-ink-600"><strong className="font-semibold text-ink">Why investors ask:</strong> {named(k.why, company)}</p>
       <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-ink-600">{k.tip}</p>
       <p className="mt-3 max-w-2xl rounded-xl bg-paper px-4 py-3 text-[15px] leading-relaxed text-ink-600"><strong className="font-semibold text-ink">For example:</strong> {k.example}</p>
-      <SpeakArea className="input" wrap="mt-4" rows={4} maxLength={MAX_TEXT} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write your answer here" aria-label={question} />
+      <SpeakArea key={kind} tidy={kind !== "vouch"} className="input" wrap="mt-4" rows={4} maxLength={MAX_TEXT} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write your answer here" aria-label={question} />
       {kind === "vouch" && <SpeakInput className="input" wrap="mt-3" maxLength={160} value={who} onChange={(e) => setWho(e.target.value)} placeholder="Who said it: name, role, organisation" aria-label="Who said it" />}
       {error && <p role="alert" className="mt-2 text-sm text-amber-800">{error}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button className="btn-primary" disabled={busy || !text.trim()} onClick={() => void save()}>{busy ? "Saving…" : "Save my answer"}</button>
+        <button data-saves className="btn-primary" disabled={busy || !text.trim()} onClick={() => void save()}>{busy ? "Saving…" : "Save my answer"}</button>
         <span className="text-xs text-ink-400">A few plain sentences are enough. You can skip any question: two answers are enough for me to start writing.</span>
       </div>
       <div className="mt-6 border-t border-ink-100 pt-4">
@@ -496,7 +496,7 @@ function ProofCard({ item, onEdit, onRemove }: { item: ProofItem; onEdit: (id: s
   if (edit)
     return (
       <li className="card space-y-3 p-4">
-        <SpeakArea className="input text-sm" rows={4} maxLength={MAX_TEXT} value={edit.text} onChange={(e) => setEdit({ ...edit, text: e.target.value })} aria-label="Edit this fact" />
+        <SpeakArea tidy={edit.kind !== "vouch"} className="input text-sm" rows={4} maxLength={MAX_TEXT} value={edit.text} onChange={(e) => setEdit({ ...edit, text: e.target.value })} aria-label="Edit this fact" />
         {edit.kind === "vouch" && <SpeakInput className="input text-sm" maxLength={160} value={edit.who ?? ""} onChange={(e) => setEdit({ ...edit, who: e.target.value })} placeholder="Who said it: name, role, organisation" aria-label="Who said it" />}
         <div className="grid grid-cols-2 gap-2">
           <select className="input !px-3 !py-2 text-sm" value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value as ProofKind })} aria-label="Type of fact">{KIND_IDS.map((k) => <option key={k} value={k}>{KINDS[k].label}</option>)}</select>
@@ -504,7 +504,7 @@ function ProofCard({ item, onEdit, onRemove }: { item: ProofItem; onEdit: (id: s
         </div>
         {error && <p role="alert" className="text-sm text-amber-800">{error}</p>}
         <div className="flex gap-2">
-          <button className="btn-primary !px-4 !py-2 text-xs" onClick={async () => { const e = await onEdit(item.id, edit); setError(e ?? ""); if (!e) setEdit(null); }}>Save</button>
+          <button data-saves className="btn-primary !px-4 !py-2 text-xs" onClick={async () => { const e = await onEdit(item.id, edit); setError(e ?? ""); if (!e) setEdit(null); }}>Save</button>
           <button className="btn-ghost !px-4 !py-2 text-xs" onClick={() => setEdit(null)}>Cancel</button>
         </div>
       </li>

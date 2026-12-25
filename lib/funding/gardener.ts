@@ -20,6 +20,7 @@ import { FUNDING_LISTS, readList } from "./lists";
 import { cachedSearch, pickPages } from "./live-scout";
 import { takeLeftoverHunts } from "./more-like";
 import { checkAlerts } from "./alerts";
+import { sendRequests } from "./radar-requests";
 import { RADAR_JOB, runRadarJob } from "./radar";
 import { PREFER_OFFICIAL } from "./search/exa";
 
@@ -168,6 +169,9 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
   log(`closed ${closed.rowCount ?? 0} programmes past their deadline`);
   // Funding alerts: each one is checked at most once a day, however often the gardener runs.
   try { await checkAlerts(q, log); } catch (e) { log(`alerts failed: ${(e as Error).message}`); }
+
+  // What founders searched for and the database lacks, passed to Muse a few at a time.
+  try { await sendRequests(q, log); } catch (e) { log(`asking Muse failed: ${(e as Error).message}`); }
 
   const due = await q.query<{ url: string }>(
     `select url from programmes where url is not null and next_check_due <= now() and (status <> 'closed' or recurs is not null) order by next_check_due limit 50`);

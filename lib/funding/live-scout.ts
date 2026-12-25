@@ -162,7 +162,8 @@ function ruleSearches(intake: Intake): PlannedSearch[] {
   const tags = detectSectors(intake.building ?? "").filter((t) => t !== "generalist");
   const sector = tags.length ? tags.slice(0, 2).join(" ").replace(/_/g, " ") : "small business";
   const stage = STAGE_WORDS[intake.stage] ?? "early-stage";
-  const year = new Date().getUTCFullYear();
+  // Late in the year, next year's number finds the rounds still to come.
+  const year = new Date(Date.now() + 45 * 86_400_000).getUTCFullYear();
   return [
     { lane: "deal_news", query: `${sector} startup raises ${stage} round led by`, objective: `Find news of ${sector} startups raising ${stage} money that names the investors.` },
     { lane: "thesis_investors", query: `${stage} angel investors backing ${sector} startups in ${place}`, objective: `Find angels' and networks' own pages showing they back ${sector}; pull cheque size and how to pitch.` },
@@ -189,7 +190,8 @@ const QuickSchema = z.object({
  * while the full plan is being made. Falls back to searches written from the profile alone.
  */
 export async function planQuick(intake: Intake): Promise<{ kind: string | null; tags: string[]; searches: PlannedSearch[] }> {
-  const year = new Date().getUTCFullYear();
+  // In late December, "2027" finds the rounds still to come.
+  const year = new Date(Date.now() + 45 * 86_400_000).getUTCFullYear();
   const lanes: Lane[] = ["sector_grants", "regional", "competitions"];
   const objective = "Find funders' own pages where a business like this can apply now; skip news, roundups and closed rounds; pull amount, who can apply, deadline and how to apply.";
   const out = await ask(

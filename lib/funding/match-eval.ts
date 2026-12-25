@@ -56,9 +56,9 @@ export const EVAL_PROFILES: EvalProfile[] = [
     niche: "B2B SaaS: staff scheduling for small care homes",
   },
   {
-    id: "uk-food", title: "UK hot sauce maker, sole trader, selling",
-    intake: intake({ companyName: "Pepper & Pine", building: "Small-batch hot sauces made in a shared kitchen and sold at food markets and to local delis.", stage: "revenue", status: "sole_trader", location: "Bristol, United Kingdom", ask: 25000, spend: "Bottling equipment and a first unit" }),
-    niche: "small-batch hot sauce maker selling at food markets and to independent delis",
+    id: "uk-bakery", title: "UK sourdough bakery, Ltd, selling",
+    intake: intake({ companyName: "Crumb & Co", building: "A neighbourhood sourdough bakery that sells bread and cakes from a small shop and supplies local cafes.", stage: "revenue", status: "uk_ltd", location: "Sheffield, United Kingdom", ask: 25000, spend: "A second oven and an apprentice baker" }),
+    niche: "independent sourdough bakery with a shop, supplying local cafes",
   },
   {
     id: "ng-sport", title: "Nigerian girls' football academy, live",

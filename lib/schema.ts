@@ -118,12 +118,10 @@ create table if not exists applications_used (
   primary key (workspace_id, app_key)
 );
 
--- ===================================================================
--- Funding database (scout engine). Shared by every founder: one row per
+-- ============================================================-- Funding database (scout engine). Shared by every founder: one row per
 -- real funder or programme, worldwide. Every claim we show is backed by a
 -- row in facts (source URL, quote, date, confidence).
--- ===================================================================
-
+-- ============================================================
 -- The kinds of money we track. A table, not a check, so we can add more.
 create table if not exists funding_categories (
   slug         text primary key,
@@ -498,4 +496,21 @@ create table if not exists funding_gaps (
 );
 -- The kind of business in a few plain words ("street food"), written without names or details.
 alter table founder_scouts add column if not exists kind text;
+-- The social media radar: funding posts Muse found on Facebook, Instagram and Threads, sent by email.
+-- Each is only a lead until the funder's own page confirms it. No names of people who posted are kept.
+create table if not exists social_leads (
+  id              bigserial primary key,
+  dedupe_key      text not null unique,
+  name            text not null,
+  funder          text,
+  official_url    text,
+  post_url        text,
+  posted_on       date,
+  cares_about     text,
+  status          text not null default 'waiting' check (status in ('waiting', 'added', 'known', 'nothing')),
+  reason          text,
+  found           text[] not null default '{}',
+  created_at      timestamptz not null default now(),
+  checked_at      timestamptz
+);
 `;

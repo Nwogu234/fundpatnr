@@ -101,8 +101,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [serverPlan, setServerPlan] = useState<"free" | "pro">("free");
   const [remoteLoaded, setRemoteLoaded] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Founders use FundPatnr on a phone and a laptop at once. These track whether this device has
+  // changes the server hasn't got, so it only saves its own edits and otherwise takes the server's copy.
+  const dirty = useRef(false);
+  const edits = useRef(0); // edits made here
+  const saves = useRef(0); // saves that reached the server
+  const latest = useRef(ws);
 
   const loadRemote = useCallback(async (initial: boolean) => {
+    const before = { edits: edits.current, saves: saves.current };
     const r = await fetch("/api/workspace", { cache: "no-store" });
     if (r.status === 401) {
       setAuth("signed_out");
@@ -119,9 +126,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setEmail(remote.email ?? null);
     const plan = remote.plan === "pro" ? "pro" : "free";
     setServerPlan(plan);
+    // Nothing unsaved here, and nothing changed while we were asking: the server's copy is the newest.
+    const takeRemote = initial || (!dirty.current && before.edits === edits.current && before.saves === saves.current);
+    if (!remote.workspace) dirty.current = true;
     setWs((cur) => {
       if (remote.workspace) {
-        if (initial) return { ...remote.workspace, plan };
+        if (takeRemote) return { ...remote.workspace, plan };
         return { ...cur, id: remote.workspace.id, plan, outreach: mergeOutreach(cur.outreach, remote.workspace.outreach ?? []) };
       }
       // A brand-new account: keep what they already did in this browser, under the server's id.
@@ -174,39 +184,57 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       .catch(() => setAuth((a) => (a === "checking" ? "demo" : a)));
   }, [loadRemote]);
 
+  /** Sends this device's unsaved changes, if there are any. A failed save stays unsaved and is tried again. */
+  const save = useCallback(async () => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    if (!dirty.current) return;
+    const at = edits.current;
+    const body = JSON.stringify({ workspace: latest.current });
+    try {
+      // keepalive lets the save finish after the app is closed; browsers only allow it for small bodies.
+      const r = await fetch("/api/workspace", { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: body.length < 30_000 });
+      if (r.status === 401) setAuth("signed_out");
+      if (r.ok) {
+        saves.current += 1;
+        if (at === edits.current) dirty.current = false;
+      }
+    } catch {
+      /* offline: tried again on the next edit, or when the connection or the founder comes back */
+    }
+  }, []);
+
   // Pick up worker status changes when the founder comes back to the tab.
   useEffect(() => {
     if (!config.accounts || auth !== "signed_in") return;
     const onFocus = () => {
-      if (document.visibilityState === "visible") void loadRemote(false);
+      // Phones freeze an app the moment you leave it, so save now rather than after the usual pause.
+      if (document.visibilityState === "hidden") void save();
+      else void save().then(() => loadRemote(false));
     };
+    const onOnline = () => void save();
     document.addEventListener("visibilitychange", onFocus);
-    return () => document.removeEventListener("visibilitychange", onFocus);
-  }, [config.accounts, auth, loadRemote]);
+    window.addEventListener("online", onOnline);
+    return () => {
+      document.removeEventListener("visibilitychange", onFocus);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [config.accounts, auth, loadRemote, save]);
 
   // Persist on change.
   useEffect(() => {
+    latest.current = ws;
     if (!ready) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(ws));
     } catch {
       /* ignore */
     }
-    if (config.accounts && auth === "signed_in" && remoteLoaded) {
+    if (config.accounts && auth === "signed_in" && remoteLoaded && dirty.current) {
       if (saveTimer.current) clearTimeout(saveTimer.current);
-      saveTimer.current = setTimeout(() => {
-        fetch("/api/workspace", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ workspace: ws }),
-        })
-          .then((r) => {
-            if (r.status === 401) setAuth("signed_out");
-          })
-          .catch(() => {});
-      }, 800);
+      saveTimer.current = setTimeout(() => void save(), 800);
     }
-  }, [ws, ready, config.accounts, auth, remoteLoaded]);
+  }, [ws, ready, config.accounts, auth, remoteLoaded, save]);
 
   const refresh = useCallback(async () => {
     if (config.accounts) await loadRemote(false);
@@ -228,10 +256,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [config.accounts]);
 
   const update = useCallback((fn: (w: Workspace) => Workspace) => {
+    dirty.current = true;
+    edits.current += 1;
     setWs((w) => ({ ...fn(w), updatedAt: new Date().toISOString() }));
   }, []);
 
   const reset = useCallback(() => {
+    dirty.current = true;
+    edits.current += 1;
     setWs((w) => ({ ...newWorkspace(), plan: w.plan }));
   }, []);
 

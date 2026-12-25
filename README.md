@@ -18,6 +18,10 @@ Built with Next.js (App Router), TypeScript, Tailwind CSS, Postgres (Neon) and A
 | 4 | Outreach & Auto-Apply Queue | `/workspace/outreach` | Editable drafts, readiness checks, **Review Before Send** / **Auto-Pilot**, **Launch Campaign** → `OUTREACH_WEBHOOK_URL`, status `Draft → Queued → Sent / Applied → Reply / Meeting`. |
 | 5 | Design & monetisation gate | everywhere | Ink `#0F172A` / off-white `#F8FAFC` / emerald `#10B981` UI. Free: briefing + top 3 matches + 3 exports. Pro (via `STRIPE_CHECKOUT_URL`): full list, unlimited exports, automated dispatch. |
 
+### On a phone
+
+`/workspace/talk` is a one-screen, voice-first version that installs to the home screen (`app/manifest.ts`, `public/sw.js`). Android uses the browser's speech recognition; iPhones use the keyboard's microphone, because Safari's version is unreliable in installed apps. Simple requests are answered in the browser (`lib/voice.ts`), the rest by Claude Haiku (`lib/voice-ai.ts`), capped a month by `VOICE_LIMITS`. Every spoken change is shown before it is saved, and can be undone. The sign-in email carries a code as well as a link, because an installed iPhone app can't use a link that opens in Safari.
+
 ---
 
 ## Run locally

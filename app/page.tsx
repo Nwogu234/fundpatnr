@@ -330,7 +330,7 @@ export default async function Home() {
       {/* Hero */}
       <section className="wrap pb-12 pt-16 text-center sm:pt-24">
         <p className="anim-rise mx-auto inline-flex items-center gap-2 rounded-full border border-ink-100 bg-white px-3.5 py-1.5 text-[13px] text-ink-600">
-          <span className="h-1.5 w-1.5 rounded-full bg-mint" />
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-mint" />
           For any business, anywhere: shops, farms, kitchens, salons and apps
         </p>
         <h1 className="anim-rise mx-auto mt-7 max-w-6xl font-display text-[42px] font-semibold leading-[1.03] tracking-tightest text-ink sm:text-6xl md:text-[64px] xl:text-[76px]">

@@ -326,6 +326,7 @@ function Ready({ r, plan, onRework, busy, appId }: { r: Research; plan: FunderPl
                 <div className="bg-ink px-5 py-4 text-white">
                   <p className="text-xs font-medium text-mint">A sentence you can use</p>
                   <p className="mt-1.5 text-[15px] leading-relaxed">{m.line}</p>
+                  <p className="mt-2 text-xs text-ink-200">Check every word is true for you, and change anything that isn&apos;t.</p>
                 </div>
               </li>
             ))}

@@ -255,7 +255,7 @@ const PlanSchema = z.object({
   meets: z.array(z.object({
     yours_quote: z.string().describe("The founder's own words, copied exactly from their material, 4 to 40 words"),
     theirs: z.string().describe("What this funder has shown it cares about, in one plain sentence"),
-    line: z.string().describe("One or two sentences the founder could say or write that join the two. First person, true, specific, no flattery"),
+    line: z.string().describe("One or two sentences the founder could say or write that join the two. First person, specific, no flattery. Stay as close to yours_quote as you can: only facts the founder stated, and no reason, motive, place or duty they didn't give. From 'six years as a carer, then learned to code' you may not write 'so I could build the tool I needed'; from 'a nurse' you may not write 'who treated patients on the ward'"),
     refs,
   })).describe("1 to 4 places where this founder's true story genuinely meets what the funder demonstrably cares about, strongest first. Only real overlaps: an empty list is better than a stretched one"),
   steps: z.array(z.object({

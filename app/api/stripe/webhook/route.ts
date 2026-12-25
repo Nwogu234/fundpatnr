@@ -16,8 +16,8 @@ function verify(payload: string, header: string, secret: string, toleranceSec = 
 }
 
 /**
- * Stripe webhook: on checkout.session.completed, marks the workspace named by
- * client_reference_id as Pro. Set STRIPE_WEBHOOK_SECRET and point a Stripe
+ * Stripe webhook: on checkout.session.completed, marks the account named by
+ * client_reference_id as Pro (the plan covers every business on it). Set STRIPE_WEBHOOK_SECRET and point a Stripe
  * webhook endpoint at /api/stripe/webhook.
  */
 export async function POST(req: NextRequest) {
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
     if (pool && UUID_RE.test(id)) {
       await ensureSchema();
       // Update only: a payment never creates a workspace nobody owns.
-      await pool.query(`update workspaces set plan = 'pro', updated_at = now() where id = $1`, [id]);
+      await pool.query(`update workspaces set plan = 'pro', updated_at = now() where id = (select coalesce(parent_id, id) from workspaces where id = $1)`, [id]);
     }
   }
   return NextResponse.json({ received: true });

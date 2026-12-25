@@ -52,7 +52,7 @@ const OUTCOME: Record<ApplicationOutcome, { label: string; next: string }> = {
 const TASK_ICON: Record<TaskKind, string> = { document: "📄", video: "🎥", eligibility: "✔︎", deadline: "📅", account: "🔑", other: "•" };
 
 export default function ApplyPage() {
-  const { ws, update, ready, isPro, openUpgrade } = useWorkspace();
+  const { ws, update, ready, isPro, openUpgrade, applicationsElsewhere } = useWorkspace();
   const { say } = usePartner();
   const [openId, setOpenId] = useState<string | null>(null);
   // The application just started: its questions are read and answered without another tap.
@@ -60,7 +60,8 @@ export default function ApplyPage() {
   const handled = useRef(false);
   const apps = ws.applications ?? [];
 
-  const used = countedApplications(apps, isPro ? "pro" : "free");
+  // One allowance for the whole account, so applications for their other businesses count too.
+  const used = countedApplications(apps, isPro ? "pro" : "free") + applicationsElsewhere;
   const canStartAnother = used < (isPro ? PRO_APPLICATIONS_A_MONTH : FREE_APPLICATION_LIMIT);
 
   const saved = splitOutreach(ws).forms.filter((o) => !apps.some((a) => a.targetId && a.targetId === o.targetId));
@@ -124,7 +125,7 @@ export default function ApplyPage() {
         ]}
         expect="At the end, you have sent a complete application to the funder. The funder emails you, often weeks later, to say no, invite you to an interview or offer you the money. Tell me what they said on this page and I'll tell you what to do next."
       />
-      <StartCard targets={ws.targets.filter((t) => isApplication(t) && !saved.some((o) => o.targetId === t.id))} apps={apps} onStart={start} locked={!canStartAnother} isPro={isPro} used={used} />
+      <StartCard targets={ws.targets.filter((t) => isApplication(t) && !saved.some((o) => o.targetId === t.id))} apps={apps} onStart={start} locked={!canStartAnother} isPro={isPro} used={used} elsewhere={applicationsElsewhere} />
 
       {saved.length > 0 && (
         <SavedForms
@@ -214,7 +215,7 @@ function fromTarget(t: Target): Partial<Application> {
   };
 }
 
-function StartCard({ targets, apps, onStart, locked, isPro, used }: { targets: Target[]; apps: Application[]; onStart: (a: Partial<Application>) => void; locked: boolean; isPro: boolean; used: number }) {
+function StartCard({ targets, apps, onStart, locked, isPro, used, elsewhere }: { targets: Target[]; apps: Application[]; onStart: (a: Partial<Application>) => void; locked: boolean; isPro: boolean; used: number; elsewhere: number }) {
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const fresh = targets.filter((t) => !apps.some((a) => a.targetId === t.id));
@@ -223,7 +224,7 @@ function StartCard({ targets, apps, onStart, locked, isPro, used }: { targets: T
       <h2 className="font-display text-xl font-semibold">Start a grant application</h2>
       <p className="mt-1 text-sm text-ink-400">
         {isPro
-          ? `Pro covers ${PRO_APPLICATIONS_A_MONTH} new applications every 30 days. You've started ${used}.`
+          ? `Pro covers ${PRO_APPLICATIONS_A_MONTH} new applications every 30 days. You've started ${used}${elsewhere ? `, ${elsewhere} of them for your other businesses` : ""}.`
           : `The free plan covers ${FREE_APPLICATION_LIMIT} application. Pro covers up to ${PRO_APPLICATIONS_A_MONTH} a month.`}
       </p>
       {fresh.length > 0 && (

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { BusinessSwitcher } from "@/components/businesses";
 import { Logo } from "@/components/Logo";
 import { PartnerProvider } from "@/components/partner";
 import { SignIn } from "@/components/SignIn";
@@ -60,8 +61,11 @@ function Shell({ children }: { children: ReactNode }) {
     <div className="min-h-screen">
       <header className="no-print sticky top-0 z-30 border-b border-ink-100 bg-paper/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3 sm:px-8">
-          <Logo href="/workspace" />
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <Logo href="/workspace" compact={config.accounts} />
+            <BusinessSwitcher />
+          </div>
+          <div className="flex shrink-0 items-center gap-3">
             {!config.accounts && <span className="hidden text-xs text-ink-400 md:inline">Saved in this browser</span>}
             {config.accounts && email && (
               <span className="flex items-center gap-2 text-xs text-ink-400">

@@ -8,7 +8,9 @@ import { ReadinessPath } from "@/components/readiness";
 import { Loading, PageHeader } from "@/components/ui";
 import { BUCKETS, buildBriefing, buildInsights, buildPath, formatGBP, regionOf, routeName, STATUS_LABEL, STAGE_SHORT } from "@/lib/briefing";
 import { buildReadiness, nextBestStep } from "@/lib/readiness";
+import { coverage } from "@/lib/proof";
 import { useWorkspace } from "@/lib/store";
+import { useProof } from "@/lib/use-proof";
 import type { Briefing, CompanyProfile, Intake, PitchFacts, RouteStep, Workspace } from "@/lib/types";
 
 /**
@@ -245,6 +247,20 @@ function Stat({ n, label }: { n: number | string; label: string }) {
   );
 }
 
+function WhyYouCard() {
+  const { items, answer, loading } = useProof();
+  const checks = coverage(items);
+  return (
+    <ToolCard title="Why you" gives="Your answer to the question every investor is thinking: why should I back you?" href="/workspace/why-you" cta={answer ? "Open my answer" : "Build my answer"}>
+      {answer && !answer.stale ? (
+        <p className="border-l-2 border-mint pl-3 text-[15px] font-medium leading-relaxed text-ink">{answer.headline}</p>
+      ) : (
+        <p className="text-sm text-ink-600">{loading ? "Looking…" : items.length ? `${items.length} ${items.length === 1 ? "piece" : "pieces"} of proof saved, covering ${checks.filter((c) => c.ok).length} of the ${checks.length} things I look for.` : "Nothing here yet. Start with one hard thing you finished."}</p>
+      )}
+    </ToolCard>
+  );
+}
+
 function HomeView() {
   const { ws } = useWorkspace();
   const b = ws.briefing!;
@@ -307,6 +323,8 @@ function HomeView() {
           {ws.scoutedAt && <p className="mt-3 text-xs text-ink-400">Last searched {new Date(ws.scoutedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</p>}
         </ToolCard>
 
+        <WhyYouCard />
+
         <ToolCard title="Pitch pack" gives="The documents backers ask for, written from your profile and ready to download." href="/workspace/pitch" cta={deck || summary || grant ? "Open pitch pack" : "Make my pitch pack"}>
           <ul className="space-y-2">
             <Made ok={deck}>Pitch deck</Made>
@@ -331,7 +349,7 @@ function HomeView() {
           )}
         </ToolCard>
 
-        <ToolCard title="Outreach" gives="Your emails and applications to each funder, and what came back." href="/workspace/outreach" cta="Open outreach" className="md:col-span-2">
+        <ToolCard title="Outreach" gives="Your emails and applications to each funder, and what came back." href="/workspace/outreach" cta="Open outreach">
           {ws.outreach.length ? (
             <div className="flex gap-8">
               <Stat n={drafts} label="to send" />

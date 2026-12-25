@@ -3,6 +3,7 @@ import { aiGate, logAi } from "@/lib/ai-gate";
 import { requireWorkspace } from "@/lib/auth";
 import { cleanDesign, DESIGN_ROUNDS } from "@/lib/deck-design";
 import { aiGrant, aiPack, aiRedesign, aiRewrite, aiRewriteSlide, FACT_LABELS } from "@/lib/pitch-ai";
+import { proofBlock } from "@/lib/proof-db";
 import type { Briefing, GrantBrief, Intake, PitchFacts, Slide } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -71,7 +72,7 @@ export async function POST(req: NextRequest) {
   const blocked = await aiGate(access);
   if (blocked || access.mode !== "auth") return blocked ?? NextResponse.json({ ai: false }, { status: 404 });
 
-  const facts = readFacts(body.facts);
+  const facts = { ...readFacts(body.facts), proof: await proofBlock(access) };
   const intake = body.intake;
 
   if (body.kind === "deck") {

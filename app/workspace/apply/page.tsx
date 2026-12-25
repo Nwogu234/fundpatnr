@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Thinking, usePartner } from "@/components/partner";
+import { WhyYouStrip } from "@/components/why-you";
 import { CopyButton, EmptyState, Loading, PageHeader } from "@/components/ui";
 import {
   applicationText,
@@ -382,6 +383,8 @@ function ApplicationView({ app, onBack }: { app: Application; onBack: () => void
           {app.questions.length > 0 && <span className="chip bg-ink-50 text-ink-600">{p.done} of {p.questions} answers ready</span>}
         </div>
       </PageHeader>
+
+      <WhyYouStrip use="every answer about you and your team" />
 
       {/* Step 1: the grant */}
       <Step n={1} title="The grant" done={!!app.programme}>

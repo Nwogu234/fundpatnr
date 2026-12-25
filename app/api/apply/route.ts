@@ -4,6 +4,7 @@ import { APPLY_LIMITS, DRAFT_BATCH } from "@/lib/apply";
 import { aiDraftAnswers, aiImprove, aiReadForm, aiVideoScript, type DraftContext, type DraftIn } from "@/lib/apply-ai";
 import { requireWorkspace, type WorkspaceAccess } from "@/lib/auth";
 import { readPage } from "@/lib/funding/reader";
+import { proofBlock } from "@/lib/proof-db";
 import type { CompanyProfile, Intake, PitchFacts } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -126,6 +127,7 @@ export async function POST(req: NextRequest) {
 
   const ctx = readContext(body);
   if (!ctx) return NextResponse.json({ error: "Set up your profile first." }, { status: 400 });
+  ctx.facts = { ...ctx.facts, proof: await proofBlock(access) };
 
   if (body.kind === "draft") {
     const qs = (Array.isArray(body.questions) ? body.questions : []).map(readQuestion).filter((q): q is DraftIn & { answer: string } => !!q).slice(0, DRAFT_BATCH);

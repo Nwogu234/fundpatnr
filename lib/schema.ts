@@ -484,4 +484,39 @@ create table if not exists funding_alerts (
   created_at      timestamptz not null default now(),
   unique (workspace_id, programme_id)
 );
+
+-- "Why you": what a founder has really done. Rows with no workspace_id are about the
+-- founder and shared by all their businesses; the rest belong to one business. Uploaded
+-- CVs and letters are never stored, only the lines the founder chose to keep.
+create table if not exists founder_proof (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       integer not null references users(id) on delete cascade,
+  workspace_id  uuid references workspaces(id) on delete cascade,
+  kind          text not null,
+  body          text not null,
+  who           text,
+  link          text,
+  source        text not null default 'you',
+  source_name   text,
+  created_at    timestamptz not null default clock_timestamp(),
+  updated_at    timestamptz not null default clock_timestamp()
+);
+create index if not exists founder_proof_user_idx on founder_proof (user_id, workspace_id);
+
+-- The written answer to "why should I back you?", one per business.
+create table if not exists why_back_you (
+  workspace_id  uuid primary key references workspaces(id) on delete cascade,
+  user_id       integer not null references users(id) on delete cascade,
+  data          jsonb not null,
+  updated_at    timestamptz not null default now()
+);
+
+-- Documents read and answers written, for the 30-day limits. Counted per founder, not per business.
+create table if not exists proof_runs (
+  id            bigint generated always as identity primary key,
+  user_id       integer not null references users(id) on delete cascade,
+  kind          text not null,
+  created_at    timestamptz not null default now()
+);
+create index if not exists proof_runs_user_idx on proof_runs (user_id, kind, created_at desc);
 `;

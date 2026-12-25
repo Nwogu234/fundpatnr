@@ -137,7 +137,7 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
       how: ["One line per founder: the most relevant thing you've done before.", "Name any gap (for example no technical co-founder) and how you're covering it."],
       time: "10 minutes",
       when: "now",
-      actions: [{ kind: "help", task: "team_story", label: "Help me write it" }],
+      actions: [{ kind: "goto", href: "/workspace/why-you", label: "Answer \"why you?\"" }],
     },
     !!p?.team.trim() || !!f?.team.trim(),
   );

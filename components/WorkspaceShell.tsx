@@ -15,6 +15,7 @@ const NAV = [
   { href: "/workspace", label: "Home" },
   { href: "/workspace/plan", label: "Funding plan" },
   { href: "/workspace/scout", label: "Who fits" },
+  { href: "/workspace/why-you", label: "Why you" },
   { href: "/workspace/pitch", label: "Pitch pack" },
   { href: "/workspace/apply", label: "Apply" },
   { href: "/workspace/outreach", label: "Outreach" },

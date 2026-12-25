@@ -7,6 +7,8 @@ import { FREE_EXPORT_LIMIT, FREE_MATCH_LIMIT } from "./limits";
 
 export { FREE_EXPORT_LIMIT, FREE_MATCH_LIMIT };
 const STORAGE_KEY = "fundpatnr.workspace.v1";
+/** Where "Why you" keeps proof when there are no accounts. With accounts on it is never stored in the browser. */
+export const PROOF_KEY = "fundpatnr.proof.v1";
 
 export const EMPTY_INTAKE: Intake = {
   founderName: "",
@@ -216,6 +218,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     // Clear this browser's copy first, so the next person on this device starts clean.
     try {
       localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(PROOF_KEY);
     } catch {
       /* ignore */
     }

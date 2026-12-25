@@ -15,7 +15,8 @@ const CATEGORY_SLUGS = FUNDING_CATEGORIES.map((c) => c.slug) as [string, ...stri
 /*
  * Keep these schemas simple. The API compiles them, and refuses one that is too complex with a
  * 400 on every call. Fields that can be null are the expensive part, so text uses "" for
- * "not stated", yes/no questions use an enum, and only amounts are nullable. Changing a field
+ * "not stated", yes/no questions use an enum, and only amounts are nullable. It is at the limit: adding one
+ * field was refused on 2026-12-25, so swap a field rather than add one. Changing a field
  * here can stop every page read: run /api/dev/read-eval on the preview before merging.
  */
 const YesNo = z.enum(["yes", "no", "not_stated"]);
@@ -43,8 +44,7 @@ const OfferOut = z.object({
   amount_max: z.number().nullable().describe("Most one applicant can get, not the total budget of the fund"),
   equity_taken: YesNo,
   deadline: text("YYYY-MM-DD, only if a date is stated"),
-  applications: z.enum(["open", "not_open_yet", "closed", "not_stated"]).describe("What the page says about applying today. not_open_yet if it says applications open later or only takes sign-ups to be told"),
-  rolling: z.boolean().describe("True if applications are accepted at any time"),
+  applications: z.enum(["any_time", "open", "not_open_yet", "closed", "not_stated"]).describe("What the page says about applying: any_time if there is no closing date because applications are always accepted; not_open_yet if they open later or it only takes sign-ups to be told"),
   how_to_apply: text("How to apply"),
   contact: z.array(z.object({
     kind: z.enum(["pitch_form", "application_portal", "generic_email", "work_email", "event"]),
@@ -89,6 +89,7 @@ const yesNo = (v: z.infer<typeof YesNo>) => (v === "yes" ? true : v === "no" ? f
 function toOffer(o: z.infer<typeof OfferOut>) {
   return {
     ...o,
+    rolling: o.applications === "any_time",
     funder_name: orNull(o.funder_name), who_can_apply: orNull(o.who_can_apply), cares_about: orNull(o.cares_about),
     recurs: orNull(o.recurs), currency: orNull(o.currency)?.toUpperCase() ?? null, deadline: orNull(o.deadline), how_to_apply: orNull(o.how_to_apply),
     open_to_startups: yesNo(o.open_to_startups), visa_support: yesNo(o.visa_support), equity_taken: yesNo(o.equity_taken),

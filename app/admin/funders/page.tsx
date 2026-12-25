@@ -37,7 +37,7 @@ export default function FundersPage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Funders" title="Who replies, and who goes quiet.">
+      <PageHeader eyebrow="Funders" title="Which funders reply to your founders">
         From messages founders sent through Outreach. I count what happened, and never show what anyone wrote.
       </PageHeader>
 

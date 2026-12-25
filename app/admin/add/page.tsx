@@ -48,7 +48,7 @@ export default function AddPage() {
 
   return (
     <div className="max-w-3xl">
-      <PageHeader eyebrow="Add a grant" title="Seen a good one? Paste it here.">
+      <PageHeader eyebrow="Add a grant" title="Add a grant by pasting its link">
         I&apos;ll read the funder&apos;s page, save what it says and show it to the founders it takes.
       </PageHeader>
       <form onSubmit={add} className="flex flex-col gap-3 sm:flex-row">

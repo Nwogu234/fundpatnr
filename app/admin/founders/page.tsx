@@ -31,7 +31,7 @@ export default function FoundersPage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Founders" title="How far people get.">
+      <PageHeader eyebrow="Founders" title="How far each founder has got">
         I only look at which steps they&apos;ve done. What they write, and their documents, stay private to them.
       </PageHeader>
 

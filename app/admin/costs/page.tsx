@@ -38,7 +38,7 @@ export default function CostsPage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Costs" title="What it costs to run me.">
+      <PageHeader eyebrow="Costs" title="What FundPatnr costs you to run">
         Worked out from what Claude reports for each job, so your real bill may differ by a little.
       </PageHeader>
 

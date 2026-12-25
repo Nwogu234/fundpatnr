@@ -1,6 +1,7 @@
 /**
  * The nightly gardener: works through the queue a little at a time.
  *   discover   run one search, queue the pages it finds
+ *   read_list  read a list of open grants, queue the ones not seen before
  *   read_page  read a page, have Claude pull out the offers, save them
  *   recheck    re-read a programme or funder whose check is due
  *   founder_discover  one search left over from a founder's own deep search
@@ -10,10 +11,12 @@
  * and queue the next slice of discovery searches.
  */
 import type { Job, Queryable } from "./db";
-import { claimJobs, enqueue, failJob, finishJob } from "./db";
+import { claimJobs, enqueue, failJob, finishJob, releaseJob } from "./db";
 import { backfillAmounts, refreshFx } from "./fx";
 import { enrichFunder } from "./enrich";
+import { ExtractionError } from "./extract";
 import { harvestPage } from "./harvest";
+import { FUNDING_LISTS, readList } from "./lists";
 import { cachedSearch, pickPages } from "./live-scout";
 import { takeLeftoverHunts } from "./more-like";
 import { checkAlerts } from "./alerts";
@@ -23,14 +26,19 @@ import { PREFER_OFFICIAL } from "./search/exa";
 /** Countries and regions the discovery searches cover, in rotation. */
 const PLACES = ["United Kingdom", "United States", "Nigeria", "Saudi Arabia", "Kenya", "South Africa", "Egypt", "Ghana", "UAE", "India", "Germany", "France", "Canada", "Europe", "Africa", "Middle East",
   "Chile", "Brazil", "Mexico", "Colombia", "Argentina", "Latin America", "Singapore", "Indonesia", "Pakistan", "Australia", "Southeast Asia", "global"];
+/** What to look for in each place. Grants and other money that takes no equity come first and make up most of it. */
 const ASKS = [
   { q: "startup grant open applications for founders in", objective: "Find official pages of open grant programmes that early-stage founders can apply to; skip news roundups; pull amount, eligibility country, deadline and how to apply.", official: true },
+  { q: "innovation agency funding call open to small companies in", objective: "Find an innovation agency's or ministry's own page for a call that a small company can apply to alone; skip calls for universities or large consortia; pull amount, who can apply, deadline and the application link.", official: true },
+  { q: "foundation or corporate equity-free grant for startups, open call,", objective: "Find foundations' and companies' own pages offering grants or equity-free money to startups; skip roundups and closed calls; pull amount, who can apply, what the funder cares about, past winners and deadline.", official: true },
+  { q: "grants for women, young or underrepresented founders in", objective: "Find official pages of grants and awards reserved for women, young, migrant, disabled or minority founders; pull amount, who can apply, deadline and application link.", official: true },
+  { q: "city or regional grant for new businesses and startups in", objective: "Find city, state or regional government pages with grants or vouchers for new businesses; pull amount, area covered, who can apply and how.", official: true },
+  { q: "equity-free startup programme for international founders who relocate, with visa, in", objective: "Find official government-backed accelerators and startup programmes that give foreign founders equity-free money and a visa or residence permit to move there; pull amount, equity taken, country to move to, visa, how often it opens, deadline and the application link.", official: true },
+  { q: "startup pitch competition prize money", objective: "Find pitch competitions and prizes for startups with open entries; pull prize amount, eligibility, deadline and entry link." },
+  { q: "startup accelerator applications open", objective: "Find accelerator programmes' own pages with open applications; pull investment amount, equity taken, deadline, countries and the application link.", official: true },
+  { q: "government startup loan or development finance for small businesses in", objective: "Find official government or development-bank finance schemes for startups; pull amount, terms, eligibility and how to apply.", official: true },
   { q: "pre-seed angel investors and angel networks investing in startups in", objective: "Find angel networks and angel investors' own pages showing what they invest in; skip listicles; pull cheque size, sectors, countries and how to pitch." },
   { q: "seed stage venture capital fund accepting pitches in", objective: "Find seed and pre-seed VC funds' own sites with an open pitch route; pull cheque size, stage, sectors, countries invested in and the pitch form." },
-  { q: "startup accelerator applications open", objective: "Find accelerator programmes' own pages with open applications; pull investment amount, equity taken, deadline, countries and the application link.", official: true },
-  { q: "startup pitch competition prize money", objective: "Find pitch competitions and prizes for startups with open entries; pull prize amount, eligibility, deadline and entry link." },
-  { q: "government startup loan or development finance for small businesses in", objective: "Find official government or development-bank finance schemes for startups; pull amount, terms, eligibility and how to apply.", official: true },
-  { q: "equity-free startup programme for international founders who relocate, with visa, in", objective: "Find official government-backed accelerators and startup programmes that give foreign founders equity-free money and a visa or residence permit to move there; pull amount, equity taken, country to move to, visa, how often it opens, deadline and the application link.", official: true },
 ];
 
 /**
@@ -56,13 +64,35 @@ const NICHE_ASKS = [
 ];
 
 export function discoveryJobs(day: number): { key: string; query: string; objective: string }[] {
-  // 7 asks x 28 places = 196 searches; 24 a day covers everything in about 8 days.
-  const all = ASKS.flatMap((a) => PLACES.map((p) => ({ a, p })));
+  // 11 asks x 28 places = 308 searches; 24 a day covers everything in about 13 days.
+  // Place by place, so every day has a mix of asks instead of days of one kind.
+  const all = PLACES.flatMap((p) => ASKS.map((a) => ({ a, p })));
   return Array.from({ length: 24 }, (_, i) => all[(day * 24 + i) % all.length]).map(({ a, p }) => ({
     key: `discover:${day}:${a.q} ${p}`,
     query: `${a.official ? PREFER_OFFICIAL + " " : ""}${a.q} ${p}`,
     objective: a.objective,
   }));
+}
+
+/**
+ * From 5 December 2026 23:12 UTC every page read was refused by the Claude API, and the retry
+ * marked the page as read. This queues those pages again, the ones that look like grants and
+ * programmes first. Runs once.
+ */
+async function requeueLostReads(q: Queryable): Promise<number> {
+  const r = await q.query(
+    `with lost as (
+       update sources s set content_hash = null
+        where s.kind = 'web' and s.provider in ('direct', 'jina', 'firecrawl') and s.content_hash is not null
+          and s.fetched_at > '2026-12-05 23:00+00'
+          and not exists (select 1 from facts f where f.source_id = s.id)
+       returning s.url)
+     insert into work_queue (kind, payload, dedupe_key, priority)
+     select 'read_page', jsonb_build_object('url', url), 'read:' || url,
+            case when url ~* '(grant|fund|award|prize|challenge|apply|program|accelerat|incubat|competition|convocatoria|[.]gov|[.]gob[.])' then 45 else 70 end
+       from lost
+     on conflict (dedupe_key) do update set done_at = null, attempts = 0, last_error = null, run_after = now(), priority = excluded.priority`);
+  return r.rowCount ?? 0;
 }
 
 async function runJob(q: Queryable, job: Job, log: (m: string) => void): Promise<void> {
@@ -96,6 +126,14 @@ async function runJob(q: Queryable, job: Job, log: (m: string) => void): Promise
   if (job.kind === RADAR_JOB) {
     await runRadarJob(q, job);
     log(`radar find ${p.leadId} checked`);
+    return;
+  }
+  if (job.kind === "read_list") {
+    log(`list ${p.name}: ${await readList(q, p.name)}`);
+    return;
+  }
+  if (job.kind === "requeue_lost_reads") {
+    log(`queued ${await requeueLostReads(q)} pages that were fetched but never read`);
     return;
   }
   if (job.kind === "enrich_funder") {
@@ -148,10 +186,13 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
 
   for (const url of RELOCATION_SEEDS) await enqueue(q, "read_page", { url }, { dedupeKey: `read:${url}`, priority: 15, once: true });
 
+  await enqueue(q, "requeue_lost_reads", {}, { dedupeKey: "requeue_lost_reads:2026-12", priority: 1, once: true });
+
   // Each search queues up to 10 pages, far more than a day's reading, so new searches wait
   // until the pages already found have been read. Otherwise new finds sit behind hundreds of old ones.
-  const waiting = await q.query<{ n: string }>(`select count(*) as n from work_queue where kind = 'read_page' and done_at is null and attempts < max_attempts`);
+  const waiting = await q.query<{ n: string }>(`select count(*) as n from work_queue where kind = 'read_page' and done_at is null and attempts < max_attempts and priority <= 50`);
   const day = Math.floor(Date.now() / 86_400_000);
+  for (const l of FUNDING_LISTS) await enqueue(q, "read_list", { name: l.name }, { dedupeKey: `list:${day}:${l.name}`, priority: 10, once: true });
   if (Number(waiting.rows[0]?.n ?? 0) < MAX_WAITING_PAGES) {
     for (const d of discoveryJobs(day)) await enqueue(q, "discover", { query: d.query, objective: d.objective }, { dedupeKey: d.key, priority: 20, once: true });
   } else log(`discovery paused: ${waiting.rows[0].n} pages still waiting to be read`);
@@ -182,16 +223,32 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
   if (thin.rows.length) log(`queued ${thin.rows.length} thin funder records to fill in`);
 
   let done = 0, failed = 0;
+  let blockedInARow = 0;
+  let blocked: string | null = null;
   // One job at a time: a page read with Claude can take a minute, so claiming five at once
   // ran past the 300-second limit and left jobs locked for 15 minutes.
-  while (Date.now() < stopAt) {
+  while (Date.now() < stopAt && !blocked) {
     const jobs = await claimJobs(q, opts.worker, 1);
     if (!jobs.length) break;
     for (const job of jobs) {
-      try { await runJob(q, job, log); await finishJob(q, job.id); done++; }
-      catch (e) { await failJob(q, job.id, (e as Error).message); failed++; log(`job ${job.id} (${job.kind}) failed: ${(e as Error).message}`); }
+      try {
+        await runJob(q, job, log);
+        await finishJob(q, job.id);
+        done++;
+        if (job.kind === "read_page" || job.kind === "recheck") blockedInARow = 0;
+      } catch (e) {
+        const reason = (e as Error).message;
+        if (e instanceof ExtractionError && e.blocked) {
+          // Claude refused the request itself, so the next page will fail too: keep the job and stop.
+          await releaseJob(q, job.id, reason);
+          if (++blockedInARow >= 3) blocked = reason;
+        } else await failJob(q, job.id, reason);
+        failed++;
+        log(`job ${job.id} (${job.kind}) failed: ${reason}`);
+      }
     }
   }
+  if (blocked) log(`stopped: Claude refused 3 page reads in a row: ${blocked}`);
   log(`gardener finished: ${done} jobs done, ${failed} failed`);
-  return { done, failed };
+  return { done, failed, blocked };
 }

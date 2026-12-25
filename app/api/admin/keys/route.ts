@@ -86,9 +86,8 @@ const CHECKS: { key: string; run: () => Promise<string> }[] = [
   {
     key: "ANTHROPIC_API_KEY",
     run: async () => {
-      const { extractOffers } = await import("@/lib/funding/extract");
-      const offers = await extractOffers("https://example.test/grant", "The Example Founders Grant gives up to £25,000 to early-stage startups based in Nigeria or the UK. Applications close 31 March 2027. Apply at https://example.test/apply.");
-      if (offers === null) throw new Error("extraction failed");
+      const { extractPage } = await import("@/lib/funding/extract");
+      const { offers } = await extractPage("https://example.test/grant", "The Example Founders Grant gives up to £25,000 to early-stage startups based in Nigeria or the UK. Applications close 31 March 2027. Apply at https://example.test/apply.");
       return `${offers.length} offer found: ${offers[0]?.name ?? "none"}`;
     },
   },

@@ -1,4 +1,5 @@
 import { BUCKET_FOR, canStartNow, cleanPrefs, hasPrefs, listTypes } from "./prefs";
+import { askText, countryOf, isEveryday } from "./native";
 import type { Bucket, BucketId, Briefing, ChecklistItem, CompanyStatus, FundingPrefs, Insight, Intake, RouteStep } from "./types";
 
 export const BUCKETS: Record<BucketId, Bucket> = {
@@ -42,7 +43,7 @@ export const BUCKETS: Record<BucketId, Bucket> = {
     name: "Loans",
     plainName: "Money you pay back with interest",
     summary:
-      "You borrow a fixed amount and pay it back each month with interest. You keep all of your company, but you owe the repayments whether or not sales go well.",
+      "You borrow a fixed amount and pay it back each month with interest. It can come from a government small business fund, a cooperative, a microfinance bank, or a lender that pays for equipment. You keep all of your company, but you owe the repayments whether or not sales go well.",
   },
 };
 
@@ -89,7 +90,14 @@ const STAGE_LABEL: Record<string, string> = {
   revenue: "already making money",
 };
 
-export const STAGE_SHORT: Record<string, string> = { idea: "Idea", prototype: "Prototype", live: "Live with users", revenue: "Making money" };
+export const STAGE_SHORT: Record<string, string> = { idea: "Just an idea", prototype: "Testing it", live: "Just opened", revenue: "Selling" };
+
+/** The stage in words that suit the business, to follow "You're" or "We're". A tailor doesn't have a prototype or users. */
+export function stageWords(i: Pick<Intake, "stage" | "building">) {
+  if (isEveryday(i) && i.stage === "prototype") return "testing a first version";
+  if (isEveryday(i) && i.stage === "live") return "open, with first customers";
+  return stageLabel(i.stage);
+}
 
 export function stageLabel(s: string) {
   return STAGE_LABEL[s] ?? "at an early stage";
@@ -126,7 +134,7 @@ export function regionOf(intake: Pick<Intake, "status" | "location">): Region {
   const l = ` ${intake.location.toLowerCase()} `;
   if (/\b(uk|u\.k\.|united kingdom|england|scotland|wales|northern ireland|britain|london|manchester|birmingham|leeds|bristol|glasgow|edinburgh|liverpool|cardiff|belfast|sheffield|nottingham|newcastle)\b/.test(l)) return "uk";
   if (/\b(us|usa|u\.s\.|united states|america|new york|california|san francisco|texas|delaware|boston|chicago|seattle|austin)\b/.test(l)) return "us";
-  if (/\b(nigeria|lagos|abuja|port harcourt|ibadan|kano|enugu)\b/.test(l)) return "nigeria";
+  if (countryOf(intake.location) === "NG") return "nigeria";
   return intake.status === "global" ? "other" : intake.location.trim() ? "other" : "uk";
 }
 
@@ -162,6 +170,9 @@ function pickUsualBuckets(intake: Intake, sectors: string[]): [BucketId, BucketI
   const grantFriendly = sectors.some((s) => GRANT_SECTORS.includes(s));
   const { stage, status } = intake;
 
+  // Shops, farms, kitchens and salons grow from sales. Investment funds almost never back them, so they
+  // start with money that takes nothing, then a loan their sales can repay.
+  if (isEveryday(intake)) return stage === "revenue" || stage === "live" ? ["grants", "loans"] : ["grants", "revenue_first"];
   if (stage === "revenue") {
     return canTakeEquity(status) ? ["revenue_first", "micro_vc"] : ["revenue_first", "grants"];
   }
@@ -198,7 +209,7 @@ export function buildPath(intake: Intake, primary: BucketId, secondary: BucketId
     detail:
       primary === "grants"
         ? canTakeEquity(intake.status)
-          ? "Start with grants and competitions. You keep all of your company, and a win makes investors take you more seriously."
+          ? `Start with grants and competitions. You keep all of your company, and a win makes ${isEveryday(intake) ? "lenders and investors" : "investors"} take you more seriously.`
           : "You can apply for many grants and competitions straight away, without a company and without giving away any shares."
         : primary === "accelerators"
           ? "Apply to accelerators that take businesses at your stage. They run on fixed dates, so apply to several. Check each one's terms for how much of your company it takes."
@@ -244,8 +255,19 @@ export function buildPath(intake: Intake, primary: BucketId, secondary: BucketId
       steps[0] = { ...steps[0], when: "next" };
       steps.splice(0, 0, { when: "now", title: "Get SEIS approval from HMRC", detail: "Apply for SEIS advance assurance first. It's free, takes a few weeks, and makes a yes from angels much easier." });
     }
-    steps.push({ when: steps.some((s) => s.when === "next") ? "later" : "next", title: routeName(secondary, region), detail: BUCKETS[secondary].summary });
+    steps.push({
+      when: steps.some((s) => s.when === "next") ? "later" : "next",
+      title: routeName(secondary, region),
+      detail: secondary === "revenue_first" && intake.stage !== "revenue" ? "Get your first paying customers, even a few. Sales are the best proof you can show a funder, and the money is yours to keep." : BUCKETS[secondary].summary,
+    });
   }
+  const avoids = cleanPrefs(intake.prefs).avoids;
+  if (isEveryday(intake) && !avoids.includes("angel") && !steps.some((s) => s.when === "later") && ![primary, secondary].some((b) => b === "seis_angels" || b === "micro_vc"))
+    steps.push({
+      when: "later",
+      title: "An investor, if you want one",
+      detail: `An investor gives you money and owns part of your business from then on. ${canTakeEquity(intake.status) ? "" : "You need a limited company before you can sell them a share. "}You'll get better terms once your sales have grown.`,
+    });
   return steps;
 }
 
@@ -259,6 +281,18 @@ export function buildInsights(intake: Intake): Insight[] {
       title: "Many accelerators are investors too",
       body: `Many take a share of your company in return for their money. Y Combinator, for example, takes 7% for $125,000. Others take nothing.${prefs.avoids.some((a) => a === "angel" || a === "fund") ? " You'd rather avoid investors, so look for the ones that take no shares." : " Check the terms before you apply."}`,
     });
+  if (isEveryday(intake)) {
+    if (region === "uk") out.push({ title: "Start Up Loans", body: "The UK government backs personal loans of up to £25,000 for people starting or growing a young business. You pay a fixed rate of interest and get a free mentor." });
+    else if (region === "us") out.push({ title: "SBA microloans", body: "The US Small Business Administration backs loans of up to $50,000 for small businesses, through local non-profit lenders." });
+    else if (region === "nigeria") {
+      out.push({ title: "Bank of Industry loans", body: "The Bank of Industry is owned by the government and lends to small businesses. It has had programmes for fashion and beauty. Check boi.ng to see what is open now." });
+      if (!canTakeEquity(intake.status)) out.push({ title: "You don't need a limited company yet", body: "Many small grants and lenders accept a business name registered with CAC. You only need a limited company when you want to sell a share to an investor." });
+    }
+    out.push({ title: "Your sales records help you get money", body: "Lenders and grant bodies ask for proof of sales. Write down every sale, and put the money through a bank account in the business's name." });
+    out.push({ title: "Never pay to get a grant", body: "Real grants don't ask you to pay a fee before they send the money. If someone does, or messages you first to say you've won, it's a scam." });
+    if (out.length < 4) out.push({ title: "A loan ends, but a share doesn't", body: "Once you've repaid a loan, you owe nothing more. An investor owns part of your business, and part of its profits, for as long as they keep their share." });
+    return out.slice(0, 4);
+  }
   if (region === "uk") {
     out.push({
       title: "SEIS: investors get up to half their money back",
@@ -293,20 +327,26 @@ function whyPrefs(primary: BucketId, secondary: BucketId, intake: Intake): strin
 }
 
 function buildWhy(primary: BucketId, secondary: BucketId, intake: Intake, sectors: string[]): string[] {
-  const stage = stageLabel(intake.stage);
+  const stage = stageWords(intake);
   const why: string[] = whyPrefs(primary, secondary, intake);
   switch (primary) {
     case "seis_angels":
       why.push(`You're ${stage}. Angel investors often invest at this point, before a business has sales to show.`);
-      why.push(`Your ask of ${formatGBP(intake.ask)} fits a single angel cheque or a small group of 2–4 angels, so you don't need a fund to say yes.`);
+      why.push(`Your ask of ${askText(intake)} fits a single angel cheque or a small group of 2–4 angels, so you don't need a fund to say yes.`);
       if (intake.status === "uk_ltd") why.push("As a UK Ltd you can offer SEIS tax relief. Angels get up to 50% of their money back as income tax relief, which makes 'yes' much easier.");
       if (intake.status === "pre_inc") why.push("You'll need to register a UK Ltd before anyone can invest, so treat that as step one.");
       break;
     case "grants":
+      if (isEveryday(intake)) {
+        why.push("You don't pay a grant back, and you keep all of your business.");
+        why.push(intake.stage === "revenue" ? "You already have customers who pay you. That is strong proof, and many people who apply for grants don't have it." : "Some grants and competitions are for people who are just starting, so you don't need a long history of sales.");
+        why.push("A business like yours usually grows from its sales. Most investment funds only back companies they think can become very large, so a no from them says nothing about how good your business is.");
+        break;
+      }
       why.push(`Because you're ${stage}, investors would want a large share of your company for a small amount of money. With a grant you keep all your shares.`);
       if (sectors.some((s) => GRANT_SECTORS.includes(s)))
         why.push(`What you're building touches ${sectors.filter((s) => GRANT_SECTORS.includes(s)).join(" and ").replace(/_/g, " ")}, which innovation bodies actively fund.`);
-      if (intake.status === "sole_trader") why.push("As a sole trader, investors can't buy shares in you. Grants (and later, a Ltd company) are the realistic route.");
+      if (intake.status === "sole_trader") why.push("Investors can only buy shares in a limited company, and your business isn't one yet. Grants are open to you now.");
       why.push("Grant money also makes later investors more confident: someone independent has already checked your plan.");
       break;
     case "micro_vc":
@@ -319,6 +359,7 @@ function buildWhy(primary: BucketId, secondary: BucketId, intake: Intake, sector
       break;
     case "loans":
       why.push("With a loan you keep all of your company, and you know exactly what it will cost you.");
+      if (intake.stage === "revenue") why.push("You already have sales, so a lender can see how you would pay the money back.");
       break;
     case "revenue_first":
       if (intake.stage !== "revenue") {
@@ -330,7 +371,7 @@ function buildWhy(primary: BucketId, secondary: BucketId, intake: Intake, sector
       break;
   }
   if (intake.spend.trim()) {
-    why.push(`Your first spend ("${intake.spend.trim().slice(0, 90)}${intake.spend.length > 90 ? "…" : ""}") gives backers a clear picture of what their money does. Keep it that concrete.`);
+    why.push(`Your first spend ("${intake.spend.trim().slice(0, 90)}${intake.spend.length > 90 ? "…" : ""}") tells funders ${/\d/.test(intake.spend) ? "clearly what their money pays for. Keep it that specific" : "what their money pays for. Add a number, such as how many or for how long, to make it stronger"}.`);
   }
   return why;
 }
@@ -416,7 +457,9 @@ export function buildBriefing(intake: Intake): Briefing {
     primary === "revenue_first"
       ? "Don't contact large venture capital funds yet. Selling shares later, when your sales are higher, means giving away less of your company."
       : primary === "grants"
-        ? "Don't contact large venture capital funds yet. Most will tell you to come back when your business is bigger."
+        ? isEveryday(intake)
+          ? "Investment funds. They look for companies that can grow very large very quickly, and they rarely back shops, farms, kitchens or salons."
+          : "Don't contact large venture capital funds yet. Most will tell you to come back when your business is bigger."
         : primary === "accelerators"
           ? "Don't pay to join an accelerator without checking who they've helped. Leave large venture capital funds until you have more to show them."
           : primary === "loans"
@@ -427,17 +470,21 @@ export function buildBriefing(intake: Intake): Briefing {
 
   const avoids = cleanPrefs(intake.prefs).avoids;
   const nextSteps = [
-    !canTakeEquity(intake.status)
+    isEveryday(intake)
+      ? intake.status === "pre_inc"
+        ? "Register your business, even just as a business name or sole trader. Many grants and lenders ask for it."
+        : "Get your last six months of sales written down in one place. Funders will ask for it."
+      : !canTakeEquity(intake.status)
       ? avoids.includes("angel") && avoids.includes("fund")
         ? "Register a company when a funder asks you to have one. You can start applying before that."
         : regionOf(intake) === "uk"
         ? "When you're ready for investors, register a UK Ltd at Companies House (about a day, £100 online)."
         : "When you're ready for investors, register a company that can issue shares."
       : null,
-    intake.status === "uk_ltd" && primary !== "revenue_first" ? "Apply for SEIS Advance Assurance with HMRC (allow 4–8 weeks)." : null,
+    intake.status === "uk_ltd" && primary !== "revenue_first" && !isEveryday(intake) ? "Apply for SEIS Advance Assurance with HMRC (allow 4–8 weeks)." : null,
     "Work through the \"What funders check\" list below, starting with the first open step.",
-    `Choose 2 to 5 ${primary === "accelerators" ? "accelerators" : primary === "grants" && secondary === "seis_angels" ? "grants and angel investors" : "funders"} in Funding matches.`,
-    primary === "accelerators" ? "Open Apply to write your answers on their forms, and fill in your pitch pack." : "Fill in your pitch pack, then send from Outreach.",
+    `Choose 2 to 5 ${primary === "accelerators" ? "accelerators" : primary === "grants" && secondary === "seis_angels" ? "grants and angel investors" : isEveryday(intake) && primary === "grants" ? "grants" : "funders"} in Funding matches.`,
+    primary === "accelerators" || isEveryday(intake) ? "Open Apply to write your answers on their forms, and fill in your pitch pack." : "Fill in your pitch pack, then send from Outreach.",
   ].filter(Boolean) as string[];
 
   return {

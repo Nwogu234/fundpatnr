@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { EXAMPLES, tradeOf } from "@/lib/native";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { PartnerNote, Thinking, usePartner } from "@/components/partner";
@@ -43,16 +44,16 @@ const DOC_INFO: Record<Exclude<Tab, "story">, { what: string; when: string }> = 
 const EMPTY_BRIEF: GrantBrief = { programme: "", about: "", questions: "" };
 
 /** The questions Claude needs answered to write a specific pitch, in the order an investor reads one. */
-const FACT_FIELDS: { key: keyof PitchFacts; label: string; hint: string; example?: string; rows?: number }[] = [
-  { key: "problem", label: "What problem does your business solve, and who has it?", hint: "Say how often it happens and what it costs them in time or money.", example: "Independent physio clinics lose about 5 appointments a week to no-shows, roughly £250." },
-  { key: "solution", label: "How does your product or service work?", hint: "Describe what a customer does, step by step.", example: "Patients book online. The app texts them the day before, and offers cancelled slots to a waiting list." },
-  { key: "traction", label: "What results does your business have so far?", hint: "Sales, users, trials, a waiting list or a customer quote. Small numbers are fine.", example: "12 clinics have tried it and 4 pay £40 a month." },
-  { key: "team", label: "Who is on your team, and what experience do they have?", hint: "Include yourself, any co-founders and any advisers.", example: "I ran a physio clinic for 6 years. My co-founder has built two booking apps." },
-  { key: "market", label: "How many possible customers are there, and what do they spend now?", hint: "A rough number is fine. Say where it comes from if you know.", example: "About 300 independent clinics in our region, most paying £30 to £60 a month for booking software." },
-  { key: "model", label: "How does your business make money?", hint: "Say who pays, how much and how often.", example: "Each clinic pays £40 a month." },
-  { key: "competition", label: "What do customers use today instead, and why is yours better?", hint: "This can be another company, a spreadsheet or doing nothing.", example: "Most use a paper diary or a general booking tool. Neither fills cancelled slots." },
-  { key: "whyNow", label: "Why is now a good time to start this business?", hint: "For example a new law, a new technology or a change in what customers do. Skip it if nothing comes to mind.", example: "Since the pandemic, most patients expect to book online." },
-  { key: "milestone", label: "What will your business have achieved one year after you get funding?", hint: "One or two results with numbers.", example: "100 paying clinics and £4,000 a month in sales." },
+const FACT_FIELDS: { key: keyof PitchFacts; label: string; hint: string; rows?: number }[] = [
+  { key: "problem", label: "What problem does your business solve, and who has it?", hint: "Say how often it happens and what it costs them in time or money." },
+  { key: "solution", label: "How does your product or service work?", hint: "Describe what a customer does, step by step." },
+  { key: "traction", label: "What results does your business have so far?", hint: "Sales, users, trials, a waiting list or a customer quote. Small numbers are fine." },
+  { key: "team", label: "Who is on your team, and what experience do they have?", hint: "Include yourself, any co-founders and any advisers." },
+  { key: "market", label: "How many possible customers are there, and what do they spend now?", hint: "A rough number is fine. Say where it comes from if you know." },
+  { key: "model", label: "How does your business make money?", hint: "Say who pays, how much and how often." },
+  { key: "competition", label: "What do customers use today instead, and why is yours better?", hint: "This can be another company, a spreadsheet or doing nothing." },
+  { key: "whyNow", label: "Why is now a good time to start this business?", hint: "For example a new law, a new technology or a change in what customers do. Skip it if nothing comes to mind." },
+  { key: "milestone", label: "What will your business have achieved one year after you get funding?", hint: "One or two results with numbers." },
   { key: "notes", label: "Is there anything else funders should know? (optional)", hint: "You can paste notes, the text of an old pitch deck or a past application. I'll use what helps.", rows: 5 },
 ];
 
@@ -135,6 +136,7 @@ export default function PitchPage() {
 
   const ai = config.ai;
   const facts = { ...EMPTY_FACTS, ...ws.pitchFacts };
+  const ex = EXAMPLES[tradeOf(ws.intake.building) ?? "service"].facts;
   const brief = ws.grantBrief ?? EMPTY_BRIEF;
   // Until Claude has written a deck, a founder starts on their story.
   const activeTab: Tab = tab ?? (ai && !ws.slides?.some((x) => x.by === "ai") ? "story" : "summary");
@@ -385,7 +387,7 @@ export default function PitchPage() {
               <label key={f.key} className="block">
                 <span className="font-display text-[15px] font-semibold text-ink">{f.label}</span>
                 <span className="mt-0.5 block text-xs text-ink-400">{f.hint}</span>
-                <SpeakArea className="input text-sm leading-relaxed" wrap="mt-2" rows={f.rows ?? 2} placeholder={f.example && `For example: ${f.example}`} value={facts[f.key]} maxLength={f.key === "notes" ? 6000 : 1500} onChange={(e) => setFact(f.key, e.target.value)} />
+                <SpeakArea className="input text-sm leading-relaxed" wrap="mt-2" rows={f.rows ?? 2} placeholder={ex[f.key] && `For example: ${ex[f.key]}`} value={facts[f.key]} maxLength={f.key === "notes" ? 6000 : 1500} onChange={(e) => setFact(f.key, e.target.value)} />
               </label>
             ))}
           </div>
@@ -664,7 +666,7 @@ export default function PitchPage() {
                   ))}
                 </select>
               )}
-              <SpeakInput className="input text-sm" wrap="mt-1.5" placeholder="e.g. Innovate UK Smart Grants" value={brief.programme} maxLength={300} onChange={(e) => setBrief({ programme: e.target.value })} />
+              <SpeakInput className="input text-sm" wrap="mt-1.5" placeholder="For example: Tony Elumelu Foundation Entrepreneurship Programme" value={brief.programme} maxLength={300} onChange={(e) => setBrief({ programme: e.target.value })} />
             </label>
             <label className="block">
               <span className="label">What it funds (optional)</span>
@@ -799,7 +801,7 @@ function RewriteBox({ onGo }: { onGo: (instruction: string) => void }) {
           setAsk("");
         }}
       >
-        <SpeakInput className="input !py-2 text-sm" placeholder="Or say what to change, e.g. mention our NHS pilot" value={ask} maxLength={300} onChange={(e) => setAsk(e.target.value)} />
+        <SpeakInput className="input !py-2 text-sm" placeholder="Or say what to change, for example: mention our repeat customers" value={ask} maxLength={300} onChange={(e) => setAsk(e.target.value)} />
         <button className="btn-primary !py-1.5 text-xs" type="submit">Go</button>
       </form>
     </div>
@@ -1028,7 +1030,7 @@ function SectionCard({
               go(ask);
             }}
           >
-            <SpeakInput className="input !py-2 text-sm" placeholder="Or say what to change, e.g. mention our NHS pilot" value={ask} maxLength={300} onChange={(e) => setAsk(e.target.value)} />
+            <SpeakInput className="input !py-2 text-sm" placeholder="Or say what to change, for example: mention our repeat customers" value={ask} maxLength={300} onChange={(e) => setAsk(e.target.value)} />
             <button className="btn-primary !py-1.5 text-xs" type="submit">Go</button>
           </form>
         </div>

@@ -1,4 +1,5 @@
 import { canTakeEquity, regionOf } from "./briefing";
+import { isEveryday } from "./native";
 import type { Workspace } from "./types";
 
 /**
@@ -52,6 +53,10 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
   const wantsGrants = routes.includes("grants");
   const wantsEquity = routes.includes("seis_angels") || routes.includes("micro_vc");
   const oneLiner = p?.oneLiner || i.building;
+  // Shops, farms, kitchens and salons are checked on their sales and paperwork, not on startup things like a waiting list.
+  const everyday = isEveryday(i);
+  // Someone who isn't looking for an investor doesn't need shares, only a business that is registered.
+  const nameIsEnough = everyday && !wantsEquity;
 
   const steps: (Omit<ReadinessStep, "basis" | "done"> & { auto: boolean })[] = [];
   const add = (s: Omit<ReadinessStep, "basis" | "done">, auto: boolean) => steps.push({ ...s, auto });
@@ -89,7 +94,7 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
       group: "story",
       label: "A clear plan for spending the funding",
       why: "Funders want to know what their money will pay for. Grant forms give marks for this answer.",
-      how: ["Split the amount into 2 to 4 things you'd spend it on, with rough figures.", "Say what each one achieves, with a number: \"2 hires for 6 months\", \"pilot with 10 operators\"."],
+      how: ["Split the amount into 2 to 4 things you'd spend it on, with rough figures.", everyday ? "Say what each one gets you, with a number: \"2 sewing machines, so I can make 40 more pieces a week\"." : "Say what each one achieves, with a number: \"2 hires for 6 months\", \"pilot with 10 operators\"."],
       time: "10 minutes",
       when: "now",
       actions: [{ kind: "help", task: "use_of_funds", label: "Draft my spending plan" }],
@@ -100,8 +105,8 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
     {
       id: "deck",
       group: "story",
-      label: "A short pitch deck and one-page summary",
-      why: "Most investors ask for these as soon as they're interested.",
+      label: nameIsEnough ? "A one-page summary of your business" : "A short pitch deck and one-page summary",
+      why: nameIsEnough ? "Lenders and grant bodies often ask for a short business plan. This page gives them the main points." : "Most investors ask for these as soon as they're interested.",
       how: ["Answer a few questions in Pitch pack.", "FundPatnr writes the deck and the one-pager from your profile. You check them."],
       time: "20 minutes",
       when: "now",
@@ -116,13 +121,17 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
       id: "evidence",
       group: "proof",
       label: "Proof that people want your product",
-      why: "Funders trust evidence more than claims. A waiting list or three letters of support is enough to start.",
-      how: [
+      why: everyday ? "Funders trust evidence more than claims. Regular customers and good reviews are strong proof." : "Funders trust evidence more than claims. A waiting list or three letters of support is enough to start.",
+      how: everyday ? [
+        "Count your orders or customers in a normal week, and how many come back.",
+        "Ask three happy customers for a short review or voice note, and ask if you may share it.",
+        "Put the number in your description: \"60 orders a month, and half are from people who bought before\".",
+      ] : [
         "Pick the cheapest proof you can get in two weeks: a waitlist, pre-orders, or letters of intent from future customers.",
         "Ask 10 likely customers directly. Write down what they say, word for word.",
         "Put the number in your one-liner and deck: \"40 operators on the waitlist\".",
       ],
-      time: "1 to 2 weeks",
+      time: everyday ? "About an hour" : "1 to 2 weeks",
       when: "now",
       actions: [{ kind: "help", task: "demand_proof", label: "Write the messages for me" }],
     },
@@ -134,7 +143,7 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
       group: "proof",
       label: "A short explanation of why your team can do this",
       why: "At an early stage, funders decide mostly on the people. They want to know what experience makes you able to do this.",
-      how: ["One line per founder: the most relevant thing you've done before.", "Name any gap (for example no technical co-founder) and how you're covering it."],
+      how: ["One line per founder: the most relevant thing you've done before.", `Name any gap (for example ${everyday ? "nobody who keeps the accounts" : "no technical co-founder"}) and how you're covering it.`],
       time: "10 minutes",
       when: "now",
       actions: [{ kind: "goto", href: "/workspace/why-you", label: "Write why investors should choose you" }],
@@ -148,7 +157,7 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
         group: "proof",
         label: "Paying customers or revenue",
         why: "Sales show funders that people will pay for your product.",
-        how: ["Charge your earliest users, even a small amount.", "Track monthly revenue and how many customers come back."],
+        how: everyday ? ["Make your first sales, even small ones, to people outside your family and friends.", "Write down each sale, and note who comes back."] : ["Charge your earliest users, even a small amount.", "Track monthly revenue and how many customers come back."],
         time: "Ongoing",
         when: "now",
         actions: [],
@@ -157,42 +166,79 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
     );
 
   /* Company basics */
+  if (everyday && i.stage !== "idea") {
+    add(
+      {
+        id: "sales_records",
+        group: "basics",
+        label: "Written records of your sales and costs",
+        why: "Lenders and grant bodies want to see money coming in and going out. Without records, a good business can look like a risky one.",
+        how: ["Write down every sale and every cost, each day. A notebook, a spreadsheet or a free app all work.", "Add up each month: what came in, what went out and what was left.", "Aim for the last six months. Start today if you have nothing yet."],
+        time: "10 minutes a day",
+        when: "now",
+        actions: [],
+      },
+      false,
+    );
+    add(
+      {
+        id: "business_bank",
+        group: "basics",
+        label: "A bank account in the business's name",
+        why: "Most funders pay into a business account, and its statements prove your sales.",
+        how: ["Ask your bank what it needs. It is usually your ID and your registration papers.", "Ask customers to pay into it, and pay in the cash you take."],
+        time: "A day or two",
+        when: "now",
+        actions: [],
+      },
+      false,
+    );
+  }
   add(
     {
       id: "company",
       group: "basics",
-      label: region === "uk" ? "A registered Ltd company" : "A registered company that can issue shares",
-      why: wantsEquity
+      label: nameIsEnough ? "A registered business" : region === "uk" ? "A registered Ltd company" : "A registered company that can issue shares",
+      why: nameIsEnough
+        ? "Many grants and lenders only pay a business that is registered. You don't need a limited company unless you want to sell a share to an investor."
+        : wantsEquity
         ? "Investors buy shares, so they need a company to buy into. Many grants also pay companies, not individuals."
         : "Many grants pay companies, not individuals. You'll need one before any investor can come in.",
-      how:
-        region === "uk"
+      how: nameIsEnough
+        ? region === "uk"
+          ? ["Register as a sole trader with HMRC. It's free and done online.", "Keep the letter with your tax reference. Funders may ask for it."]
+          : region === "nigeria"
+            ? ["Reserve your business name on the CAC website.", "Register it as a business name. You can do it yourself or pay an agent.", "Keep the certificate. Funders will ask for a copy."]
+            : ["Find the office that registers businesses in your country, often called the business or company registry.", "Register your business name. This is usually cheaper and quicker than a limited company.", "Keep the certificate. Funders will ask for a copy."]
+        : region === "uk"
           ? ["Pick a name and check it's free on Companies House.", "Register online: you need a registered address, at least one director, and the £100 fee.", "You'll usually get your company number within a day."]
           : region === "us"
             ? ["Most investor-backed US startups are Delaware C-corps.", "Register through a formation service or your state's website.", "Get an EIN from the IRS (free) so you can open a bank account."]
             : region === "nigeria"
               ? ["Reserve your name on the CAC portal.", "Register a private company limited by shares.", "Get your certificate and TIN so you can open a business bank account."]
               : ["Register a company limited by shares in your country.", "Check investors in your target country can invest in it."],
-      time: region === "uk" ? "About 15 minutes, approved in a day" : "A few hours to a few days",
+      time: region === "uk" ? (nameIsEnough ? "About 15 minutes" : "About 15 minutes, approved in a day") : "A few hours to a few days",
       when: "now",
       actions: [
         {
           kind: "link",
           href:
-            region === "uk"
+            region === "uk" && nameIsEnough
+              ? "https://www.gov.uk/set-up-sole-trader"
+              : region === "uk"
               ? "https://www.gov.uk/limited-company-formation/register-your-company"
               : region === "us"
                 ? "https://www.sba.gov/business-guide/launch-your-business/register-your-business"
                 : region === "nigeria"
                   ? "https://www.cac.gov.ng/"
-                  : "https://www.google.com/search?q=register+a+private+limited+company",
+                  : `https://www.google.com/search?q=${nameIsEnough ? "register+a+business+name" : "register+a+private+limited+company"}`,
           label: region === "uk" ? "Register on GOV.UK" : region === "us" ? "SBA guide" : region === "nigeria" ? "Go to CAC" : "How to register",
         },
       ],
     },
-    company,
+    company || (nameIsEnough && i.status === "sole_trader"),
   );
-  if (region === "uk" && (wantsEquity || i.status === "uk_ltd"))
+  if (region === "uk" && (wantsEquity || (i.status === "uk_ltd" && !everyday)))
     add(
       {
         id: "seis",
@@ -249,16 +295,16 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
     {
       id: "website",
       group: "reach",
-      label: "A simple website",
+      label: everyday ? "A page online where people can see your business" : "A simple website",
       why: "Funders look you up online before they reply. A clear page shows them you're a real business.",
-      how: ["One page is enough: your one-liner, who it's for, a way to sign up or get in touch.", "Free builders like Carrd or Framer take an afternoon."],
+      how: everyday ? ["An Instagram or Facebook page, a WhatsApp Business catalogue or a one-page website all work.", "Show photos of your work, what you sell, where you are and how to reach you.", "Add the link to your FundPatnr profile, so I can tick this off."] : ["One page is enough: your one-liner, who it's for, a way to sign up or get in touch.", "Free builders like Carrd or Framer take an afternoon."],
       time: "An afternoon",
       when: "now",
       actions: [],
     },
     !!p?.website,
   );
-  add(
+  if (!nameIsEnough) add(
     {
       id: "linkedin",
       group: "reach",

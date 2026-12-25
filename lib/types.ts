@@ -10,6 +10,10 @@ export interface Intake {
   status: CompanyStatus | ""; // Q4
   location: string; // Q4 (city / region)
   ask: number; // amount in GBP they'd like to raise
+  /** The same amount in their own money, as they gave it. Ignored once `ask` no longer matches it. */
+  askLocal?: { amount: number; currency: string };
+  /** The language they want advice in (an id from LANGUAGES). Documents for funders stay in English. */
+  speak?: string;
   /** Would they move country for the right funding: "" not asked or no, "anywhere", or places in their words ("Portugal, Latin America"). */
   moveTo?: string;
   /** The kinds of funding they'd like and would rather avoid. Shapes the plan and the order of matches; never shown to funders. */
@@ -319,7 +323,7 @@ export interface AppConfig {
 }
 
 /** Where a profile fact came from, so the founder can see what was found and what they typed. */
-export type FactSource = "website" | "companies_house" | "linkedin" | "founder";
+export type FactSource = "website" | "companies_house" | "linkedin" | "told" | "founder";
 
 /** Everything FundPatnr knows about the company, gathered once and reused everywhere. */
 export interface CompanyProfile {
@@ -327,6 +331,10 @@ export interface CompanyProfile {
   linkedin: string;
   /** About text the founder pasted from LinkedIn or anywhere else. */
   pastedAbout: string;
+  /** What they typed or said about the business in their own words, in any language. */
+  said?: string;
+  /** What they said they'd spend funding on, to start that question for them. */
+  spend?: string;
   name: string;
   oneLiner: string; // what it is and who it's for, in one sentence
   customer: string; // who pays or uses it

@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { ask, founderBlock } from "./ai";
+import { speakLine } from "./native";
 import { VOICE_PAGES, type VoiceField, type VoiceReply } from "./voice";
 import type { Intake } from "./types";
 
@@ -51,7 +52,8 @@ For a change:
 
 Sharing only shows the document: the founder sends it, or agrees to a web link, themselves. So never say that something was sent or that a link is on.
 
-For an answer, use only the information above. If it isn't there, the kind is still answer: say you don't have it. Use unclear only when you can't tell what they want. You can't send messages, submit forms or search for funders from here: use open to send them to the right page.`,
+For an answer, use only the information above. If it isn't there, the kind is still answer: say you don't have it. Use unclear only when you can't tell what they want. You can't send messages, submit forms or search for funders from here: use open to send them to the right page.
+The founder may speak in any language, in Pidgin or a mix. Text saved in a field stays in the language that field is already in, or English if it is empty.${speakLine(intake, "only the \"say\" text")}`,
     "low",
     4000,
     30_000,

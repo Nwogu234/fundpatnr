@@ -91,6 +91,12 @@ export const EVAL_PROFILES: EvalProfile[] = [
     niche: "grassroots sports business: girls' football academy in Lagos funded by fees and sponsors",
   },
   {
+    id: "ng-clothing", title: "Nigerian clothing seller, business name, selling, first time looking for money",
+    intake: intake({ companyName: "Amaka Styles", building: "I make and sell ready-to-wear clothes for working women from my shop in Lagos and on Instagram. Customers pay for each piece.", stage: "revenue", status: "sole_trader", location: "Lagos, Nigeria", ask: 2700, spend: "Three industrial sewing machines and fabric for 500 pieces" }),
+    values: { vision: "Women in Lagos wear good clothes made in Nigeria, by people paid fairly for the work.", philosophy: "Grow from what I sell, keep the quality high and avoid debt I can't repay.", workStyle: "In the shop every day with my tailors, and glad of a mentor who knows the clothing trade.", beliefs: "Clothes made here can be as good as imported ones.", outcomes: "150 orders a month and two more tailors in full-time work." },
+    niche: "small clothing business in Lagos making and selling ready-to-wear for working women",
+  },
+  {
     id: "gh-accelerator", title: "Ghanaian software founder who wants accelerators, not investors",
     intake: intake({ companyName: "Kiosk Ledger", building: "A phone app that lets small shops in Accra track sales and stock and order from wholesalers; wholesalers pay a small fee per order.", stage: "prototype", status: "pre_inc", location: "Accra, Ghana", ask: 30000, spend: "A second developer and a trial with 50 shops",
       prefs: { likes: ["accelerator"], avoids: ["angel", "fund"], words: "I don't like the way investors behave. I'd rather join an accelerator." } }),

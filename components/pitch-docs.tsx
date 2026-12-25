@@ -275,7 +275,10 @@ export function SlideView({
   );
 }
 
-export function SummaryPage({ company, summary, intake, design = DEFAULT_DESIGN }: { company: string; summary: InvestorSummary; intake: Intake; design?: DeckDesign }) {
+/** The few answers the one-page summary prints, so a shared page never carries the rest. */
+export type SummaryIntake = Pick<Intake, "founderName" | "stage" | "status" | "location" | "ask">;
+
+export function SummaryPage({ company, summary, intake, design = DEFAULT_DESIGN, contact }: { company: string; summary: InvestorSummary; intake: SummaryIntake; design?: DeckDesign; contact?: string }) {
   const T = themeOf(design);
   const accent = design.brand && design.useBrand !== false ? T.accentInk : MINT;
   const facts: [string, string][] = [
@@ -323,7 +326,7 @@ export function SummaryPage({ company, summary, intake, design = DEFAULT_DESIGN 
           </section>
         )}
         <p className="mt-6 border-t border-ink-100 pt-3 text-[12px] text-ink-400">
-          {intake.founderName.trim() || "[Your name]"}, founder · [email] · [phone or website]
+          {intake.founderName.trim() || "[Your name]"}, founder{contact === undefined ? " · [email] · [phone or website]" : contact && ` · ${contact}`}
         </p>
       </div>
     </div>

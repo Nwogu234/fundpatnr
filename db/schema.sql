@@ -115,6 +115,41 @@ create table if not exists applications_used (
   primary key (workspace_id, app_key)
 );
 
+-- Documents: every paper a business needs for funding, in one folder. Each belongs to one business and
+-- never shows in another. user_id is the owner, and what storage space is counted by.
+create table if not exists documents (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       integer not null references users(id) on delete cascade,
+  workspace_id  uuid not null references workspaces(id) on delete cascade,
+  kind          text not null,
+  name          text not null,
+  mime          text,
+  size          int not null default 0,
+  link_url      text,
+  created_at    timestamptz not null default now()
+);
+create index if not exists documents_user_idx on documents (user_id, workspace_id, created_at desc);
+-- The file itself, apart from its details so lists stay fast. Never read by anything except the
+-- owner's own download and a share link the owner has switched on.
+create table if not exists document_files (
+  document_id   uuid primary key references documents(id) on delete cascade,
+  bytes         bytea not null
+);
+-- Share links. Nothing is public without a row here with revoked_at empty. Switching a link off
+-- sets revoked_at for good; switching sharing on again makes a new link, so old copies stay dead.
+create table if not exists document_shares (
+  token          text primary key,
+  user_id        integer not null references users(id) on delete cascade,
+  workspace_id   uuid not null references workspaces(id) on delete cascade,
+  doc            text not null,
+  views          int not null default 0,
+  last_viewed_at timestamptz,
+  created_at     timestamptz not null default now(),
+  revoked_at     timestamptz
+);
+create unique index if not exists document_shares_active_idx
+  on document_shares (workspace_id, doc) where revoked_at is null;
+
 -- ============================================================-- Funding database (scout engine). Shared by every founder: one row per
 -- real funder or programme, worldwide. Every claim we show is backed by a
 -- row in facts (source URL, quote, date, confidence).

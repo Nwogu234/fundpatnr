@@ -28,7 +28,7 @@ function ctx(intake: Intake) {
       : intake.stage === "live"
         ? "[N active users / N on the waitlist, and one line on what they say]"
         : intake.stage === "prototype"
-          ? "[N people have tried the prototype; best quote from one of them]"
+          ? "[How many people have tried the prototype, and the best thing one of them said]"
           : "[N customer conversations; the most common pain you heard]";
   // A one-liner pulled from a website often starts with the name already ("SkyHire lets crews…").
   const named = company !== "[Company name]" && building.toLowerCase().startsWith(company.toLowerCase());
@@ -65,7 +65,7 @@ export const TEMPLATES: TemplateDef[] = [
 
 Hi ${who},
 
-${t?.org.includes(" · ") ? `I'm reaching out because your focus as ${/^[aeiou]/i.test(t.org) ? "an" : "a"} ${t.org.split(" · ")[0].toLowerCase()} lines up closely with what we're building.` : "[One line on why them, specifically.]"}
+${t?.org.includes(" · ") ? `I'm reaching out because your focus as ${/^[aeiou]/i.test(t.org) ? "an" : "a"} ${t.org.split(" · ")[0].toLowerCase()} lines up closely with what we're building.` : "[Say in one line why you chose this investor.]"}
 
 ${c.pitch}. We're ${c.stage}: ${c.traction}.
 

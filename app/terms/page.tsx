@@ -8,6 +8,7 @@ export default function TermsPage() {
   return (
     <LegalPage
       title="Terms of use"
+      updated="4 December 2026"
       intro="These terms apply when you use fundpatnr.com. By using FundPatnr you agree to them. They're written to be read, so please do."
     >
       <Section heading="What FundPatnr is">

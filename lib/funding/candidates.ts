@@ -41,6 +41,11 @@ const COUNTRIES: [RegExp, string, string[]][] = [
   [/\b(australia|sydney|melbourne)\b/i, "AU", []],
 ];
 
+/** A country and the regions it belongs to, the way funding records name them. */
+export function placesForCountry(code: string): string[] {
+  return ["GLOBAL", code, ...(COUNTRIES.find(([, c]) => c === code)?.[2] ?? [])];
+}
+
 /** Regions a founder might say they'd move to, and the countries in them. */
 const REGIONS: [RegExp, string[]][] = [
   [/\b(latin america|latam|south america|central america)\b/i, ["CL", "BR", "MX", "CO", "AR", "PE", "UY", "CR", "EC", "PA"]],

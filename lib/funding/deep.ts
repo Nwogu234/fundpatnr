@@ -224,6 +224,8 @@ You are preparing a founder to win money from this one funder. Read every page a
     "medium",
     16_000,
     WRITE_TIMEOUT,
+    undefined,
+    "research",
   );
   if (!out) return null;
   const findings = verifyFindings(out.findings, pages);
@@ -335,6 +337,8 @@ Get this founder into the strongest honest position to win this money.
     "medium",
     14_000,
     WRITE_TIMEOUT,
+    undefined,
+    "research",
   );
   if (!out) return null;
   const ids = new Set(d.findings.map((x) => x.id));

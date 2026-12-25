@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { aiGate, logAi } from "@/lib/ai-gate";
 import { ADMIN_LIMITS, requireWorkspace, searchCap, type WorkspaceAccess } from "@/lib/auth";
+import { spending } from "@/lib/claude-usage";
 import { getResearch, listResearch, loadSubject, researchUsed, reworkResearch, startResearch, stepResearch, type Founder, type Subject } from "@/lib/funding/deep";
 import { proofBlock } from "@/lib/proof-db";
 import { publicUrl } from "@/lib/public-url";
@@ -54,6 +55,9 @@ export async function POST(req: NextRequest) {
   const blocked = await aiGate(access);
   if (blocked) return blocked;
   const { db: q, workspaceId: ws } = access;
+
+  // Checked before anything is counted, so a stop never uses up one of the founder's researches.
+  if ((await spending()) === "all_off") return NextResponse.json({ error: "Research is paused right now. Nothing has been used up. Please try again later." }, { status: 503 });
 
   if (body.action === "start") {
     let subject: Subject | null;

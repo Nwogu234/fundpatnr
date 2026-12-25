@@ -15,6 +15,9 @@ import type { BusinessSummary, Intake } from "./types";
 /** Every business on the account that business $1 belongs to, removed ones included, so removing one never resets a limit. */
 export const ACCOUNT_BUSINESSES = `(select id from workspaces where coalesce(parent_id, id) = (select coalesce(parent_id, id) from workspaces where id = $1))`;
 
+/** Every business with the person it belongs to as `owner`, for counting people rather than businesses. */
+export const OWNED_BUSINESSES = `(select b.*, coalesce(b.user_id, a.user_id) as owner from workspaces b left join workspaces a on a.id = b.parent_id)`;
+
 /** The name a founder's daily web searches are counted under: one allowance for the whole account. */
 export async function allowanceKeyFor(q: Queryable, workspaceId: string): Promise<string> {
   const { rows } = await q.query<{ id: string }>(`select coalesce(parent_id, id)::text as id from workspaces where id = $1`, [workspaceId]);

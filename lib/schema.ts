@@ -611,6 +611,48 @@ create table if not exists social_leads (
   created_at      timestamptz not null default now(),
   checked_at      timestamptz
 );
+-- Settings the admin controls (e.g. 'spending': whether paid work may run) and small notes to self (when an alarm was last emailed).
+create table if not exists app_settings (
+  key         text primary key,
+  value       text not null,
+  updated_at  timestamptz not null default now()
+);
+-- What Claude costs: one row per day, kind of work and model, worked out from the tokens each call reports.
+create table if not exists claude_usage (
+  day            date not null default current_date,
+  feature        text not null,
+  model          text not null,
+  calls          int not null default 0,
+  input_tokens   bigint not null default 0,
+  output_tokens  bigint not null default 0,
+  cost_usd       numeric not null default 0,
+  primary key (day, feature, model)
+);
+-- Pages the admin took out. They are never read again, so what was on them doesn't come back.
+create table if not exists blocked_pages (
+  url         text primary key,
+  created_at  timestamptz not null default now()
+);
+-- Which countries a founder has signed in from: the country only, worked out by our host, never an IP address or a town.
+create table if not exists founder_countries_seen (
+  user_id     integer not null references users(id) on delete cascade,
+  country     text not null,
+  first_seen  date not null default current_date,
+  last_seen   date not null default current_date,
+  primary key (user_id, country)
+);
+-- Which version of the privacy policy a founder has been told about, so each change is shown to them once.
+create table if not exists policy_notices (
+  user_id     integer primary key references users(id) on delete cascade,
+  version     date not null,
+  seen_at     timestamptz not null default now()
+);
+-- How a founder says they heard about us. Asked once; 'skipped' means they'd rather not say.
+create table if not exists heard_from (
+  user_id     integer primary key references users(id) on delete cascade,
+  answer      text not null,
+  created_at  timestamptz not null default now()
+);
 
 -- ---------------------------------------------------------------------------
 -- More than one business per account (Pro). A founder's first business is the row

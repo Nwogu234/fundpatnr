@@ -10,6 +10,7 @@
  * Plus housekeeping: close programmes past their deadline, queue rechecks,
  * and queue the next slice of discovery searches.
  */
+import { spending } from "../claude-usage";
 import type { Job, Queryable } from "./db";
 import { claimJobs, enqueue, failJob, finishJob, postponeJob, releaseJob } from "./db";
 import { backfillAmounts, refreshFx } from "./fx";
@@ -20,6 +21,7 @@ import { FUNDING_LISTS, readList } from "./lists";
 import { cachedSearch, pickPages } from "./live-scout";
 import { takeLeftoverHunts } from "./more-like";
 import { checkAlerts } from "./alerts";
+import { emailAlarm } from "./health";
 import { sendRequests } from "./radar-requests";
 import { OutOfAllowance, RADAR_JOB, runRadarJob } from "./radar";
 import { PREFER_OFFICIAL } from "./search/exa";
@@ -170,6 +172,12 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
   // Funding alerts: each one is checked at most once a day, however often the gardener runs.
   try { await checkAlerts(q, log); } catch (e) { log(`alerts failed: ${(e as Error).message}`); }
 
+  // Stopped from the admin area: the free housekeeping above still runs, nothing that costs money does.
+  if ((await spending()) !== "on") {
+    log("paused from the admin area: nothing searched or read");
+    return { done: 0, failed: 0, blocked: null };
+  }
+
   // What founders searched for and the database lacks, passed to Muse a few at a time.
   try { await sendRequests(q, log); } catch (e) { log(`asking Muse failed: ${(e as Error).message}`); }
 
@@ -246,7 +254,7 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
   let blocked: string | null = null;
   // One job at a time: a page read with Claude can take a minute, so claiming five at once
   // ran past the 300-second limit and left jobs locked for 15 minutes.
-  while (Date.now() < stopAt && !blocked) {
+  while (Date.now() < stopAt && !blocked && (await spending()) === "on") {
     const jobs = await claimJobs(q, opts.worker, 1);
     if (!jobs.length) break;
     for (const job of jobs) {
@@ -269,6 +277,7 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
     }
   }
   if (blocked) log(`stopped: Claude refused 3 page reads in a row: ${blocked}`);
+  try { await emailAlarm(q, log); } catch (e) { log(`alarm check failed: ${(e as Error).message}`); }
   log(`gardener finished: ${done} jobs done, ${failed} failed`);
   return { done, failed, blocked };
 }

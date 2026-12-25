@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BusinessSwitcher } from "@/components/businesses";
 import { Logo } from "@/components/Logo";
 import { PartnerProvider } from "@/components/partner";
+import { PolicyNotice } from "@/components/policy-notice";
 import { SignIn } from "@/components/SignIn";
 import { Loading } from "@/components/ui";
 import { InstallBar } from "@/components/InstallApp";
@@ -28,7 +29,7 @@ const NAV = [
 ];
 
 /** Only the FundPatnr team sees this one. */
-const ADMIN_NAV = { href: "/workspace/radar", label: "Radar" };
+const ADMIN_NAV = { href: "/admin", label: "Admin" };
 
 function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
@@ -113,6 +114,7 @@ function Shell({ children }: { children: ReactNode }) {
           </div>
         </nav>
       </header>
+      {config.accounts && <PolicyNotice />}
       {path === "/workspace" && <InstallBar />}
       <main key={path} className="anim-rise-sm mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16">{children}</main>
       <footer className="no-print mx-auto max-w-6xl px-5 pb-24 text-xs text-ink-400 sm:px-8">

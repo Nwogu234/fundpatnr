@@ -1,7 +1,8 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { APPLY_LIMITS } from "@/lib/apply";
 import { businessLimit, requireWorkspace } from "@/lib/auth";
 import { listBusinesses } from "@/lib/businesses";
+import { noteCountry } from "@/lib/origins";
 import { loadOutreach, syncOutreach, validItems } from "@/lib/outreach-db";
 import type { Workspace } from "@/lib/types";
 
@@ -12,11 +13,13 @@ export const runtime = "nodejs";
  * Returns the business the signed-in founder has open (their first one if it can't be opened),
  * and the list of businesses on their account. Outreach is read from the outreach_items table.
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   const access = await requireWorkspace({ orFirst: true });
   if (access.mode === "demo") return NextResponse.json({ workspace: null, demo: true });
   if (access.mode === "denied") return access.res;
-  const { db, workspaceId, accountId, email, plan, admin } = access;
+  const { db, userId, workspaceId, accountId, email, plan, admin } = access;
+  const country = req.headers.get("x-vercel-ip-country");
+  after(() => noteCountry(db, userId, country));
 
   try {
     const { rows } = await db.query<{ data: Partial<Workspace>; updated_at: Date }>(`select data, updated_at from workspaces where id = $1`, [workspaceId]);

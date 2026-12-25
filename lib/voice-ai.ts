@@ -56,6 +56,7 @@ For an answer, use only the information above. If it isn't there, the kind is st
     4000,
     30_000,
     VOICE_MODEL,
+    "talk",
   );
   if (!out) return null;
   const say = out.say.trim().slice(0, 1200);

@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { LoadFailed, useAdminData } from "@/components/admin";
 import { Loading, PageHeader } from "@/components/ui";
 import type { Lead } from "@/lib/funding/radar";
-import { useWorkspace } from "@/lib/store";
 
 const LABEL: Record<Lead["status"], { text: string; tone: string }> = {
   waiting: { text: "Checking", tone: "bg-ink-50 text-ink-600" },
@@ -13,31 +12,18 @@ const LABEL: Record<Lead["status"], { text: string; tone: string }> = {
 };
 
 export default function RadarPage() {
-  const { ready, admin } = useWorkspace();
-  const [leads, setLeads] = useState<Lead[] | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    if (!admin) return;
-    fetch("/api/radar", { cache: "no-store" })
-      .then(async (r) => { if (!r.ok) throw new Error(); setLeads(((await r.json()) as { leads: Lead[] }).leads); })
-      .catch(() => setFailed(true));
-  }, [admin]);
-
-  if (!ready) return <Loading />;
-  if (!admin) return <div className="card p-5 text-sm text-ink-600">This page is only for the FundPatnr team.</div>;
+  const { data, failed, load } = useAdminData<{ leads: Lead[] }>("/api/radar");
+  if (failed && !data) return <LoadFailed retry={() => void load()} />;
+  if (!data) return <Loading lines={["Looking at what Muse sent…"]} />;
+  const { leads } = data;
 
   return (
     <div>
-      <PageHeader eyebrow="Radar · Only you can see this" title="Funding Muse found on social media">
+      <PageHeader eyebrow="Radar" title="Funding Muse found on social media">
         Muse looks through Facebook, Instagram and Threads every day and sends me what it finds. I check each one on the funder&apos;s own site, add the real ones and leave out the rest. You don&apos;t need to do anything here.
       </PageHeader>
 
-      {failed ? (
-        <div className="card p-5 text-sm text-ink-600">I couldn&apos;t load the list. Refresh the page to try again.</div>
-      ) : leads === null ? (
-        <div className="card p-5 text-sm text-ink-400">Loading…</div>
-      ) : leads.length === 0 ? (
+      {leads.length === 0 ? (
         <div className="card p-5 text-sm text-ink-600">Nothing yet. Muse&apos;s finds show up here as they arrive.</div>
       ) : (
         <ul className="card divide-y divide-ink-100">

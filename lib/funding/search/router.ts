@@ -3,6 +3,7 @@
  * left today, falling through to the next one on errors. Daily caps are set
  * well inside each free plan (monthly allowance spread over 30 days).
  */
+import { spending } from "../../claude-usage";
 import type { Queryable } from "../db";
 import { takeProviderCall } from "../db";
 import { exaSearch } from "./exa";
@@ -23,6 +24,7 @@ export const SEARCH_ORDER: { provider: SearchProvider; dailyCap: number }[] = [
  */
 export async function routedSearch(q: Queryable, req: SearchRequest, share = 1): Promise<{ hits: SearchHit[]; provider: string | null; errors: string[] }> {
   const errors: string[] = [];
+  if ((await spending()) === "all_off") return { hits: [], provider: null, errors: ["searching is stopped from the admin area"] };
   for (const { provider, dailyCap } of SEARCH_ORDER) {
     if (!provider.ready()) continue;
     if (!(await takeProviderCall(q, provider.name, Math.max(1, Math.floor(dailyCap * share))))) continue;

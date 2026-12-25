@@ -2,6 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
+import { runClaude } from "./claude-usage";
 import type { OutreachItem, OutreachReply, OutreachStatus, ReplyLabel } from "./types";
 
 /**
@@ -39,13 +40,13 @@ export async function sortReply(
   hint?: string,
 ): Promise<{ itemId: string | null; reply: OutreachReply } | null> {
   if (!process.env.ANTHROPIC_API_KEY) return null;
-  client ??= new Anthropic({ timeout: 45_000, maxRetries: 1 });
+  const api = (client ??= new Anthropic({ timeout: 45_000, maxRetries: 1 }));
   const list = candidates
     .slice(0, 80)
     .map((c) => `<item id="${c.id}">${c.targetName} (${c.targetOrg}), email ${c.contact || "unknown"}, subject "${c.subject}"</item>`)
     .join("\n");
   try {
-    const res = await client.beta.messages.parse({
+    const res = await runClaude("replies", MODEL, () => api.beta.messages.parse({
       model: MODEL,
       max_tokens: 1000,
       system: SYSTEM,
@@ -56,7 +57,7 @@ export async function sortReply(
           content: `<outreach_items>\n${list}\n</outreach_items>\n${hint ? `<hint>${hint}</hint>\n` : ""}<reply>\n${text.slice(0, 12000)}\n</reply>\n\nSort this reply.`,
         },
       ],
-    });
+    }));
     if (res.stop_reason === "refusal" || res.stop_reason === "max_tokens" || !res.parsed_output) return null;
     const o = res.parsed_output;
     const ids = new Set(candidates.map((c) => c.id));

@@ -116,10 +116,10 @@ const PreferredBriefingSchema = BriefingSchema.extend({
 export async function aiBriefing(intake: Intake, profileNotes = ""): Promise<{ briefing: Briefing; prefs: FundingPrefs } | null> {
   const asked = cleanPrefs(intake.prefs);
   const wishes = prefsBlock(asked);
+  const everyday = isEveryday(intake);
   const rules = buildBriefing(intake);
   const routes = BUCKET_IDS.filter((id) => wishes || !PREFERENCE_ONLY.includes(id) || (everyday && id === "loans")).map((id) => `- ${id}: ${BUCKETS[id].name}. ${BUCKETS[id].summary}`).join("\n");
   const equity = canTakeEquity(intake.status);
-  const everyday = isEveryday(intake);
   const out = await ask(
     wishes ? PreferredBriefingSchema : BriefingSchema,
     `${founderBlock(intake)}

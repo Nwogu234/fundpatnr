@@ -19,7 +19,7 @@ const CATEGORY_SLUGS = FUNDING_CATEGORIES.map((c) => c.slug) as [string, ...stri
  * here can stop every page read: run /api/dev/read-eval on the preview before merging.
  */
 const YesNo = z.enum(["yes", "no", "not_stated"]);
-const text = (d: string) => z.string().describe(`${d}. Empty string if not stated`);
+const text = (d: string) => z.string().describe(`${d}. Leave blank ("") when the page doesn't say`);
 
 const OfferOut = z.object({
   kind: z.enum(["programme", "funder"]).describe("programme = a call, grant round, cohort or competition with its own terms; funder = an investor or organisation that funds on a rolling basis"),
@@ -31,7 +31,7 @@ const OfferOut = z.object({
   open_to_startups: YesNo.describe("no if a small company or founder can't apply themselves, e.g. only universities, charities, councils or households"),
   cares_about: text("What the funder says it wants to support or change, in its own words where possible"),
   past_winners: z.array(z.string()).describe("Up to 8 companies or projects the page says it funded before. Empty if none named"),
-  countries: z.array(z.string()).describe("Where applicants may come from when they apply: ISO 3166-1 alpha-2 codes, or EU, AFRICA, MENA, LATAM, ASIA, GLOBAL. Use GLOBAL when founders from any country may apply, even if they must then move. Empty if not stated"),
+  countries: z.array(z.string()).describe("Where applicants may come from when they apply: ISO 3166-1 alpha-2 codes, or EU, AFRICA, MENA, LATAM, ASIA, GLOBAL. Include the country when the page makes it plain without naming a rule, e.g. a national body's award for that country's businesses. Use GLOBAL when founders from any country may apply, even if they must then move. Empty if not stated"),
   relocate_to: z.array(z.string()).describe("ISO alpha-2 codes of the country founders must move to or live in to take part (e.g. a government accelerator that requires living there). Empty if no move is required"),
   visa_support: YesNo.describe("yes if the programme gets founders a visa or residence permit, or its acceptance letter is used for one"),
   recurs: text("How often it runs again, in a few words, e.g. twice a year, only if the page says or shows past rounds"),
@@ -43,6 +43,7 @@ const OfferOut = z.object({
   amount_max: z.number().nullable().describe("Most one applicant can get, not the total budget of the fund"),
   equity_taken: YesNo,
   deadline: text("YYYY-MM-DD, only if a date is stated"),
+  applications: z.enum(["open", "not_open_yet", "closed", "not_stated"]).describe("What the page says about applying today. not_open_yet if it says applications open later or only takes sign-ups to be told"),
   rolling: z.boolean().describe("True if applications are accepted at any time"),
   how_to_apply: text("How to apply"),
   contact: z.array(z.object({
@@ -80,7 +81,9 @@ const Extraction = z.object({
 });
 
 const STAGES = ["idea", "pre_seed", "seed", "series_a", "growth"] as const;
-const orNull = (s: string) => s.trim() || null;
+/** Blank answers become null, and so does any sentence that only says the page doesn't say. */
+const orNull = (s: string) =>
+  s.split(/(?<=[.!?])\s+/).filter((x) => !/^\W*(empty string|leave blank|not stated|not specified|n\/a)\b/i.test(x)).join(" ").trim() || null;
 const yesNo = (v: z.infer<typeof YesNo>) => (v === "yes" ? true : v === "no" ? false : null);
 
 function toOffer(o: z.infer<typeof OfferOut>) {

@@ -16,7 +16,7 @@ type Alert = {
 };
 
 const date = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-const isOpen = (a: Alert) => a.status !== "closed" && !(a.deadline && a.deadline < new Date().toISOString().slice(0, 10));
+const isOpen = (a: Alert) => a.status !== "closed" && a.status !== "upcoming" && !(a.deadline && a.deadline < new Date().toISOString().slice(0, 10));
 
 export default function MissedPage() {
   const { isPro, openUpgrade, config, ready } = useWorkspace();
@@ -97,7 +97,7 @@ export default function MissedPage() {
                   <p className="mt-0.5 text-xs text-ink-600">
                     {isOpen(a)
                       ? <><span className="font-medium text-mint-700">Open now</span>{a.deadline ? `, closes ${date(a.deadline)}. I'll remind you 14 and 3 days before.` : ". No deadline published."}</>
-                      : <>Closed{a.recurs ? `, runs ${a.recurs}` : ""}. I check its page every few days and email you when it opens.</>}
+                      : <>{a.status === "upcoming" ? "Not open yet" : "Closed"}{a.recurs ? `, runs ${a.recurs}` : ""}. I check its page every few days and email you when it opens.</>}
                   </p>
                   {a.lastEmailAt && <p className="mt-0.5 text-[11px] text-ink-400">Last email {date(a.lastEmailAt)}: {a.lastEmail}</p>}
                 </div>

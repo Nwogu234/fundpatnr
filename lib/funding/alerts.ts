@@ -73,7 +73,7 @@ export async function addAlert(q: Queryable, workspaceId: string, targetId: stri
   if ((rows[0]?.n ?? 0) >= MAX_ALERTS) return "full";
   const r = await q.query(
     `insert into funding_alerts (workspace_id, programme_id, seen_status, seen_deadline)
-     select $1, p.id, case when p.status = 'closed' or p.deadline < current_date then 'closed' else 'open' end, p.deadline
+     select $1, p.id, case when p.status in ('closed', 'upcoming') or p.deadline < current_date then 'closed' else 'open' end, p.deadline
        from programmes p where p.id = $2::uuid
      on conflict (workspace_id, programme_id) do nothing
      returning id`,
@@ -102,9 +102,12 @@ function fmt(d: string): string {
 
 const daysUntil = (d: string) => Math.round((new Date(`${d}T00:00:00Z`).getTime() - Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate())) / 86_400_000);
 
+/** A round that is announced but not open yet counts as closed, so the founder hears when it opens. */
+const isOpenNow = (status: string) => status !== "closed" && status !== "upcoming";
+
 /** What to tell the founder about one watched programme today, if anything. */
 export function whatToSay(d: Pick<Due, "status" | "deadline" | "seen_status" | "seen_deadline" | "reminded">): { kind: "opened" | "reminder"; days?: number } | null {
-  const openNow = d.status !== "closed" && !(d.deadline && daysUntil(d.deadline) < 0);
+  const openNow = isOpenNow(d.status) && !(d.deadline && daysUntil(d.deadline) < 0);
   // A new round: it was closed when last seen, or it has a later deadline than the round we saw.
   if (openNow && (d.seen_status === "closed" || (d.deadline && d.seen_deadline && d.deadline > d.seen_deadline))) return { kind: "opened" };
   if (openNow && d.deadline) {
@@ -144,7 +147,7 @@ export async function checkAlerts(q: Queryable, log: (m: string) => void): Promi
   // Closed programmes someone watches: re-read their page every 3 days, to catch the next round.
   const stale = await q.query<{ url: string }>(
     `select distinct p.url from funding_alerts a join programmes p on p.id = a.programme_id
-      where p.url is not null and (p.status = 'closed' or p.deadline < current_date) and (p.last_verified_at is null or p.last_verified_at < now() - interval '3 days')
+      where p.url is not null and (p.status in ('closed', 'upcoming') or p.deadline < current_date) and (p.last_verified_at is null or p.last_verified_at < now() - interval '3 days')
       limit 40`);
   for (const r of stale.rows) await enqueue(q, "recheck", { url: r.url }, { dedupeKey: `read:${r.url}`, priority: 70 });
 
@@ -164,7 +167,7 @@ export async function checkAlerts(q: Queryable, log: (m: string) => void): Promi
   const resend = key && from ? new Resend(key) : null;
   for (const d of rows) {
     const say = whatToSay(d);
-    const openNow = d.status !== "closed" && !(d.deadline && daysUntil(d.deadline) < 0);
+    const openNow = isOpenNow(d.status) && !(d.deadline && daysUntil(d.deadline) < 0);
     let emailed: string | null = null;
     // Alerts are a Pro feature: a lapsed plan keeps the watchlist but gets no emails.
     if (say && d.plan === "pro" && d.email && resend) {

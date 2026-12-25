@@ -121,7 +121,9 @@ What it may say:
 - Keep each fact its true size. A small thing told straight is strong; the same thing puffed up is a reason to say no.
 - If their track record is thin, don't hide it and don't inflate it. Build the answer on what is there: how close they are to the problem, what they've done with very little, how fast they moved, what they finished. Put the gap in weak_worry and answer it honestly. Never promise results.
 - Each point rests on one proof item and uses its id. Use only ids listed above.
-- stronger: real gaps in this proof, as things to go and get, not things to claim.`;
+- stronger: real gaps in this proof, as things to go and get, not things to claim.
+
+Plain words: the founder may be new to funding and English may not be their first language. Every sentence must make sense on its own to someone who has read nothing else. Say exactly what you mean: no riddles, no clever phrasing, no sentence fragments, no "it" or "this" without saying what it is. In weak_worry and stronger, name the thing ("You haven't had a paying customer yet"), not a hint at it.`;
 
   const attempt = (extra = "") => ask(AnswerSchema, prompt + extra, "medium", 6000, 55_000);
   const all = (o: z.infer<typeof AnswerSchema>) => [o.headline, o.special, o.capable, ...o.points.map((x) => x.claim), o.weak_worry, o.weak_answer, o.short].join("\n");

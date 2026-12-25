@@ -251,11 +251,11 @@ function WhyYouCard() {
   const { items, answer, loading } = useProof();
   const checks = coverage(items);
   return (
-    <ToolCard title="Why you" gives="Your answer to the question every investor is thinking: why should I back you?" href="/workspace/why-you" cta={answer ? "Open my answer" : "Build my answer"}>
+    <ToolCard title="Why invest in you" gives="A short answer that tells investors why they should choose you, written from what you've done." href="/workspace/why-you" cta={answer ? "See my answer" : "Write my answer"}>
       {answer && !answer.stale ? (
         <p className="border-l-2 border-mint pl-3 text-[15px] font-medium leading-relaxed text-ink">{answer.headline}</p>
       ) : (
-        <p className="text-sm text-ink-600">{loading ? "Looking…" : items.length ? `${items.length} ${items.length === 1 ? "piece" : "pieces"} of proof saved, covering ${checks.filter((c) => c.ok).length} of the ${checks.length} things I look for.` : "Nothing here yet. Start with one hard thing you finished."}</p>
+        <p className="text-sm text-ink-600">{loading ? "Looking…" : items.length ? `You've answered ${checks.filter((c) => c.ok).length} of the ${checks.length} things investors want to know about you.` : "Not started yet. Answer two short questions about yourself and I can write it."}</p>
       )}
     </ToolCard>
   );

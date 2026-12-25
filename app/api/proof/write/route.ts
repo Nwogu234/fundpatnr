@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
   if (!body || !intake || typeof intake.building !== "string" || JSON.stringify(body).length > 60_000) return NextResponse.json({ error: "Set up your profile first." }, { status: 400 });
 
   const items = await loadProof(access);
-  if (items.length < MIN_PROOF) return NextResponse.json({ error: `Add at least ${MIN_PROOF} pieces of proof first.` }, { status: 400 });
+  if (items.length < MIN_PROOF) return NextResponse.json({ error: `Answer at least ${MIN_PROOF} questions about yourself first.` }, { status: 400 });
   if ((await runsLeft(access, "writes")) < 1) {
     return NextResponse.json(
       { error: access.plan === "pro" ? "That's all the rewrites your plan covers in 30 days. You can still edit the answer by hand." : "That's all the rewrites the free plan covers in 30 days. You can still edit the answer by hand, or upgrade to Pro for more." },
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
   await logAi(access, "proof_write", !!answer);
   if (!answer) {
     const kept = await loadAnswer(access);
-    return NextResponse.json({ error: `I couldn't write one I'd stand behind this time. ${kept ? "Your current answer is untouched. " : ""}Try again in a minute.` }, { status: 502 });
+    return NextResponse.json({ error: `I couldn't write a good answer this time. ${kept ? "Your current answer is untouched. " : ""}Try again in a minute.` }, { status: 502 });
   }
   await saveAnswer(access, answer);
   await countRun(access, "writes");

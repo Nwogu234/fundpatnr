@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
   if (body?.kind === "add") {
     const drafts = (Array.isArray(body.items) ? body.items : []).slice(0, 10).map(cleanDraft).filter((d) => !!d);
     if (!drafts.length) return NextResponse.json({ error: "Write something first." }, { status: 400 });
-    if ((await loadProof(access)).length + drafts.length > MAX_ITEMS) return NextResponse.json({ error: `That's more than ${MAX_ITEMS} pieces of proof. Remove the weakest ones first: a few strong ones work better.` }, { status: 400 });
+    if ((await loadProof(access)).length + drafts.length > MAX_ITEMS) return NextResponse.json({ error: `You can save up to ${MAX_ITEMS} facts. Remove a few you don't need first.` }, { status: 400 });
     for (const d of drafts) await addProof(access, d);
     return state(access);
   }

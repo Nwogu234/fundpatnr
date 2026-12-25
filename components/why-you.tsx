@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 import { Thinking, usePartner } from "@/components/partner";
 import { CopyButton, Loading, LockIcon, PageHeader } from "@/components/ui";
-import { answerText, CHECKS, coverage, KIND_IDS, KINDS, MAX_FILE_BYTES, MAX_TEXT, MIN_PROOF, vouchRequest, type BackAnswer, type ProofDraft, type ProofItem, type ProofKind, type ProofScope } from "@/lib/proof";
+import { answerText, CHECKS, coverage, KIND_IDS, KINDS, MAX_FILE_BYTES, MAX_TEXT, MIN_PROOF, named, vouchRequest, type BackAnswer, type ProofDraft, type ProofItem, type ProofKind, type ProofScope } from "@/lib/proof";
 import { useWorkspace } from "@/lib/store";
 import { useProof } from "@/lib/use-proof";
 
@@ -14,8 +14,8 @@ import { useProof } from "@/lib/use-proof";
  * nothing else. The pitch pack, Apply and first messages all draw on it.
  */
 
-const WRITING = ["Reading everything you've really done…", "Finding the one thing nobody else can say…", "Taking out anything that sounds like a CV…", "Checking every claim against your proof…"];
-const READING = ["Reading it once…", "Looking for things you finished, built or were trusted with…", "Leaving out your private details…"];
+const WRITING = ["Reading what you've told me about yourself…", "Choosing your strongest facts…", "Writing your answer…", "Checking the numbers match what you told me…"];
+const READING = ["Reading your document…", "Looking for things investors would want to know…", "Leaving out private details like your address…"];
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -32,8 +32,8 @@ export function WhyYou() {
   if (!ready || proof.loading) return <Loading />;
   if (proof.failed)
     return (
-      <PageHeader eyebrow="Why you" title="I couldn't load your proof.">
-        <p>It&apos;s safe, I just can&apos;t reach it right now. Refresh the page in a minute.</p>
+      <PageHeader eyebrow="Why invest in you" title="This page didn't load.">
+        <p>What you saved is safe. Wait a minute, then refresh the page.</p>
       </PageHeader>
     );
 
@@ -55,24 +55,24 @@ export function WhyYou() {
     setWriting(false);
     if (e) return setError(e);
     update((w) => ({ ...w, checklistOverrides: { ...w.checklistOverrides, team: true } }));
-    if (first) celebrate("That's your answer. Say it out loud once before you send it anywhere.", null, true);
-    else say("Rewritten from your proof.");
+    if (first) celebrate("Your answer is ready. Read it and check every line is true.", null, true);
+    else say("I've rewritten your answer.");
   };
 
   const note = !items.length
-    ? "Forget the pitch for a minute. Tell me one hard thing you finished. I'll do the rest."
+    ? "Start with the first question below. When you've answered two questions, I can write your answer for investors."
     : !enough
-      ? "Good start. One more and I can write your answer."
+      ? "Saved. Answer one more question and I can write your answer for investors."
       : !answer
-        ? `${plural(items.length, "piece")} of proof. That's enough for me to write your answer.`
+        ? `You've given me ${plural(items.length, "fact")} about yourself. That's enough for me to write your answer for investors.`
         : covered === checks.length
-          ? "You've covered every doubt I'd expect. Now practise saying the short one out loud."
-          : `Your answer stands up. "${checks.find((c) => !c.ok)!.label}" is the next thing that would make it harder to say no.`;
+          ? "You've answered all five things investors want to know. Practise saying the short version out loud before you meet one."
+          : `Your answer is written. To make it stronger, answer this next: "${checks.find((c) => !c.ok)!.label}"`;
 
   return (
     <div>
-      <PageHeader eyebrow="Why you" title="Why should anyone invest in you?" note={note}>
-        <p>Every investor is thinking it. Few will say it to your face. Show me what you&apos;ve really done, and I&apos;ll help you answer it straight, with nothing made up.</p>
+      <PageHeader eyebrow="Why invest in you" title="Why should someone invest in you?" note={note}>
+        <p>Investors want to know why they should give their money to you and not someone else. Tell me what you&apos;ve done, and I&apos;ll write an answer you can use in your pitch, your grant applications and your emails. I only use facts you give me.</p>
       </PageHeader>
 
       {writing ? (
@@ -83,8 +83,8 @@ export function WhyYou() {
         enough && (
           <div className="card anim-rise mb-10 flex flex-wrap items-center justify-between gap-4 border-mint/40 p-6">
             <div className="max-w-xl">
-              <h2 className="font-display text-xl font-semibold tracking-tight">Ready when you are.</h2>
-              <p className="mt-1 text-[15px] text-ink-600">{config.ai ? "I'll write your answer from the proof below and show you what each claim rests on. It takes about half a minute." : "I'll put your own words in the order an investor wants to hear them."}</p>
+              <h2 className="font-display text-xl font-semibold tracking-tight">I can write your answer now</h2>
+              <p className="mt-1 text-[15px] text-ink-600">{config.ai ? "I'll use the facts you saved below to explain why someone should invest in you. It takes about half a minute." : "I'll put the facts you saved below in a good order for investors, in your own words."}</p>
             </div>
             <button className="btn-primary" onClick={() => void write()}>Write my answer</button>
           </div>
@@ -99,7 +99,7 @@ export function WhyYou() {
           const e = await proof.add(d);
           if (!e) {
             setQuestion(null);
-            say(items.length + d.length < MIN_PROOF ? "Got it. One more like that." : answer ? "Saved. Rewrite your answer when you want it in there." : "Saved. That's enough to write your answer.");
+            say(items.length + d.length < MIN_PROOF ? "Saved. Answer one more question." : answer ? "Saved. Press Rewrite on your answer to include it." : "Saved. You can write your answer now.");
           }
           return e;
         }} />
@@ -113,7 +113,7 @@ export function WhyYou() {
         <LockIcon className="mt-0.5 h-4 w-4 shrink-0" />
         <span>
           {config.accounts ? "Only you can see this page. " : "This stays in your browser. "}
-          I read a CV or letter once and don&apos;t keep the file, only the lines you tick. <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">How your data is handled</Link>
+          I read a CV or letter once and don&apos;t keep the file, only the facts you choose to save. <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">How your data is handled</Link>
         </span>
       </p>
     </div>
@@ -149,20 +149,20 @@ function Answer({ answer, items, canWrite, writesLeft, ai, onWrite, onSave }: { 
     const set = (p: Partial<BackAnswer>) => setDraft({ ...draft, ...p });
     return (
       <section className="card anim-rise-sm mb-10 space-y-5 p-6 sm:p-8">
-        <h2 className="font-display text-xl font-semibold tracking-tight">Make it sound like you</h2>
-        <Field label="Your answer in one line"><textarea className="input" rows={2} maxLength={300} value={draft.headline} onChange={(e) => set({ headline: e.target.value })} /></Field>
-        <Field label="What's special about you"><textarea className="input" rows={4} maxLength={1500} value={draft.special} onChange={(e) => set({ special: e.target.value })} /></Field>
-        <Field label="Why you can pull this off"><textarea className="input" rows={4} maxLength={1500} value={draft.capable} onChange={(e) => set({ capable: e.target.value })} /></Field>
+        <h2 className="font-display text-xl font-semibold tracking-tight">Edit your answer</h2>
+        <Field label="Your answer in one sentence"><textarea className="input" rows={2} maxLength={300} value={draft.headline} onChange={(e) => set({ headline: e.target.value })} /></Field>
+        <Field label="What makes you different"><textarea className="input" rows={4} maxLength={1500} value={draft.special} onChange={(e) => set({ special: e.target.value })} /></Field>
+        <Field label="Why you can do this"><textarea className="input" rows={4} maxLength={1500} value={draft.capable} onChange={(e) => set({ capable: e.target.value })} /></Field>
         {draft.points.map((p, k) => (
-          <Field key={k} label={`Proof ${k + 1}`}><input className="input" maxLength={400} value={p.claim} onChange={(e) => set({ points: draft.points.map((x, j) => (j === k ? { ...x, claim: e.target.value } : x)) })} /></Field>
+          <Field key={k} label={`Fact ${k + 1}`}><input className="input" maxLength={400} value={p.claim} onChange={(e) => set({ points: draft.points.map((x, j) => (j === k ? { ...x, claim: e.target.value } : x)) })} /></Field>
         ))}
         {draft.weakSpot && (
-          <Field label={`"${draft.weakSpot.worry}"`}><textarea className="input" rows={3} maxLength={800} value={draft.weakSpot.answer} onChange={(e) => set({ weakSpot: { ...draft.weakSpot!, answer: e.target.value } })} /></Field>
+          <Field label={`Your reply if an investor says: "${draft.weakSpot.worry.replace(/^["\u201c]|["\u201d]$/g, "")}"`}><textarea className="input" rows={3} maxLength={800} value={draft.weakSpot.answer} onChange={(e) => set({ weakSpot: { ...draft.weakSpot!, answer: e.target.value } })} /></Field>
         )}
-        <Field label="The short one"><textarea className="input" rows={3} maxLength={900} value={draft.short} onChange={(e) => set({ short: e.target.value })} /></Field>
+        <Field label="Short version"><textarea className="input" rows={3} maxLength={900} value={draft.short} onChange={(e) => set({ short: e.target.value })} /></Field>
         {error && <p role="alert" className="text-sm text-amber-800">{error}</p>}
         <div className="flex flex-wrap gap-2">
-          <button className="btn-primary" onClick={() => void save({ ...draft, by: "founder", stale: false }, "Saved. That version goes into everything I write for you.")}>Save my version</button>
+          <button className="btn-primary" onClick={() => void save({ ...draft, by: "founder", stale: false }, "Saved. I'll use this version when I write for you.")}>Save</button>
           <button className="btn-ghost" onClick={() => setDraft(null)}>Cancel</button>
         </div>
       </section>
@@ -173,9 +173,9 @@ function Answer({ answer, items, canWrite, writesLeft, ai, onWrite, onSave }: { 
     <section className="anim-rise mb-12">
       {answer.stale && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900">
-          <span>You changed some proof after this was written, so I&apos;ve stopped using this answer until you check it.</span>
+          <span>You changed or removed a fact after this was written. I won&apos;t use this answer in anything until you check it&apos;s still true.</span>
           <span className="flex gap-2">
-            <button className="btn-ghost !px-3 !py-1.5 text-xs" onClick={() => void save({ ...answer, stale: false }, "Good. I'm using it again.")}>It&apos;s still true</button>
+            <button className="btn-ghost !px-3 !py-1.5 text-xs" onClick={() => void save({ ...answer, stale: false }, "Thanks. I'll use this answer again.")}>It&apos;s all still true</button>
             {canWrite && <button className="btn-primary !px-3 !py-1.5 text-xs" onClick={() => void onWrite()}>Rewrite it</button>}
           </span>
         </div>
@@ -186,12 +186,12 @@ function Answer({ answer, items, canWrite, writesLeft, ai, onWrite, onSave }: { 
           <h2 className="mt-3 max-w-3xl font-display text-[27px] font-semibold leading-[1.15] tracking-tighter2 sm:text-[38px]">{answer.headline}</h2>
         </div>
         <div className="grid gap-8 px-6 py-8 sm:px-10 md:grid-cols-2 md:gap-12">
-          {answer.special && <Prose title="What's special about you" text={answer.special} />}
-          {answer.capable && <Prose title="Why you can pull this off" text={answer.capable} />}
+          {answer.special && <Prose title="What makes you different" text={answer.special} />}
+          {answer.capable && <Prose title="Why you can do this" text={answer.capable} />}
         </div>
         {points.length > 0 && (
           <div className="border-t border-ink-100 px-6 py-8 sm:px-10">
-            <h3 className="text-sm font-semibold text-ink">What it rests on</h3>
+            <h3 className="text-sm font-semibold text-ink">The facts behind this answer</h3>
             <ul className="mt-4 grid gap-x-12 gap-y-4 md:grid-cols-2">
               {points.map((p, k) => (
                 <li key={k} className="flex gap-3">
@@ -207,7 +207,7 @@ function Answer({ answer, items, canWrite, writesLeft, ai, onWrite, onSave }: { 
         )}
         {answer.weakSpot && (
           <div className="border-t border-ink-100 bg-paper px-6 py-8 sm:px-10">
-            <h3 className="text-sm font-semibold text-ink">The doubt they won&apos;t say out loud. Say it first.</h3>
+            <h3 className="text-sm font-semibold text-ink">A worry investors may have, and how to answer it</h3>
             <p className="mt-3 max-w-3xl font-display text-lg font-medium tracking-tight text-ink">&ldquo;{answer.weakSpot.worry.replace(/^["\u201c]|["\u201d]$/g, "")}&rdquo;</p>
             <p className="mt-2 max-w-3xl text-[15px] leading-relaxed text-ink-600">{answer.weakSpot.answer}</p>
           </div>
@@ -215,23 +215,23 @@ function Answer({ answer, items, canWrite, writesLeft, ai, onWrite, onSave }: { 
         {answer.short && (
           <div className="border-t border-ink-100 px-6 py-8 sm:px-10">
             <div className="flex items-center justify-between gap-3">
-              <h3 className="text-sm font-semibold text-ink">The short one, to say out loud</h3>
+              <h3 className="text-sm font-semibold text-ink">Short version, to say in a meeting or put in an email</h3>
               <CopyButton text={answer.short} label="Copy" />
             </div>
             <p className="mt-3 max-w-3xl border-l-2 border-mint pl-4 text-[16px] leading-relaxed text-ink">{answer.short}</p>
           </div>
         )}
         <div className="flex flex-wrap items-center gap-2 border-t border-ink-100 px-6 py-4 sm:px-10">
-          <button className="btn-ghost !py-2" onClick={() => setDraft(answer)}>Edit</button>
-          <CopyButton text={answerText(answer)} label="Copy all" />
-          {canWrite && <button className="btn-ghost !py-2" disabled={writesLeft === 0} onClick={() => (ai ? setNote(note === null ? "" : null) : void onWrite())}>{added ? `Rewrite with ${plural(added, "new piece")}` : "Rewrite"}</button>}
+          <button className="btn-ghost !py-2" onClick={() => setDraft(answer)}>Edit my answer</button>
+          <CopyButton text={answerText(answer)} label="Copy the whole answer" />
+          {canWrite && <button className="btn-ghost !py-2" disabled={writesLeft === 0} onClick={() => (ai ? setNote(note === null ? "" : null) : void onWrite())}>{added ? `Rewrite with ${plural(added, "new fact")}` : "Rewrite"}</button>}
           <span className="ml-auto text-xs text-ink-400">
-            {answer.by === "ai" ? "Written with Claude from your proof. Check every line is true before you use it" : answer.by === "rules" ? "Your own words, put in order" : "Your version"}
+            {answer.by === "ai" ? "Written with Claude from your facts. Check every line is true before you use it" : answer.by === "rules" ? "Your own words" : "Edited by you"}
             {writesLeft !== null && ` · ${plural(writesLeft, "rewrite")} left`}
           </span>
           {note !== null && (
             <div className="anim-rise-sm mt-2 flex w-full flex-col gap-2 sm:flex-row">
-              <input className="input !py-2.5 text-sm" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything to change? e.g. blunter, shorter, lead with the food stall" aria-label="What to change" />
+              <input className="input !py-2.5 text-sm" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What should I change? For example: make it shorter, or start with my food stall" aria-label="What to change" />
               <button className="btn-primary shrink-0" onClick={() => void onWrite(note)}>Rewrite it</button>
             </div>
           )}
@@ -240,7 +240,7 @@ function Answer({ answer, items, canWrite, writesLeft, ai, onWrite, onSave }: { 
       </div>
       {answer.stronger.length > 0 && (
         <div className="mt-6">
-          <h3 className="font-display text-lg font-semibold tracking-tight">Harder to say no to, with</h3>
+          <h3 className="font-display text-lg font-semibold tracking-tight">What would make your answer stronger</h3>
           <ul className="mt-3 grid gap-3 md:grid-cols-3">
             {answer.stronger.map((s, k) => (
               <li key={k} className="card p-4">
@@ -279,18 +279,17 @@ function Doubts({ checks, covered, onAsk }: { checks: ReturnType<typeof coverage
   return (
     <section className="mb-10">
       <div className="mb-3 flex items-baseline justify-between gap-4">
-        <h2 className="font-display text-xl font-semibold tracking-tight">The doubts to answer</h2>
-        <p className="text-sm text-ink-400">{covered} of {CHECKS.length} covered</p>
+        <h2 className="font-display text-xl font-semibold tracking-tight">Five things investors want to know about you</h2>
+        <p className="text-sm text-ink-400">{covered} of {CHECKS.length} answered</p>
       </div>
       <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
         {checks.map((c) => (
           <li key={c.id}>
             <button type="button" onClick={() => onAsk(c.ask)} className={`flex h-full w-full items-center justify-between gap-3 rounded-2xl border p-4 text-left transition-colors lg:flex-col lg:items-start ${c.ok ? "border-mint/40 bg-mint-50" : "border-ink-100 bg-white hover:border-ink-300"}`}>
               <span>
-                <span className="block text-xs text-ink-400">&ldquo;{c.doubt}&rdquo;</span>
-                <span className="mt-1 block text-[15px] font-medium leading-snug text-ink">{c.label}</span>
+                <span className="block text-[15px] font-medium leading-snug text-ink">{c.label}</span>
               </span>
-              <span className={`shrink-0 text-xs font-medium ${c.ok ? "inline-flex items-center gap-1 text-mint-700" : "text-ink-400"}`}>{c.ok ? <><TickIcon className="!h-3.5 !w-3.5" /> Covered</> : "Add proof"}</span>
+              <span className={`shrink-0 text-xs font-medium ${c.ok ? "inline-flex items-center gap-1 text-mint-700" : "text-ink-400"}`}>{c.ok ? <><TickIcon className="!h-3.5 !w-3.5" /> Answered</> : "Answer this"}</span>
             </button>
           </li>
         ))}
@@ -307,8 +306,8 @@ function AddProof({ first, ai, readsLeft, onAdd }: { first: ProofKind; ai: boole
   const [tab, setTab] = useState<"ask" | "read">("ask");
   return (
     <section className="card mb-12 overflow-hidden">
-      <div className="flex border-b border-ink-100" role="tablist" aria-label="Add proof">
-        {([["ask", "Answer a question"], ["read", "Upload a CV or letter"]] as const).map(([id, label]) => (
+      <div className="flex border-b border-ink-100" role="tablist" aria-label="Tell me about yourself">
+        {([["ask", "Answer questions"], ["read", "Upload a CV or recommendation letter"]] as const).map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`-mb-px flex-1 border-b-2 px-4 py-3.5 text-sm transition-colors sm:flex-none sm:px-6 ${tab === id ? "border-ink font-medium text-ink" : "border-transparent text-ink-400 hover:text-ink"}`}>{label}</button>
         ))}
       </div>
@@ -324,6 +323,8 @@ function AskForm({ first, onAdd }: { first: ProofKind; onAdd: (d: ProofDraft[]) 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const k = KINDS[kind];
+  const company = useWorkspace().ws.intake.companyName;
+  const question = named(k.question, company);
 
   const save = async () => {
     setBusy(true);
@@ -338,17 +339,19 @@ function AskForm({ first, onAdd }: { first: ProofKind; onAdd: (d: ProofDraft[]) 
 
   return (
     <div className="p-6 sm:p-8">
-      <h3 key={kind} className="anim-rise-sm max-w-2xl font-display text-2xl font-semibold leading-tight tracking-tight">{k.question}</h3>
-      <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-ink-600">{k.hint}</p>
-      <textarea className="input mt-4" rows={4} maxLength={MAX_TEXT} value={text} onChange={(e) => setText(e.target.value)} placeholder={`e.g. ${k.placeholder}`} aria-label={k.question} />
+      <h3 key={kind} className="anim-rise-sm max-w-2xl font-display text-2xl font-semibold leading-tight tracking-tight">{question}</h3>
+      <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-ink-600"><strong className="font-semibold text-ink">Why investors ask:</strong> {named(k.why, company)}</p>
+      <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-ink-600">{k.tip}</p>
+      <p className="mt-3 max-w-2xl rounded-xl bg-paper px-4 py-3 text-[15px] leading-relaxed text-ink-600"><strong className="font-semibold text-ink">For example:</strong> {k.example}</p>
+      <textarea className="input mt-4" rows={4} maxLength={MAX_TEXT} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write your answer here" aria-label={question} />
       {kind === "vouch" && <input className="input mt-3" maxLength={160} value={who} onChange={(e) => setWho(e.target.value)} placeholder="Who said it: name, role, organisation" aria-label="Who said it" />}
       {error && <p role="alert" className="mt-2 text-sm text-amber-800">{error}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button className="btn-primary" disabled={busy || !text.trim()} onClick={() => void save()}>{busy ? "Saving…" : "Save this"}</button>
-        <span className="text-xs text-ink-400">Write it how you&apos;d say it. Your own words are what make this work.</span>
+        <button className="btn-primary" disabled={busy || !text.trim()} onClick={() => void save()}>{busy ? "Saving…" : "Save my answer"}</button>
+        <span className="text-xs text-ink-400">A few plain sentences are enough. You can skip any question: two answers are enough for me to start writing.</span>
       </div>
       <div className="mt-6 border-t border-ink-100 pt-4">
-        <p className="text-xs text-ink-400">Rather answer a different one?</p>
+        <p className="text-xs text-ink-400">Skip to a different question:</p>
         <div className="mt-2 flex flex-wrap gap-2">
           {KIND_IDS.filter((x) => x !== kind).map((x) => (
             <button key={x} type="button" className="chip border border-ink-200 bg-white !py-1.5 text-ink-600 hover:border-ink-300 hover:text-ink" onClick={() => { setKind(x); setError(""); }}>{KINDS[x].label}</button>
@@ -369,7 +372,7 @@ function ReadForm({ ai, left, onAdd }: { ai: boolean; left: number | null; onAdd
   const [warn, setWarn] = useState("");
   const pick = useRef<HTMLInputElement>(null);
 
-  if (!ai) return <p className="p-6 text-[15px] text-ink-600 sm:p-8">Reading documents needs a signed-in account with Claude switched on. For now, answer the questions instead: your own words work better than a CV anyway.</p>;
+  if (!ai) return <p className="p-6 text-[15px] text-ink-600 sm:p-8">Reading documents needs a signed-in account with Claude switched on. For now, answer the questions instead.</p>;
 
   const read = async (what: { file?: File; text?: string; link?: string }) => {
     setError("");
@@ -384,9 +387,9 @@ function ReadForm({ ai, left, onAdd }: { ai: boolean; left: number | null; onAdd
       const r = await fetch("/api/proof/read", { method: "POST", body: form });
       const d = (await r.json()) as { items?: ProofDraft[]; aboutFounder?: boolean; checkQuotes?: boolean; error?: string };
       if (!r.ok || !d.items) return setError(d.error ?? "I couldn't read that one. Try again in a minute.");
-      if (!d.items.length) return setError("I read it, but found nothing an investor would lean on. Answer one of the questions instead.");
+      if (!d.items.length) return setError("I read it, but didn't find anything that would help investors decide. Try answering the questions instead.");
       setFound(d.items.map((i) => ({ ...i, keep: d.aboutFounder !== false })));
-      setWarn(d.aboutFounder === false ? "This looks like it's about someone else. Only keep lines that are about you." : d.checkQuotes && d.items.some((i) => i.kind === "vouch") ? "Check any quotes against the original, word for word." : "");
+      setWarn(d.aboutFounder === false ? "This document looks like it's about someone else. Tick only the facts that are about you." : d.checkQuotes && d.items.some((i) => i.kind === "vouch") ? "Check that each quote below matches the document word for word." : "");
     } catch {
       setError("I couldn't reach the server. Check your connection and try again.");
     } finally {
@@ -402,7 +405,7 @@ function ReadForm({ ai, left, onAdd }: { ai: boolean; left: number | null; onAdd
     const set = (k: number, p: Partial<Suggestion>) => setFound(found.map((f, j) => (j === k ? { ...f, ...p } : f)));
     return (
       <div className="p-6 sm:p-8">
-        <h3 className="font-display text-xl font-semibold tracking-tight">Here&apos;s what I&apos;d use. Keep only what&apos;s true.</h3>
+        <h3 className="font-display text-xl font-semibold tracking-tight">I found these in your document. Untick anything that isn&apos;t true or that you don&apos;t want investors to see.</h3>
         {warn && <p className="mt-2 rounded-xl bg-amber-50 px-4 py-2.5 text-sm text-amber-900">{warn}</p>}
         <ul className="mt-4 space-y-3">
           {found.map((f, k) => (
@@ -411,7 +414,7 @@ function ReadForm({ ai, left, onAdd }: { ai: boolean; left: number | null; onAdd
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-medium text-mint-700">{KINDS[f.kind].label}</p>
                 <textarea className="mt-1 w-full resize-none rounded-md bg-transparent text-[15px] leading-relaxed text-ink [field-sizing:content] focus:outline-none focus:ring-2 focus:ring-ink/10" rows={2} maxLength={MAX_TEXT} value={f.text} onChange={(e) => set(k, { text: e.target.value })} aria-label="Edit this line" />
-                {f.kind === "vouch" && <p className="text-xs text-ink-400">{f.who ? `Said by ${f.who}. ` : ""}Only keep it if they&apos;re happy to be named.</p>}
+                {f.kind === "vouch" && <p className="text-xs text-ink-400">{f.who ? `Said by ${f.who}. ` : ""}Check they&apos;re happy for you to share this.</p>}
               </div>
             </li>
           ))}
@@ -422,8 +425,8 @@ function ReadForm({ ai, left, onAdd }: { ai: boolean; left: number | null; onAdd
             const e = await onAdd(keep.map(({ keep: _keep, ...d }) => d)); // eslint-disable-line @typescript-eslint/no-unused-vars
             setError(e ?? "");
             if (!e) setFound(null);
-          }}>Keep {plural(keep.length, "line")}</button>
-          <button className="btn-ghost" onClick={() => setFound(null)}>Throw it away</button>
+          }}>Save {plural(keep.length, "fact")}</button>
+          <button className="btn-ghost" onClick={() => setFound(null)}>Don&apos;t save any</button>
         </div>
       </div>
     );
@@ -433,16 +436,16 @@ function ReadForm({ ai, left, onAdd }: { ai: boolean; left: number | null; onAdd
     <div className="space-y-6 p-6 sm:p-8">
       <div className="rounded-2xl border-2 border-dashed border-ink-200 px-5 py-8 text-center" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) void read({ file: f }); }}>
         <p className="font-display text-lg font-semibold tracking-tight">A CV, recommendation letter, portfolio or award</p>
-        <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-ink-600">PDF, Word, text or a clear photo, up to 4 MB. I read it once, suggest what to use, and don&apos;t keep the file.</p>
+        <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-ink-600">PDF, Word, text or a clear photo, up to 4 MB. I read it once and show you the useful facts. You choose which to save. I don&apos;t keep the file.</p>
         <input ref={pick} type="file" className="sr-only" id="proof-file" accept=".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.webp" disabled={left === 0} onChange={(e) => { const f = e.target.files?.[0]; if (f) void read({ file: f }); }} />
         <label htmlFor="proof-file" className={`btn-primary mt-4 cursor-pointer ${left === 0 ? "pointer-events-none opacity-40" : ""}`}>Choose a file</label>
       </div>
       <div className="grid gap-5 md:grid-cols-2">
-        <Field label="Or paste an email or message about you">
+        <Field label="Or paste an email or message someone wrote about your work">
           <textarea className="input text-sm" rows={3} maxLength={20000} value={text} onChange={(e) => setText(e.target.value)} />
-          <button type="button" className="btn-ghost mt-2 !py-2" disabled={!text.trim() || left === 0} onClick={() => void read({ text })}>Read this</button>
+          <button type="button" className="btn-ghost mt-2 !py-2" disabled={!text.trim() || left === 0} onClick={() => void read({ text })}>Read this message</button>
         </Field>
-        <Field label="Or a link to your work">
+        <Field label="Or add a link to a web page that shows your work">
           <input className="input text-sm" type="url" maxLength={500} value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://" />
           <button type="button" className="btn-ghost mt-2 !py-2" disabled={!link.trim() || left === 0} onClick={() => void read({ link })}>Read this page</button>
         </Field>
@@ -458,12 +461,12 @@ function ReadForm({ ai, left, onAdd }: { ai: boolean; left: number | null; onAdd
 function ProofList({ items, company, onEdit, onRemove }: { items: ProofItem[]; company: string; onEdit: (id: string, d: ProofDraft) => Promise<string | null>; onRemove: (id: string) => Promise<string | null> }) {
   if (!items.length) return null;
   const groups: [ProofScope, string, string][] = [
-    ["founder", "About you", "Goes with you to any business you add."],
+    ["founder", "About you", "Used for every business you add to FundPatnr."],
     ["project", `About ${company || "this business"}`, "Used for this business only."],
   ];
   return (
     <section>
-      <h2 className="font-display text-xl font-semibold tracking-tight">Your proof</h2>
+      <h2 className="font-display text-xl font-semibold tracking-tight">Facts you&apos;ve saved</h2>
       <div className="mt-4 grid items-start gap-8 md:grid-cols-2">
         {groups.map(([scope, title, blurb]) => {
           const list = items.filter((i) => i.scope === scope);
@@ -492,10 +495,10 @@ function ProofCard({ item, onEdit, onRemove }: { item: ProofItem; onEdit: (id: s
   if (edit)
     return (
       <li className="card space-y-3 p-4">
-        <textarea className="input text-sm" rows={4} maxLength={MAX_TEXT} value={edit.text} onChange={(e) => setEdit({ ...edit, text: e.target.value })} aria-label="Your proof" />
+        <textarea className="input text-sm" rows={4} maxLength={MAX_TEXT} value={edit.text} onChange={(e) => setEdit({ ...edit, text: e.target.value })} aria-label="Edit this fact" />
         {edit.kind === "vouch" && <input className="input text-sm" maxLength={160} value={edit.who ?? ""} onChange={(e) => setEdit({ ...edit, who: e.target.value })} placeholder="Who said it: name, role, organisation" aria-label="Who said it" />}
         <div className="grid grid-cols-2 gap-2">
-          <select className="input !px-3 !py-2 text-sm" value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value as ProofKind })} aria-label="What it proves">{KIND_IDS.map((k) => <option key={k} value={k}>{KINDS[k].label}</option>)}</select>
+          <select className="input !px-3 !py-2 text-sm" value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value as ProofKind })} aria-label="Type of fact">{KIND_IDS.map((k) => <option key={k} value={k}>{KINDS[k].label}</option>)}</select>
           <select className="input !px-3 !py-2 text-sm" value={edit.scope} onChange={(e) => setEdit({ ...edit, scope: e.target.value as ProofScope })} aria-label="What it's about"><option value="founder">About me</option><option value="project">About this business</option></select>
         </div>
         {error && <p role="alert" className="text-sm text-amber-800">{error}</p>}
@@ -516,7 +519,7 @@ function ProofCard({ item, onEdit, onRemove }: { item: ProofItem; onEdit: (id: s
         {item.sourceName && <span className="min-w-0 truncate">From {item.sourceName}</span>}
         <span className="ml-auto flex shrink-0 gap-4">
           <button className="py-1 hover:text-ink" onClick={() => setEdit(item)}>Edit</button>
-          <button className={`py-1 hover:text-ink ${sure ? "font-medium text-ink" : ""}`} onBlur={() => setSure(false)} onClick={async () => (sure ? setError((await onRemove(item.id)) ?? "") : setSure(true))}>{sure ? "Remove for good?" : "Remove"}</button>
+          <button className={`py-1 hover:text-ink ${sure ? "font-medium text-ink" : ""}`} onBlur={() => setSure(false)} onClick={async () => (sure ? setError((await onRemove(item.id)) ?? "") : setSure(true))}>{sure ? "Yes, remove it" : "Remove"}</button>
         </span>
       </div>
     </li>
@@ -528,8 +531,8 @@ function VouchHelp({ open }: { open: boolean }) {
   const text = vouchRequest(ws.intake);
   return (
     <details className="card mt-10 p-5 sm:p-6" open={open}>
-      <summary className="cursor-pointer font-display text-lg font-semibold tracking-tight">Ask someone to vouch for you</summary>
-      <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-ink-600">One person who has seen you work beats ten adjectives. Send this to an old boss, a customer, a teacher or a partner.</p>
+      <summary className="cursor-pointer font-display text-lg font-semibold tracking-tight">Ask someone for a recommendation</summary>
+      <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-ink-600">Investors trust you more when someone else says you do good work. Copy this message and send it to an old boss, a customer or a teacher.</p>
       <pre className="mt-4 whitespace-pre-wrap rounded-xl bg-paper p-4 font-sans text-sm leading-relaxed text-ink">{text}</pre>
       <div className="mt-3"><CopyButton text={text} label="Copy message" /></div>
     </details>
@@ -548,13 +551,13 @@ export function WhyYouStrip({ use }: { use: string }) {
       {items.length ? (
         <>
           <TickIcon className="text-mint" />
-          <span>I&apos;m using your {plural(items.length, "piece")} of proof{answer && !answer.stale ? " and your \"why you\" answer" : ""} in {use}.</span>
-          <Link href="/workspace/why-you" className="font-medium text-ink underline underline-offset-2">See it</Link>
+          <span>I use the {plural(items.length, "fact")} you saved about yourself in {use}.</span>
+          <Link href="/workspace/why-you" className="font-medium text-ink underline underline-offset-2">See your facts</Link>
         </>
       ) : (
         <>
-          <span>Backers will ask why they should bet on you. Give me proof and I&apos;ll use it in {use}.</span>
-          <Link href="/workspace/why-you" className="font-medium text-ink underline underline-offset-2">Answer &ldquo;why you?&rdquo;</Link>
+          <span>Investors and grant assessors ask why they should choose you. Tell me what you&apos;ve done and I&apos;ll use it in {use}.</span>
+          <Link href="/workspace/why-you" className="font-medium text-ink underline underline-offset-2">Tell me about yourself</Link>
         </>
       )}
     </p>

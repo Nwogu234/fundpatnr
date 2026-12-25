@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
   if (blocked || access.mode !== "auth") return blocked ?? NextResponse.json({ ai: false }, { status: 404 });
   if (Number(req.headers.get("content-length") ?? 0) > MAX_FILE_BYTES + 200_000) return fail("That file is over 4 MB. Save a smaller version and try again.", 413);
   if ((await runsLeft(access, "reads")) < 1) {
-    return fail(access.plan === "pro" ? "That's all the documents your plan reads in 30 days. You can still type proof in yourself." : "That's all the documents the free plan reads in 30 days. You can still type proof in yourself, or upgrade to Pro for more.", 429);
+    return fail(access.plan === "pro" ? "That's all the documents your plan reads in 30 days. You can still answer the questions yourself." : "That's all the documents the free plan reads in 30 days. You can still answer the questions yourself, or upgrade to Pro for more.", 429);
   }
 
   const form = await req.formData().catch(() => null);

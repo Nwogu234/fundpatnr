@@ -62,66 +62,79 @@ export const MAX_TEXT = 1200;
 export const MIN_PROOF = 2;
 export const MAX_FILE_BYTES = 4_000_000;
 
-export const KINDS: Record<ProofKind, { label: string; question: string; hint: string; placeholder: string; scope: ProofScope }> = {
+/**
+ * Each question has to make sense on its own: what it's about, why investors ask, and an example answer.
+ * "{company}" is replaced with the business's name.
+ */
+export const KINDS: Record<ProofKind, { label: string; question: string; why: string; tip: string; example: string; scope: ProofScope }> = {
   win: {
-    label: "Hard thing finished",
-    question: "What's the hardest thing you've ever finished?",
-    hint: "It doesn't have to be a business. Say what it was, what got in the way, and how it ended.",
-    placeholder: "I finished my degree while working nights at a warehouse. Three years, one failed module, retook it, passed.",
+    label: "Something hard you finished",
+    question: "What is something difficult you started and finished?",
+    why: "Building a business takes years. Investors want to see that you don't give up halfway.",
+    tip: "It can be from work, study, sport or family life. Say what it was, what made it hard, and how it ended.",
+    example: "I finished my degree while working nights at a warehouse. It took three years. I failed one module, took it again and passed.",
     scope: "founder",
   },
   built: {
-    label: "Built, ran or sold",
-    question: "What have you built, run or sold before?",
-    hint: "A shop, an app, an event, a team. Add a number if you have one: people, money or months.",
-    placeholder: "I ran a weekend food stall for two summers and paid three people from it.",
-    scope: "founder",
-  },
-  insight: {
-    label: "Knows the problem",
-    question: "What do you know about this problem that most people get wrong?",
-    hint: "The thing you only learn by living it or working in it.",
-    placeholder: "Everyone thinks customers leave over price. They leave because nobody rings them back.",
-    scope: "project",
-  },
-  traction: {
-    label: "Done so far",
-    question: "What have you already got done, with the little you have?",
-    hint: "Sign-ups, sales, a working version, talks with customers. Small and real beats big and vague.",
-    placeholder: "Built the first version myself in six weeks. 14 people use it and two of them pay.",
-    scope: "project",
-  },
-  vouch: {
-    label: "Someone else's word",
-    question: "Who would put their name behind you, and what did they say?",
-    hint: "Use their exact words, from a letter, email or message. Only name people who are happy to be named.",
-    placeholder: "When everything went wrong on opening night, this is the person who fixed it.",
-    scope: "founder",
-  },
-  setback: {
-    label: "Got back up",
-    question: "When did something go badly wrong, and what did you do next?",
-    hint: "Investors back people who don't fold. Say what broke, what you did, and what you do differently now.",
-    placeholder: "My first supplier vanished with the deposit. I found another in four days and now I never pay everything up front.",
+    label: "Something you built, ran or sold",
+    question: "Have you ever built, run or sold something before {company}?",
+    why: "Investors feel safer when you've done something similar before, even if it was small.",
+    tip: "It can be a shop, a market stall, an app, an event or a team you led. Add a number if you have one, such as how many people or how much money.",
+    example: "I ran a weekend food stall for two summers. I paid three people from the money it made.",
     scope: "founder",
   },
   credential: {
     label: "Job, training or award",
-    question: "Which job, training or award makes you right for this?",
-    hint: "Only what matters for this business. Leave the rest on your CV.",
-    placeholder: "Five years as a hospital booking clerk. I took the calls this product replaces.",
+    question: "Which job, course or award has prepared you to run {company}?",
+    why: "It shows investors you already have skills or knowledge this business needs.",
+    tip: "Only add the ones that help with this business. You don't need to list your whole CV.",
+    example: "I worked as a hospital booking clerk for five years. I answered the calls that our app now replaces.",
+    scope: "founder",
+  },
+  insight: {
+    label: "What you know about your customers' problem",
+    question: "What do you know about your customers' problem that most people don't?",
+    why: "Your customers' problem is the thing {company} fixes for them. Investors want to see you understand it better than other people who might try to fix it.",
+    tip: "Think of something you learned by having the problem yourself, or by working with people who have it.",
+    example: "People think patients miss appointments because they forget. Really, they ring to change the time and nobody answers.",
+    scope: "project",
+  },
+  traction: {
+    label: "What you've done so far",
+    question: "What have you already done for {company}?",
+    why: "It shows investors this is a real business you're working on, not only an idea.",
+    tip: "List anything real: a first version, sign-ups, sales, or customers you've talked to. Small numbers are fine.",
+    example: "I built the first version myself in six weeks. 14 people use it and two of them pay.",
+    scope: "project",
+  },
+  vouch: {
+    label: "A recommendation from someone",
+    question: "What has someone said or written about how you work?",
+    why: "Investors trust it more when another person says you're good, not only you.",
+    tip: "Copy their exact words from a letter, email or message. It could be a boss, a customer or a teacher. Check they're happy for you to share it.",
+    example: "On opening night everything went wrong, and Sam was the one who fixed it.",
+    scope: "founder",
+  },
+  setback: {
+    label: "A problem you got through",
+    question: "Tell me about a time something went wrong at work or in a business. What did you do about it?",
+    why: "Things go wrong in every new business. Investors want to know how you'll handle it.",
+    tip: "Say what went wrong, what you did next, and what you do differently now.",
+    example: "My first supplier took my deposit and disappeared. I found a new one in four days. Now I never pay the full amount up front.",
     scope: "founder",
   },
 };
+/** Puts the business's name into a question. */
+export const named = (text: string, company: string) => text.replaceAll("{company}", company.trim() || "your business");
 export const KIND_IDS = Object.keys(KINDS) as ProofKind[];
 
-/** The five things the page looks for in the proof. Each one answers a different doubt. */
-export const CHECKS: { id: string; label: string; doubt: string; kinds: ProofKind[]; ask: ProofKind; how: string }[] = [
-  { id: "finish", label: "You finish hard things", doubt: "Will they see it through?", kinds: ["win", "built", "credential"], ask: "win", how: "Tell me one hard thing you finished. Work, study, family, sport: it all counts if it was hard and you got there." },
-  { id: "know", label: "You know this problem", doubt: "Do they really get it?", kinds: ["insight"], ask: "insight", how: "Think of the last time you explained this problem and someone said \"I never knew that\". Write that down." },
-  { id: "moving", label: "You've already started", doubt: "Is this just talk?", kinds: ["traction"], ask: "traction", how: "Talk to five people who have this problem this week and write down what they say. That counts as started." },
-  { id: "vouched", label: "Someone vouches for you", doubt: "Says who?", kinds: ["vouch"], ask: "vouch", how: "Ask one person who has seen you work. I've written the message for you below." },
-  { id: "resilient", label: "You get back up", doubt: "What happens when it breaks?", kinds: ["setback"], ask: "setback", how: "Pick one thing that went wrong and what you did in the week after." },
+/** The five things investors want to know about a founder, and which proof answers each one. */
+export const CHECKS: { id: string; label: string; kinds: ProofKind[]; ask: ProofKind; how: string }[] = [
+  { id: "finish", label: "Do you finish what you start?", kinds: ["win", "built", "credential"], ask: "win", how: "Add one difficult thing you finished. It can be from work, study, sport or family life." },
+  { id: "know", label: "Do you understand your customers' problem?", kinds: ["insight"], ask: "insight", how: "Write down one thing you've learned about your customers' problem that surprised you." },
+  { id: "moving", label: "Have you already started?", kinds: ["traction"], ask: "traction", how: "Talk to five possible customers this week and write down what they say. That counts as starting." },
+  { id: "vouched", label: "Will someone recommend you?", kinds: ["vouch"], ask: "vouch", how: "Ask one person who has worked with you for a short recommendation. There's a message you can copy at the bottom of this page." },
+  { id: "resilient", label: "Can you handle problems?", kinds: ["setback"], ask: "setback", how: "Add one time something went wrong, and what you did about it." },
 ];
 
 export const coverage = (items: Pick<ProofItem, "kind">[]) => CHECKS.map((c) => ({ ...c, ok: items.some((i) => c.kinds.includes(i.kind)) }));
@@ -170,7 +183,7 @@ export function rulesAnswer(items: ProofItem[]): BackAnswer {
     points: items.slice(0, 6).map((i) => ({ claim: i.kind === "vouch" ? `"${firstSentence(i.text)}"${i.who ? ` ${i.who}` : ""}` : firstSentence(i.text), proofId: i.id })),
     weakSpot: null,
     short: short.join(" "),
-    stronger: coverage(items).filter((c) => !c.ok).slice(0, 3).map((c) => ({ what: c.label, how: c.how })),
+    stronger: coverage(items).filter((c) => !c.ok).slice(0, 3).map((c) => ({ what: KINDS[c.ask].label, how: c.how })),
     by: "rules",
     writtenAt: new Date().toISOString(),
   };

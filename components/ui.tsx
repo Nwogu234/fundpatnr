@@ -26,7 +26,7 @@ export function CopyButton({ text, label = "Copy", onBeforeCopy, className = "bt
       }}
     >
       {done ? (
-        <span className="anim-pop inline-flex items-center gap-1 text-mint-700">
+        <span className={`anim-pop inline-flex items-center gap-1 ${className === "btn-ghost" ? "text-mint-700" : ""}`}>
           <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m4.5 10.5 3.5 3.5 7.5-8" /></svg>
           Copied
         </span>

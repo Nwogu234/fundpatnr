@@ -56,6 +56,8 @@ export default function ApplyPage() {
   const { ws, update, ready, isPro, openUpgrade } = useWorkspace();
   const { say } = usePartner();
   const [openId, setOpenId] = useState<string | null>(null);
+  // The application just started: its questions are read and answered without another tap.
+  const [freshId, setFreshId] = useState<string | null>(null);
   const handled = useRef(false);
   const apps = ws.applications ?? [];
 
@@ -72,6 +74,7 @@ export default function ApplyPage() {
     }
     const a = newApplication(init);
     update((w) => ({ ...w, applications: [a, ...(w.applications ?? [])] }));
+    setFreshId(a.id);
     setOpenId(a.id);
   };
 
@@ -103,7 +106,7 @@ export default function ApplyPage() {
     );
 
   const open = apps.find((a) => a.id === openId);
-  if (open) return <ApplicationView key={open.id} app={open} onBack={() => setOpenId(null)} />;
+  if (open) return <ApplicationView key={open.id} app={open} fresh={freshId === open.id} onBack={() => setOpenId(null)} />;
 
   return (
     <div>
@@ -116,9 +119,9 @@ export default function ApplyPage() {
       <HowItWorks
         open={!apps.some((a) => a.questions.length > 0)}
         steps={[
-          { title: "Pick a grant", body: "Choose one from your list or type its name. Give me its questions: I can read them from its page, or you paste them." },
+          { title: "Pick a grant", body: "Choose one from your list, or type its name and add the link. I read the questions from its page. If I can't, you paste them in." },
           { title: "I draft every answer", body: "Written from your profile, inside each word limit. I show you what's missing, and list what to have ready, like documents or a video." },
-          { title: "You paste and submit", body: "Copy each answer into the funder's form and press submit there. The form needs your login and your word that it's true, so I can't press it for you." },
+          { title: "You paste and submit", body: "I show one answer at a time, to copy into the funder's form. You press submit there. It needs your login and your word that it's true, so I can't press it for you." },
         ]}
         expect="You finish with a complete application, sent by you. The funder then contacts you directly, often weeks later, with a no, an interview or an offer. Tell me here and I'll help with what's next."
       />
@@ -264,10 +267,20 @@ function StartCard({ targets, apps, onStart, locked, isPro, used }: { targets: T
 
 /* ---------- One application ---------- */
 
-function ApplicationView({ app, onBack }: { app: Application; onBack: () => void }) {
+type Stage = "questions" | "answers" | "ready" | "form";
+
+/** Where to pick up: the first thing that still needs doing. */
+function stageFor(a: Application): Stage {
+  if (a.status === "submitted") return "form";
+  if (!a.questions.length) return "questions";
+  return a.questions.every((q) => q.done) ? (a.tasks.every((t) => t.done) ? "form" : "ready") : "answers";
+}
+
+function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: boolean; onBack: () => void }) {
   const { ws, update, config, openUpgrade } = useWorkspace();
   const { say, celebrate } = usePartner();
   const ai = config.ai;
+  const [stage, setStage] = useState<Stage>(() => stageFor(app));
   const [busy, setBusy] = useState<null | "read" | "draft" | "video">(null);
   const [drafted, setDrafted] = useState(0);
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -278,7 +291,7 @@ function ApplicationView({ app, onBack }: { app: Application; onBack: () => void
   const company = ws.intake.companyName || ws.profile?.name || "your company";
   const patch = (fn: (a: Application) => Application) =>
     update((w) => ({ ...w, applications: (w.applications ?? []).map((x) => (x.id === app.id ? { ...fn(x), updatedAt: new Date().toISOString() } : x)) }));
-  const setQ = (id: string, p: Partial<AppQuestion>) => patch((a) => ({ ...a, questions: a.questions.map((q) => (q.id === id ? { ...q, ...p } : q)) }));
+  const setQ = (id: string, p: Partial<AppQuestion>) => patch((a) => ({ ...a, questions: a.questions.map((q) => (q.id === id ? { ...q, ...p, ...("answer" in p ? { pasted: false } : {}) } : q)) }));
   const setTask = (id: string, p: Partial<AppTask>) => patch((a) => ({ ...a, tasks: a.tasks.map((t) => (t.id === id ? { ...t, ...p } : t)) }));
 
   async function call(payload: object): Promise<Record<string, unknown> | null> {
@@ -305,9 +318,11 @@ function ApplicationView({ app, onBack }: { app: Application; onBack: () => void
     if (!ai) {
       const rows = splitQuestions(pasted);
       if (!rows.length) return say("I couldn't find questions in that. Put each question on its own line.");
-      patch((a) => ({ ...a, questions: toQuestions(rows), source: "pasted", tasks: a.tasks.length ? a.tasks : finalTasks(a) }));
+      const questions = toQuestions(rows);
+      patch((a) => ({ ...a, questions, source: "pasted", tasks: a.tasks.length ? a.tasks : finalTasks(a) }));
       setPasteOpen(false);
-      return;
+      setStage("answers");
+      return void draftAll(false, questions);
     }
     setBusy("read");
     const data = await call({ kind: "read", url: app.url, pasted: source === "pasted" ? pasted : "" });
@@ -327,6 +342,7 @@ function ApplicationView({ app, onBack }: { app: Application; onBack: () => void
       say("That page describes the grant but doesn't show the form's questions. Paste them here, or use the usual grant questions for now.");
       return;
     }
+    const questions: AppQuestion[] = f.questions.map((q) => ({ ...q, id: rid(), answer: "", done: false }));
     patch((a) => {
       const next: Application = {
         ...a,
@@ -336,7 +352,7 @@ function ApplicationView({ app, onBack }: { app: Application; onBack: () => void
         deadline: f.deadline ?? a.deadline,
         deadlineNote: f.deadlineNote ?? a.deadlineNote,
         source,
-        questions: f.questions.map((q) => ({ ...q, id: rid(), answer: "", done: false })),
+        questions,
         eligibility: f.eligibility,
         tasks: f.tasks.map((t) => ({ ...t, id: rid(), done: false })),
         ...(f.video ? { video: { seconds: f.video.seconds, brief: f.video.brief, parts: [], tips: [], by: "rules" as const, createdAt: "" } } : {}),
@@ -344,16 +360,21 @@ function ApplicationView({ app, onBack }: { app: Application; onBack: () => void
       return { ...next, tasks: [...next.tasks, ...finalTasks(next)] };
     });
     setPasteOpen(false);
-    say(`Found ${f.questions.length} question${f.questions.length === 1 ? "" : "s"}${f.tasks.length ? ` and ${f.tasks.length} thing${f.tasks.length === 1 ? "" : "s"} to have ready` : ""}.`);
+    say(`Found ${f.questions.length} question${f.questions.length === 1 ? "" : "s"}${f.tasks.length ? ` and ${f.tasks.length} thing${f.tasks.length === 1 ? "" : "s"} to have ready` : ""}. Drafting your answers now.`);
+    setStage("answers");
+    await draftAll(false, questions, { programme: app.programme || f.programme, funder: app.funder || f.funder, about: f.about || app.about });
   }
 
   function useStandard() {
-    patch((a) => ({ ...a, source: "standard", questions: toQuestions(STANDARD_QUESTIONS), tasks: a.tasks.length ? a.tasks : finalTasks(a) }));
+    const questions = toQuestions(STANDARD_QUESTIONS);
+    patch((a) => ({ ...a, source: "standard", questions, tasks: a.tasks.length ? a.tasks : finalTasks(a) }));
+    setStage("answers");
+    void draftAll(false, questions);
   }
 
   /* Step 3: drafting, in small batches so each one finishes quickly */
-  async function draftAll(redo = false) {
-    const todo = app.questions.filter((q) => q.kind !== "you" && (redo || !q.answer.trim()));
+  async function draftAll(redo = false, questions = app.questions, grant: Partial<Application> = {}) {
+    const todo = questions.filter((q) => q.kind !== "you" && (redo || !q.answer.trim()));
     if (!todo.length) return;
     if (!ai) {
       patch((a) => ({ ...a, status: "drafted", questions: a.questions.map((q) => (todo.some((t) => t.id === q.id) ? { ...q, answer: fallbackAnswer(q, ws.intake, ws.profile), by: "rules" } : q)) }));
@@ -361,8 +382,8 @@ function ApplicationView({ app, onBack }: { app: Application; onBack: () => void
     }
     setBusy("draft");
     setDrafted(0);
-    const ctx = contextOf(ws, app);
-    const earlier: { question: string; answer: string }[] = app.questions.filter((q) => q.answer.trim() && !todo.includes(q)).map((q) => ({ question: q.question, answer: q.answer }));
+    const ctx = contextOf(ws, { ...app, ...grant });
+    const earlier: { question: string; answer: string }[] = questions.filter((q) => q.answer.trim() && !todo.includes(q)).map((q) => ({ question: q.question, answer: q.answer }));
     let n = 0;
     for (let i = 0; i < todo.length; i += DRAFT_BATCH) {
       const batch = todo.slice(i, i + DRAFT_BATCH);
@@ -373,7 +394,7 @@ function ApplicationView({ app, onBack }: { app: Application; onBack: () => void
         ...a,
         questions: a.questions.map((q) => {
           const d = answers.find((x) => x.id === q.id);
-          return d ? { ...q, answer: d.answer, note: d.note || undefined, missing: d.missing, by: "ai", done: false } : q;
+          return d ? { ...q, answer: d.answer, note: d.note || undefined, missing: d.missing, by: "ai", done: false, pasted: false } : q;
         }),
       }));
       for (const d of answers) {
@@ -420,11 +441,25 @@ function ApplicationView({ app, onBack }: { app: Application; onBack: () => void
     celebrate(`Application sent to ${app.programme || "the funder"}. That's a real step.`, submitBtn.current, true);
   }
 
+  // Started a moment ago with a link: read the form straight away.
+  const autoRan = useRef(false);
+  useEffect(() => {
+    if (!fresh || !ai || autoRan.current || !app.url || app.questions.length) return;
+    autoRan.current = true;
+    void readForm("page");
+  }, [fresh, ai]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const go = (to: Stage) => {
+    setStage(to);
+    window.scrollTo({ top: 0 });
+  };
   const earlier = app.targetId ? splitOutreach(ws).forms.find((o) => o.targetId === app.targetId) : undefined;
   const p = progressOf(app);
   const days = daysUntil(app.deadline);
   const gapsLeft = app.questions.reduce((n, q) => n + bracketsIn(q.answer).length, 0);
   const sections = app.questions.reduce<string[]>((xs, q) => (xs.includes(q.section) ? xs : [...xs, q.section]), []);
+  // While drafting, only answers that have arrived show, so nothing typed gets written over.
+  const shown = busy === "draft" ? app.questions.filter((q) => q.answer.trim()) : app.questions;
   const hasVideo = !!app.video || app.tasks.some((t) => t.kind === "video");
   const toDraft = app.questions.filter((q) => q.kind !== "you" && !q.answer.trim()).length;
 
@@ -436,6 +471,13 @@ function ApplicationView({ app, onBack }: { app: Application; onBack: () => void
     a.click();
     URL.revokeObjectURL(a.href);
   };
+
+  const eligibility = app.eligibility.length > 0 && app.status !== "submitted" && (
+    <div className="mb-6 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+      <p className="font-semibold">Check you can meet these before you spend time on it</p>
+      <ul className="mt-2 space-y-1">{app.eligibility.map((e) => <li key={e} className="flex gap-2"><span>•</span>{e}</li>)}</ul>
+    </div>
+  );
 
   return (
     <div>
@@ -453,14 +495,27 @@ function ApplicationView({ app, onBack }: { app: Application; onBack: () => void
             </span>
           )}
           {app.deadlineNote && <span className="chip bg-ink-50 text-ink-600">{app.deadlineNote}</span>}
-          {app.questions.length > 0 && <span className="chip bg-ink-50 text-ink-600">{p.done} of {p.questions} answers ready</span>}
         </div>
       </PageHeader>
 
-      {app.programme.trim().length > 2 && app.status !== "submitted" && <ResearchStrip researchKey={applicationKey(app)} form />}
+      {app.questions.length > 0 && (
+        <StageNav
+          stage={stage}
+          onGo={go}
+          stages={[
+            { id: "questions", label: "The grant", done: true },
+            { id: "answers", label: "Your answers", done: p.done === p.questions, count: `${p.done}/${p.questions}` },
+            { id: "ready", label: "Have ready", done: p.tasksDone === p.tasks, count: p.tasks ? `${p.tasksDone}/${p.tasks}` : undefined },
+            { id: "form", label: "Fill in the form", done: app.status === "submitted" },
+          ]}
+        />
+      )}
 
-      {/* Step 1: the grant */}
-      <Step n={1} title="The grant" done={!!app.programme}>
+      {app.programme.trim().length > 2 && app.status !== "submitted" && (stage === "questions" || stage === "answers") && <ResearchStrip researchKey={applicationKey(app)} form />}
+
+      {stage === "questions" && (
+      <>
+      <Block title="The grant">
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="text-sm">
             <span className="font-medium">Name</span>
@@ -475,17 +530,10 @@ function ApplicationView({ app, onBack }: { app: Application; onBack: () => void
             <input className="input mt-1.5 text-sm" value={app.url} maxLength={1000} onChange={(e) => patch((a) => ({ ...a, url: e.target.value }))} placeholder="https://" inputMode="url" />
           </label>
         </div>
-        {app.eligibility.length > 0 && (
-          <div className="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
-            <p className="font-semibold">Check you can meet these before you spend time on it</p>
-            <ul className="mt-2 space-y-1">{app.eligibility.map((e) => <li key={e} className="flex gap-2"><span>•</span>{e}</li>)}</ul>
-          </div>
-        )}
         {earlier && <EarlierDraft item={earlier} />}
-      </Step>
+      </Block>
 
-      {/* Step 2: the questions */}
-      <Step n={2} title="Its questions" done={app.questions.length > 0}>
+      <Block title="Its questions">
         {busy === "read" ? (
           <Thinking lines={["Reading the grant's page…", "Finding each question and its limit…", "Listing what you'll need ready…"]} interval={2500} compact />
         ) : app.questions.length === 0 ? (
@@ -528,11 +576,14 @@ function ApplicationView({ app, onBack }: { app: Application; onBack: () => void
             </div>
           </div>
         )}
-      </Step>
+      </Block>
+      {app.questions.length > 0 && <NextButton onClick={() => go("answers")}>Next: your answers</NextButton>}
+      </>
+      )}
 
-      {/* Step 3 and 4: drafting and checking */}
-      {app.questions.length > 0 && (
-        <Step n={3} title="Your answers" done={p.questions > 0 && p.done === p.questions}>
+      {stage === "answers" && app.questions.length > 0 && (
+        <Block title="Your answers">
+          {eligibility}
           {busy === "draft" ? (
             <div>
               <Thinking lines={["Reading your profile and story…", "Matching it to each question…", "Keeping inside every limit…", "Checking every number came from you…"]} interval={4000} compact />
@@ -546,38 +597,38 @@ function ApplicationView({ app, onBack }: { app: Application; onBack: () => void
           ) : (
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <span className="text-ink-600">
-                {gapsLeft ? <>Fill the <strong className="font-semibold">{gapsLeft} [bracket{gapsLeft > 1 ? "s" : ""}]</strong>, then tick each answer when it reads right.</> : p.done === p.questions ? "Every answer is ticked. Nice." : "Read each answer once, then tick it."}
+                {gapsLeft ? <>Fill the <strong className="font-semibold">{gapsLeft} [bracket{gapsLeft > 1 ? "s" : ""}]</strong>, then mark each answer ready when it reads right.</> : p.done === p.questions ? "Every answer is ready. Nice." : "Read each answer once, then mark it ready."}
               </span>
               <button className="btn-link text-ink-600" onClick={() => confirm("Draft every answer again? Your edits will be replaced.") && draftAll(true)}>Draft all again</button>
             </div>
           )}
 
           <div className="mt-5 space-y-8">
-            {sections.map((s) => (
+            {sections.filter((s) => shown.some((q) => q.section === s)).map((s) => (
               <div key={s}>
                 {sections.length > 1 && <h3 className="mb-3 text-[12px] font-semibold uppercase tracking-[0.08em] text-mint-700">{s}</h3>}
                 <div className="space-y-4">
-                  {app.questions.filter((q) => q.section === s).map((q) => (
+                  {shown.filter((q) => q.section === s).map((q) => (
                     <QuestionCard key={q.id} q={q} ai={ai} improving={improving === q.id} onChange={(p) => setQ(q.id, p)} onImprove={(ins) => improve(q, ins)} />
                   ))}
                 </div>
               </div>
             ))}
           </div>
-        </Step>
+          {busy !== "draft" && <NextButton onClick={() => go("ready")}>Next: what to have ready</NextButton>}
+        </Block>
       )}
 
-      {/* Step 5: things to have ready */}
-      {app.questions.length > 0 && (
-        <Step n={4} title="Have these ready" done={p.tasks > 0 && p.tasksDone === p.tasks}>
+      {stage === "ready" && app.questions.length > 0 && (
+        <Block title="Have these ready">
           <TaskList tasks={app.tasks} onToggle={(id, done) => setTask(id, { done })} onAdd={(label) => patch((a) => ({ ...a, tasks: [...a.tasks, { id: rid(), kind: "other", label, detail: "", done: false }] }))} onRemove={(id) => patch((a) => ({ ...a, tasks: a.tasks.filter((t) => t.id !== id) }))} />
           <VideoHelper video={app.video} required={hasVideo} busy={busy === "video"} ai={ai} onWrite={writeVideo} />
-        </Step>
+          <NextButton onClick={() => go("form")}>Next: fill in the form</NextButton>
+        </Block>
       )}
 
-      {/* Step 6: submit */}
-      {app.questions.length > 0 && (
-        <Step n={5} title="Paste and submit" done={app.status === "submitted"} last>
+      {stage === "form" && app.questions.length > 0 && (
+        <Block title={app.status === "submitted" ? "Submitted" : "Fill in the form"}>
           {app.status === "submitted" ? (
             <>
             <p className="text-sm text-mint-700">
@@ -595,21 +646,26 @@ function ApplicationView({ app, onBack }: { app: Application; onBack: () => void
             </>
           ) : (
             <>
-              <ol className="list-decimal space-y-1 pl-5 text-sm text-ink-600">
-                <li>Open the form on the funder&apos;s site and sign in.</li>
-                <li>Copy each answer here and paste it into the matching box. Fill personal details yourself.</li>
-                <li>Upload what&apos;s on your list, read it all once, then submit.</li>
-              </ol>
-              {gapsLeft > 0 && <p className="mt-3 text-sm font-medium text-amber-800">{gapsLeft} [bracket{gapsLeft > 1 ? "s" : ""}] still to fill. Funders reject answers with placeholders left in.</p>}
+              <p className="max-w-2xl text-sm text-ink-600">
+                Open the funder&apos;s form next to this page and sign in there. Copy each answer across, one at a time. I keep your place if you stop.
+              </p>
+              {(gapsLeft > 0 || toDraft > 0) && (
+                <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                  {[gapsLeft > 0 && `${gapsLeft} [bracket${gapsLeft > 1 ? "s" : ""}] to fill`, toDraft > 0 && `${toDraft} answer${toDraft > 1 ? "s" : ""} still empty`].filter(Boolean).join(" and ")}. Funders turn down forms with gaps in them.{" "}
+                  <button className="font-medium underline underline-offset-2" onClick={() => go("answers")}>Finish them first</button>
+                </p>
+              )}
+              {app.url && <a href={app.url} target="_blank" rel="noopener noreferrer" className="btn-primary mt-4">Open the funder&apos;s page ↗</a>}
+              <FormFiller questions={app.questions} onPasted={(id, pasted) => setQ(id, { pasted })} onEdit={() => go("answers")} />
             </>
           )}
           <div className="mt-4 flex flex-wrap gap-2">
-            {app.url && <a href={app.url} target="_blank" rel="noopener noreferrer" className="btn-ghost">Open the grant&apos;s page ↗</a>}
+            {app.url && app.status === "submitted" && <a href={app.url} target="_blank" rel="noopener noreferrer" className="btn-ghost">Open the funder&apos;s page ↗</a>}
             <CopyButton text={applicationText(app, company)} label="Copy everything" className="btn-ghost" />
             <button className="btn-ghost !px-3 !py-1.5 text-xs" onClick={download}>Download as text</button>
-            {app.status !== "submitted" && <button ref={submitBtn} className="btn-primary" onClick={submitted}>I&apos;ve submitted it</button>}
+            {app.status !== "submitted" && <button ref={submitBtn} className={app.questions.every((q) => q.pasted) ? "btn-primary" : "btn-ghost"} onClick={submitted}>I&apos;ve submitted it</button>}
           </div>
-        </Step>
+        </Block>
       )}
 
       <div className="mt-10 border-t border-ink-100 pt-4">
@@ -628,16 +684,101 @@ function ApplicationView({ app, onBack }: { app: Application; onBack: () => void
   );
 }
 
-function Step({ n, title, done, last, children }: { n: number; title: string; done: boolean; last?: boolean; children: React.ReactNode }) {
+function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="relative pb-8 pl-11">
-      {!last && <span className="absolute left-[15px] top-8 h-[calc(100%-2rem)] w-px bg-ink-100" aria-hidden />}
-      <span className={`absolute left-0 top-0 grid h-8 w-8 place-items-center rounded-full text-sm font-semibold ${done ? "bg-mint text-white" : "bg-ink-50 text-ink-600"}`}>
-        {done ? "✓" : n}
-      </span>
-      <h2 className="font-display text-xl font-semibold leading-8">{title}</h2>
-      <div className="mt-3">{children}</div>
+    <section className="mb-10">
+      <h2 className="font-display text-2xl font-semibold tracking-tight">{title}</h2>
+      <div className="mt-4">{children}</div>
     </section>
+  );
+}
+
+function NextButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+  return <div className="mt-8"><button className="btn-primary" onClick={onClick}>{children} →</button></div>;
+}
+
+/** The four parts of an application. Any one can be opened at any time. */
+function StageNav({ stage, stages, onGo }: { stage: Stage; stages: { id: Stage; label: string; done: boolean; count?: string }[]; onGo: (s: Stage) => void }) {
+  return (
+    <nav className="mb-8 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Parts of this application">
+      {stages.map((x, k) => {
+        const on = x.id === stage;
+        return (
+          <button key={x.id} aria-current={on ? "step" : undefined} onClick={() => onGo(x.id)} className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-sm transition-colors ${on ? "border-ink bg-white font-medium text-ink" : "border-ink-100 bg-white/60 text-ink-600 hover:border-ink-300"}`}>
+            <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-semibold ${x.done ? "bg-mint text-white" : "bg-ink-50 text-ink-600"}`}>{x.done ? "✓" : k + 1}</span>
+            <span className="min-w-0 leading-tight">{x.label}{x.count && !x.done && <span className="block text-xs font-normal text-ink-400">{x.count}</span>}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** One answer at a time, to copy into the funder's form in another tab. Remembers where the founder got to. */
+function FormFiller({ questions, onPasted, onEdit }: { questions: AppQuestion[]; onPasted: (id: string, pasted: boolean) => void; onEdit: () => void }) {
+  const [at, setAt] = useState(() => {
+    const first = questions.findIndex((q) => !q.pasted);
+    return first === -1 ? questions.length : first;
+  });
+  const total = questions.length;
+  const done = questions.filter((q) => q.pasted).length;
+  const q = questions[at];
+
+  const next = () => {
+    onPasted(q.id, true);
+    setAt(at + 1);
+  };
+
+  return (
+    <div className="card mt-5 p-5 sm:p-6">
+      <div className="flex items-center justify-between gap-3 text-sm">
+        <span className="font-medium">{q ? `Question ${at + 1} of ${total}` : "That's all of them"}</span>
+        <span className="text-ink-400">{done} of {total} in the form</span>
+      </div>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink-50" aria-hidden>
+        <div className="h-full rounded-full bg-mint transition-all duration-300" style={{ width: `${(done / total) * 100}%` }} />
+      </div>
+
+      {q ? (
+        <div key={q.id} className="anim-rise-sm">
+          {q.section && <p className="mt-5 text-xs text-ink-400">{q.section}</p>}
+          <p className="mt-1 font-display text-lg font-semibold leading-snug">{q.question}</p>
+          {q.kind === "you" ? (
+            <p className="mt-3 rounded-xl bg-paper p-4 text-[15px] text-ink-600">Type this one into the form yourself{q.note ? `. You'll need: ${q.note}` : "."}</p>
+          ) : q.answer.trim() ? (
+            <>
+              {q.kind === "choice" && <p className="mt-3 text-sm text-ink-400">Pick this option:</p>}
+              <p className="mt-3 max-h-96 overflow-y-auto whitespace-pre-wrap rounded-xl bg-paper p-4 text-[15px] leading-relaxed">{q.answer}</p>
+              {bracketsIn(q.answer).length > 0 && <p className="mt-2 text-sm font-medium text-amber-800">This still has a [bracket] in it. <button className="underline underline-offset-2" onClick={onEdit}>Fix it</button></p>}
+            </>
+          ) : (
+            <p className="mt-3 rounded-xl bg-amber-50 p-4 text-[15px] text-amber-900">No answer yet. <button className="font-medium underline underline-offset-2" onClick={onEdit}>Write it</button></p>
+          )}
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            {q.kind !== "you" && q.kind !== "choice" && q.answer.trim() && <CopyButton text={q.answer} label="Copy answer" className="btn-mint" />}
+            <button className="btn-primary !px-4 !py-1.5 text-xs" onClick={next}>It&apos;s in the form, next →</button>
+            {at > 0 && <button className="btn-ghost !px-3 !py-1.5 text-xs" onClick={() => setAt(at - 1)}>Back</button>}
+            <button className="btn-link px-2 text-xs text-ink-600" onClick={() => setAt(at + 1)}>Skip</button>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-5 text-[15px] text-ink-600">
+          <p>{done === total ? "Add your uploads, read the form through once, and submit it there. Then tell me it's gone." : `${total - done} skipped.`}</p>
+          <button className="btn-ghost mt-3 !px-3 !py-1.5 text-xs" onClick={() => setAt(Math.max(0, done === total ? 0 : questions.findIndex((x) => !x.pasted)))}>{done === total ? "Go through them again" : "Go back to the first one skipped"}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Type the real detail once and it replaces the bracket in the answer. */
+function GapField({ gap, onFill }: { gap: string; onFill: (text: string) => void }) {
+  const [text, setText] = useState("");
+  return (
+    <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) onFill(text.trim()); }}>
+      <input className="input min-w-0 !py-2 text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder={gap.slice(1, -1)} aria-label={gap.slice(1, -1)} maxLength={600} />
+      <button className="btn-ghost shrink-0 !py-2 text-[13px]" disabled={!text.trim()}>Add</button>
+    </form>
   );
 }
 
@@ -655,20 +796,24 @@ function QuestionCard({ q, ai, improving, onChange, onImprove }: { q: AppQuestio
   const [ins, setIns] = useState("");
   const n = q.limit ? countOf(q.answer, q.limit.unit) : countOf(q.answer, "words");
   const over = !!q.limit && n > q.limit.n;
-  const gaps = bracketsIn(q.answer);
+  const gaps = [...new Set(bracketsIn(q.answer))];
+
+  if (q.done)
+    return (
+      <article className="card flex items-center gap-3 border-mint/40 p-4">
+        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-mint text-xs font-semibold text-white" aria-hidden>✓</span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-medium">{q.question}</p>
+          {q.answer && <p className="truncate text-sm text-ink-400">{q.answer}</p>}
+        </div>
+        <button className="btn-ghost shrink-0 !px-3 !py-1.5 text-xs" onClick={() => onChange({ done: false })}>Edit</button>
+      </article>
+    );
 
   return (
-    <article className={`card p-4 sm:p-5 ${q.done ? "border-mint/40" : ""}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-medium leading-snug">{q.question}</p>
-          {q.hint && <p className="mt-1 text-xs text-ink-400">{q.hint}</p>}
-        </div>
-        <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs font-medium text-ink-600">
-          <input type="checkbox" className="h-4 w-4 accent-[#10B981]" checked={q.done} onChange={(e) => onChange({ done: e.target.checked })} />
-          Ready
-        </label>
-      </div>
+    <article className={`card p-4 sm:p-5`}>
+      <p className="font-medium leading-snug">{q.question}</p>
+      {q.hint && <p className="mt-1 text-xs text-ink-400">{q.hint}</p>}
 
       {q.kind === "you" ? (
         <p className="mt-3 rounded-xl bg-ink-50 px-3 py-2 text-sm text-ink-600">
@@ -713,7 +858,7 @@ function QuestionCard({ q, ai, improving, onChange, onImprove }: { q: AppQuestio
         </>
       )}
 
-      {(q.missing?.length || gaps.length > 0) && !q.done && (
+      {(q.missing?.length || gaps.length > 0) && (
         <div className="mt-3 rounded-xl bg-mint-50 p-3 text-sm">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-mint-700">To make it strong</p>
           <ul className="mt-1.5 space-y-2">
@@ -722,10 +867,18 @@ function QuestionCard({ q, ai, improving, onChange, onImprove }: { q: AppQuestio
                 <span className="font-medium text-ink">{m.what}.</span> <span className="text-ink-600">{m.how}</span>
               </li>
             ))}
-            {!q.missing?.length && gaps.map((g) => <li key={g} className="text-ink-600">Replace {g} with the real detail.</li>)}
           </ul>
+          {gaps.length > 0 && q.kind !== "choice" && (
+            <div className="mt-3">
+              <p className="text-ink-600">Type the real detail here and I&apos;ll put it in the answer:</p>
+              {gaps.map((g) => <GapField key={g} gap={g} onFill={(text) => onChange({ answer: q.answer.split(g).join(text), by: "founder" })} />)}
+            </div>
+          )}
         </div>
       )}
+      <button className="btn-ghost mt-4 !py-2 text-[13px]" disabled={gaps.length > 0 || over || (q.kind !== "you" && !q.answer.trim())} onClick={() => onChange({ done: true })}>
+        {q.kind === "you" ? "Got it, I'll fill this in myself" : "This one's ready"}
+      </button>
     </article>
   );
 }

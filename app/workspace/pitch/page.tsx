@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { PartnerNote, Thinking, usePartner } from "@/components/partner";
+import { WhyYouStrip } from "@/components/why-you";
 import { CopyButton, EmptyState, Loading, PageHeader } from "@/components/ui";
 import { TAGLINE } from "@/components/Logo";
 import { downloadPptx, SlideView, SummaryPage } from "@/components/pitch-docs";
@@ -309,6 +310,8 @@ export default function PitchPage() {
           </span>
         )}
       </PageHeader>
+
+      <WhyYouStrip use="your deck, summary and grant answers" />
 
       <div className="no-print mb-6 flex gap-2 overflow-x-auto border-b border-ink-100">
         {(

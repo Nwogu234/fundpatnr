@@ -24,7 +24,7 @@ const RULES = `Rules for everything you write:
 
 export type DraftContext = {
   intake: Intake;
-  facts?: Partial<PitchFacts>;
+  facts?: Partial<PitchFacts> & { proof?: string };
   profile?: Partial<CompanyProfile>;
   programme: string;
   funder: string;

@@ -96,6 +96,9 @@ Tables:
 - `outreach_items`: one row per draft. The worker callback updates a single row, and a stale autosave never overwrites a newer status.
 - `scout_runs`: used to rate-limit live scouting (2 an hour on Free, 5 on Pro).
 - `outreach_events`: an audit log.
+- `founder_proof`: lines of proof for "Why you" (`/workspace/why-you`). Rows with no `workspace_id` are about the founder and shared by all their businesses. Uploaded CVs and letters are read in memory and never stored.
+- `why_back_you`: the written answer, one per business. The server adds both to the pitch pack, Apply and first-message prompts (`proofBlock` in `lib/proof-db.ts`).
+- `proof_runs`: document reads and written answers, for the 30-day limits in `PROOF_LIMITS` (`lib/proof.ts`).
 
 There is no row-level security: the database is only reachable from the server, and ownership is enforced in the API routes. `db/schema.sql` and `lib/schema.ts` hold the same SQL; `npm run db:check` confirms they match.
 

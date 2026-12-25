@@ -19,7 +19,7 @@ function htmlToText(html: string): string {
 }
 
 const robotsCache = new Map<string, string[]>();
-async function allowedByRobots(url: URL): Promise<boolean> {
+export async function allowedByRobots(url: URL): Promise<boolean> {
   if (!robotsCache.has(url.host)) {
     let rules: string[] = [];
     try {

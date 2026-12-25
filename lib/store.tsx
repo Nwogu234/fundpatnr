@@ -61,6 +61,8 @@ interface Ctx {
   closeUpgrade: () => void;
   consumeExport: () => boolean; // returns false if gated
   isPro: boolean;
+  /** True for the FundPatnr team, as decided by the server. */
+  admin: boolean;
   /** "demo" when no database is configured (localStorage only). */
   auth: AuthState;
   email: string | null;
@@ -91,6 +93,7 @@ interface RemoteResponse {
   removedBusinesses?: BusinessSummary[];
   businessLimit?: number;
   applicationsElsewhere?: number;
+  admin?: boolean;
 }
 
 const NO_ACCOUNT = { businesses: [] as BusinessSummary[], removedBusinesses: [] as BusinessSummary[], businessLimit: 1, applicationsElsewhere: 0 };
@@ -116,13 +119,14 @@ function mergeOutreach(local: Workspace["outreach"], remote: Workspace["outreach
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [ws, setWs] = useState<Workspace>(() => newWorkspace());
   const [ready, setReady] = useState(false);
-  const [config, setConfig] = useState<AppConfig>({ scoutLive: false, outreachLive: false, accounts: false, signInReady: false, checkout: false, ai: false });
+  const [config, setConfig] = useState<AppConfig>({ scoutLive: false, accounts: false, signInReady: false, checkout: false, ai: false });
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [upgradeReason, setUpgradeReason] = useState("");
   const [auth, setAuth] = useState<AuthState>("checking");
   const [email, setEmail] = useState<string | null>(null);
   // With accounts on, the plan comes only from the server (set by the Stripe webhook).
   const [serverPlan, setServerPlan] = useState<"free" | "pro">("free");
+  const [admin, setAdmin] = useState(false);
   const [remoteLoaded, setRemoteLoaded] = useState(false);
   const [account, setAccount] = useState(NO_ACCOUNT);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -159,6 +163,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setEmail(remote.email ?? null);
     const plan = remote.plan === "pro" ? "pro" : "free";
     setServerPlan(plan);
+    setAdmin(remote.admin === true);
     setWs((cur) => {
       if (remote.workspace) {
         if (initial) return { ...newWorkspace(), ...remote.workspace, plan };
@@ -332,6 +337,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         closeUpgrade: () => setUpgradeOpen(false),
         consumeExport,
         isPro,
+        admin,
         auth,
         email,
         refresh,

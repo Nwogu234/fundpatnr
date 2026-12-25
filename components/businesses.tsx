@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { SpeakInput } from "@/components/SpeakField";
 import { LogoTile } from "@/components/onboarding";
 import { usePartner } from "@/components/partner";
 import { BUSINESS_LIMITS } from "@/lib/limits";
@@ -8,7 +9,7 @@ import { useWorkspace } from "@/lib/store";
 import type { BusinessSummary } from "@/lib/types";
 
 const nameOf = (b: BusinessSummary) => b.name || "Untitled business";
-const UPSELL = `Pro holds up to ${BUSINESS_LIMITS.pro} businesses. Each one gets its own plan, matches, pitch pack and outreach, all from one sign-in.`;
+const UPSELL = `Pro holds up to ${BUSINESS_LIMITS.pro} businesses. Each one gets its own funding plan, funding matches, pitch pack and outreach, all from one sign-in.`;
 
 /** What the switcher and the profile card share: opening, adding, and the plan's limit. */
 function useBusinesses() {
@@ -139,10 +140,10 @@ export function BusinessesCard() {
             </div>
             {sure === x.id && (
               <div className="mt-2 rounded-xl bg-paper px-3 py-2.5 text-sm text-ink-600">
-                It leaves your list and its alerts stop. Nothing is deleted, and you can bring it back here.
+                {nameOf(x)} will leave this list and its funding alerts will stop. Nothing is deleted, and you can bring it back from this page.
                 <div className="mt-2 flex gap-4">
-                  <button className="font-medium text-ink underline underline-offset-2" disabled={!!b.busy} onClick={() => void b.change("remove", x.id).then(() => setSure(null))}>Remove it</button>
-                  <button className="text-ink-400 hover:text-ink" onClick={() => setSure(null)}>Keep it</button>
+                  <button className="font-medium text-ink underline underline-offset-2" disabled={!!b.busy} onClick={() => void b.change("remove", x.id).then(() => setSure(null))}>Remove business</button>
+                  <button className="text-ink-400 hover:text-ink" onClick={() => setSure(null)}>Keep business</button>
                 </div>
               </div>
             )}
@@ -152,10 +153,10 @@ export function BusinessesCard() {
       <button className="btn-ghost mt-3 w-full" onClick={b.add}>
         <Plus /> Add a business {!b.isPro && <span className="chip ml-1 bg-mint-50 text-mint-700">Pro</span>}
       </button>
-      {b.isPro && <p className="mt-3 text-xs leading-relaxed text-ink-400">Each has its own plan, matches, pitch pack and outreach. Your search, writing and application limits are shared between them.</p>}
+      {b.isPro && <p className="mt-3 text-xs leading-relaxed text-ink-400">Each business has its own funding plan, funding matches, pitch pack and outreach. Your search, writing and application limits are shared between them.</p>}
       {b.isPro && b.removed.length > 0 && (
         <details className="mt-3 border-t border-ink-100 pt-3 text-sm">
-          <summary className="cursor-pointer text-xs text-ink-400">Removed ({b.removed.length})</summary>
+          <summary className="cursor-pointer text-xs text-ink-400">Removed businesses ({b.removed.length})</summary>
           {b.removed.map((x) => (
             <div key={x.id} className="mt-2 flex items-center justify-between gap-3">
               <span className="min-w-0 truncate text-ink-600">{nameOf(x)}</span>
@@ -208,14 +209,14 @@ function AddBusiness({ onClose }: { onClose: () => void }) {
         }}
       >
         <h2 id="add-business-title" className="font-display text-2xl font-semibold tracking-tight">Add a business</h2>
-        <p className="mt-2 text-[15px] leading-relaxed text-ink-600">It starts fresh, with its own plan and matches. The one you have open is saved and stays as it is.</p>
+        <p className="mt-2 text-[15px] leading-relaxed text-ink-600">Your new business gets its own funding plan and funding matches. The business you have open is saved and doesn&apos;t change.</p>
         <label className="mt-5 block text-sm font-medium text-ink-600">
-          What&apos;s it called?
-          <input autoFocus className="input mt-1.5" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="Business or project name" />
+          What is the business or project called?
+          <SpeakInput autoFocus wrap="mt-1.5" className="input" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="For example: Physiobook" />
         </label>
         {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
         <div className="mt-6 flex gap-2">
-          <button className="btn-primary flex-1" disabled={!name.trim() || busy}>{busy ? "Setting it up…" : "Add and set it up"}</button>
+          <button className="btn-primary flex-1" disabled={!name.trim() || busy}>{busy ? "Adding…" : "Add this business"}</button>
           <button type="button" className="btn-ghost" onClick={() => dialog.current?.close()}>Cancel</button>
         </div>
       </form>

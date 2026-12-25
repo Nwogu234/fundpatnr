@@ -41,7 +41,8 @@ export async function GET(req: NextRequest) {
   }
   if (task === "garden") {
     const result = await garden(pool, { worker: `vercel-${Date.now()}`, minutes: 2.5, log });
-    return NextResponse.json({ ok: true, ...result, log: lines });
+    // A failing status turns the GitHub run red, so a broken reader is noticed the same day.
+    return NextResponse.json({ ok: !result.blocked, ...result, log: lines }, { status: result.blocked ? 500 : 200 });
   }
   return NextResponse.json({ error: "Unknown task" }, { status: 400 });
 }

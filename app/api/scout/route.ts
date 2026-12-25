@@ -13,6 +13,7 @@ import { judgeAndRank } from "@/lib/funding/judge";
 import { applyValues, loadValueChecks } from "@/lib/funding/values";
 import { cleanValues } from "@/lib/values";
 import { backfillAmounts, refreshFx } from "@/lib/funding/fx";
+import { STORY_KEYS } from "@/lib/research";
 import type { BucketId, Channel, FounderValues, Intake, Stage, Target } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -269,12 +270,12 @@ async function isThin(pool: NonNullable<ReturnType<typeof db>>, workspaceId: str
   return !!rows[0]?.screened && rows[0].strong < ENOUGH_STRONG;
 }
 
-/** The founder's own words from the pitch pack, to help Claude plan their search. */
+/** The founder's own words from the pitch pack, to help Claude plan their search. Their personal story stays out: it's for what they write, not for search engines. */
 async function storyOf(pool: NonNullable<ReturnType<typeof db>>, workspaceId: string): Promise<string> {
   try {
     const { rows } = await pool.query<{ facts: Record<string, string> | null }>(`select data->'pitchFacts' as facts from workspaces where id = $1`, [workspaceId]);
     const f = rows[0]?.facts ?? {};
-    return Object.entries(f).filter(([, v]) => typeof v === "string" && v.trim()).map(([k, v]) => `${k}: ${v.trim()}`).join("\n");
+    return Object.entries(f).filter(([k, v]) => typeof v === "string" && v.trim() && !(STORY_KEYS as readonly string[]).includes(k)).map(([k, v]) => `${k}: ${v.trim()}`).join("\n");
   } catch {
     return "";
   }

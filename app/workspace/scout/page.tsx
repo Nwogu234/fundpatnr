@@ -9,10 +9,11 @@ import { SharedValues, ValuesCard } from "@/components/values";
 import { SpeakInput } from "@/components/SpeakField";
 import { formatGBP } from "@/lib/briefing";
 import { FREE_MATCH_LIMIT, useWorkspace } from "@/lib/store";
+import { bestToResearch, researchHref } from "@/lib/research";
 import { isApplication, reachOf, splitOutreach } from "@/lib/reach";
-import { draftForTarget } from "@/lib/templates";
 import { answeredValues } from "@/lib/values";
-import type { OutreachItem, Target, TargetKind } from "@/lib/types";
+import { useWriteTo } from "@/lib/write-to";
+import type { Target, TargetKind } from "@/lib/types";
 
 const FILTERS: { id: "all" | TargetKind; label: string }[] = [
   { id: "all", label: "All" },
@@ -55,6 +56,7 @@ function stale(targets: Target[], source: "demo" | "live" | null, at?: string | 
 export default function ScoutPage() {
   const { ws, update, isPro, openUpgrade, config, ready } = useWorkspace();
   const { celebrate, say } = usePartner();
+  const writeTo = useWriteTo();
   const [scanning, setScanning] = useState(false);
   const [scanStep, setScanStep] = useState(0);
   const [filter, setFilter] = useState<"all" | "asked" | TargetKind>("all");
@@ -315,57 +317,6 @@ export default function ScoutPage() {
   const applying = new Set((ws.applications ?? []).map((a) => a.targetId));
   const started = inCampaign.size + (ws.applications?.length ?? 0);
 
-  function addToCampaign(t: Target, el?: Element | null) {
-    if (inCampaign.has(t.id)) return;
-    const first = name(t);
-    const what = t.channel === "Warm Intro / LinkedIn" ? "a LinkedIn note" : "a first message";
-    if (people.length === 0) celebrate(<>First one in. I&apos;ve drafted {what} to {first}. It&apos;s waiting in Outreach.</>, el);
-    else say(<>Drafted {what} to {first}. It&apos;s in Outreach.</>);
-    const { subject, body } = draftForTarget(ws.intake, ws.briefing, t);
-    const now = new Date().toISOString();
-    const item: OutreachItem = {
-      id: `out-${t.id}-${Date.now().toString(36)}`,
-      targetId: t.id,
-      targetName: t.name,
-      targetOrg: t.org,
-      kind: t.kind,
-      channel: t.channel,
-      contact: t.contact,
-      subject,
-      body,
-      mode: "review",
-      approved: false,
-      status: "Draft",
-      createdAt: now,
-      updatedAt: now,
-    };
-    update((w) => ({ ...w, outreach: [...w.outreach, item] }));
-    if (config.ai) void aiRewrite(item, t);
-  }
-
-  async function aiRewrite(item: OutreachItem, t: Target) {
-    try {
-      const r = await fetch("/api/ai/draft", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ intake: ws.intake, briefing: ws.briefing, target: t }),
-      });
-      if (!r.ok) return;
-      const d = (await r.json()) as { subject?: string; body?: string };
-      if (!d.subject || !d.body) return;
-      const now = new Date().toISOString();
-      // Only replace the template if the founder hasn't started editing it.
-      update((w) => ({
-        ...w,
-        outreach: w.outreach.map((o) =>
-          o.id === item.id && o.updatedAt === item.updatedAt ? { ...o, subject: d.subject!, body: d.body!, updatedAt: now } : o,
-        ),
-      }));
-    } catch {
-      /* keep the template draft */
-    }
-  }
-
   const topNames = ranked.slice(0, 3).length;
   const headerNote = scanning
     ? null
@@ -476,6 +427,15 @@ export default function ScoutPage() {
 
       {!scanning && ranked.length > 0 && (
         <>
+          {bestToResearch(ranked).length > 0 && (
+            <div className="card mb-6 flex flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center">
+              <div>
+                <p className="font-display text-lg font-semibold">Research your best matches before you apply</p>
+                <p className="mt-1 max-w-2xl text-sm text-ink-600">Pick a funder and I&apos;ll find out who they&apos;ve funded, how they choose, how to contact them, and what to say in your application.</p>
+              </div>
+              <Link href="/workspace/scout/research" className="btn-primary shrink-0">Research my best matches{!isPro && " · Pro"}</Link>
+            </div>
+          )}
           <div className="mb-5 flex gap-2 overflow-x-auto pb-1">
             {[...FILTERS, ...(askedCount ? [{ id: "asked" as const, label: "Similar to ones you asked for" }] : [])].map((f) => {
               const n = f.id === "all" ? ranked.length : f.id === "asked" ? askedCount : ranked.filter((t) => t.kind === f.id).length;
@@ -502,7 +462,7 @@ export default function ScoutPage() {
                   locked={locked}
                   added={inCampaign.has(t.id)}
                   applying={applying.has(t.id)}
-                  onAdd={(el) => addToCampaign(t, el)}
+                  onAdd={(el) => writeTo(t, el)}
                   onMoreLike={() => moreLike({ targetId: t.id }, t.name)}
                   huntingThis={hunting === t.name}
                   watching={watched.has(t.id)}
@@ -626,9 +586,6 @@ function hostOf(url: string) {
   try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return "link"; }
 }
 
-function name(t: Target) {
-  return t.name;
-}
 
 function sizeLabel(t: Target): string {
   if (t.label === "Loan") return "Loan size";
@@ -710,6 +667,11 @@ function TargetCard({ t, index, locked, added, applying, onAdd, onUnlock, onMore
         {t.values && <SharedValues v={t.values} match={match} />}
 
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Link href={researchHref(t.id)} className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-600 hover:text-ink" title="Who they fund, how they decide, how to approach them, and what to say">
+          <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 text-mint" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M10 5.5C8.5 4 6 3.5 3 3.5v11c3 0 5.5.5 7 2 1.5-1.5 4-2 7-2v-11c-3 0-5.5.5-7 2Zm0 0v11" /></svg>
+          Research this funder
+          {!isPro && <span className="chip bg-ink-50 !py-0 text-[10px] text-ink-400">Pro</span>}
+        </Link>
         <button
           className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-600 hover:text-ink"
           onClick={onMoreLike}

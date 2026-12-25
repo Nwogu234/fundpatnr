@@ -12,6 +12,7 @@ import { buildReadiness, nextBestStep } from "@/lib/readiness";
 import { coverage } from "@/lib/proof";
 import { splitOutreach } from "@/lib/reach";
 import { useWorkspace } from "@/lib/store";
+import { EMPTY_FACTS } from "@/lib/research";
 import { useProof } from "@/lib/use-proof";
 import type { Briefing, CompanyProfile, Intake, PitchFacts, RouteStep, Workspace } from "@/lib/types";
 
@@ -40,7 +41,6 @@ const PLAN_LINES = [
   "Putting your plan in order…",
 ];
 
-const EMPTY_FACTS: PitchFacts = { problem: "", solution: "", traction: "", team: "", market: "", model: "", competition: "", whyNow: "", milestone: "", notes: "" };
 
 /** The confirmed profile fills the plan answers and the pitch questions, so nothing is asked twice. */
 function applyProfile(w: Workspace, p: CompanyProfile, founderName: string): Workspace {

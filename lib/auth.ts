@@ -36,6 +36,7 @@ export const ADMIN_LIMITS = {
   liveScoutsPerHour: 50,
   moreLikePerDay: 10,
   searchesPerDay: 300,
+  researchPerMonth: 40,
   businesses: 10,
 } as const;
 

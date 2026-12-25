@@ -585,4 +585,39 @@ create table if not exists social_leads (
 alter table workspaces add column if not exists parent_id uuid references workspaces(id) on delete cascade;
 alter table workspaces add column if not exists archived_at timestamptz;
 create index if not exists workspaces_parent_idx on workspaces (parent_id);
+
+-- ---------------------------------------------------------------------------
+-- Deep research on one funder (Pro). funder_dossiers holds sourced facts about a funder,
+-- shared by every founder matched to it. funder_research holds one founder's run and their
+-- own plan. research_starts counts runs towards the monthly number.
+-- ---------------------------------------------------------------------------
+create table if not exists funder_dossiers (
+  key           text primary key,
+  dossier       jsonb not null,
+  created_at    timestamptz not null default now()
+);
+create table if not exists funder_research (
+  workspace_id  uuid not null references workspaces(id) on delete cascade,
+  key           text not null,
+  name          text not null,
+  subject       jsonb not null,
+  status        text not null check (status in ('searching', 'reading', 'planning', 'ready', 'failed')),
+  pages         jsonb,
+  pages_read    int not null default 0,
+  searches      int not null default 0,
+  dossier       jsonb,
+  plan          jsonb,
+  reworks       int not null default 0,
+  error         text,
+  busy_until    timestamptz,
+  started_at    timestamptz not null default now(),
+  primary key (workspace_id, key)
+);
+create table if not exists research_starts (
+  id            bigserial primary key,
+  workspace_id  uuid not null references workspaces(id) on delete cascade,
+  key           text not null,
+  created_at    timestamptz not null default now()
+);
+create index if not exists research_starts_workspace on research_starts (workspace_id, created_at desc);
 `;

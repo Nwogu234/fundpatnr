@@ -20,19 +20,16 @@ const FILTERS: { id: "all" | TargetKind; label: string }[] = [
 const KIND_LABEL: Record<TargetKind, string> = { angel: "Angel investor", micro_vc: "Pre-seed fund", grant: "Grant" };
 
 const SCAN_STEPS = [
-  "Reading your profile to see exactly what your business does…",
-  "Planning searches across investors, grants, corporates and competitions…",
-  "Looking for startups like yours that raised money, and who backed them…",
-  "Searching for investors who back businesses like yours…",
+  "Working out who funds businesses like yours…",
+  "Searching for grants, prizes and local funding you could apply for…",
   "Reading the funders' own pages…",
-  "Pulling out amounts, deadlines and how to apply, with the exact words…",
-  "Saving the funders I found…",
-  "Scoring how well each one matches your business…",
+  "Checking who can apply, how much they give and the deadline…",
+  "Choosing the first funders that match your business…",
 ];
 const STEP_MS = 5000;
 
 type Allowance = { used: number; cap: number; proCap: number; plan: "free" | "pro" };
-type ScoutSummary = { niche: string | null; planned: number; done: number; searches: number; pages: number; found: number; checked: number; judged?: number; ruledOut?: number; strong?: number; more: boolean; fromDatabase?: number; limited?: boolean; allowance?: Allowance } | null;
+type ScoutSummary = { niche: string | null; planned: number; done: number; searches: number; pages: number; found: number; checked: number; judged?: number; ruledOut?: number; strong?: number; more: boolean; fromDatabase?: number; limited?: boolean; allowance?: Allowance; first?: boolean } | null;
 type ScoutResponse = { source?: "live" | "demo"; results?: Target[]; note?: string | null; error?: string; scout?: ScoutSummary };
 /** Rounds the page runs by itself while the founder is here. The rest finishes overnight. */
 const MAX_ROUNDS = 8;
@@ -70,12 +67,12 @@ export default function ScoutPage() {
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const call = useCallback(
-    async (fresh: boolean, more: boolean) => {
+    async (fresh: boolean, more: boolean, quick = false) => {
       if (!ws.briefing) return null;
       const r = await fetch("/api/scout", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ workspaceId: ws.id, intake: ws.intake, primary: ws.briefing.primary, secondary: ws.briefing.secondary, fresh, more }),
+        body: JSON.stringify({ workspaceId: ws.id, intake: ws.intake, primary: ws.briefing.primary, secondary: ws.briefing.secondary, fresh, more, quick }),
       });
       return { status: r.status, data: (await r.json().catch(() => ({}))) as ScoutResponse };
     },
@@ -121,13 +118,16 @@ export default function ScoutPage() {
   const scout = useCallback(
     async (fresh: boolean) => {
       if (!ws.briefing) return;
-      setScanning(true);
+      // Nothing real to show yet: get the first few finds up fast, then load the rest as they come.
+      // Otherwise keep the current list on screen while the search runs.
+      const quick = !ws.targets.some((t) => !t.illustrative);
+      if (quick) setScanning(true); else setDigging(true);
       setScanStep(0);
       setNote(null);
       const timer = setInterval(() => setScanStep((s) => Math.min(s + 1, SCAN_STEPS.length - 1)), STEP_MS);
       let next: ScoutSummary = null;
       try {
-        const res = await call(fresh, false);
+        const res = await call(fresh, false, quick);
         if (!res || !Array.isArray(res.data.results)) {
           // Keep the current list; explain what happened in the partner's voice.
           setNote(res?.data.error ?? "Scouting failed. Try again in a moment.");
@@ -141,10 +141,11 @@ export default function ScoutPage() {
       } finally {
         clearInterval(timer);
         setScanning(false);
+        if (!next?.more) setDigging(false);
       }
       if (next?.more) void dig(next);
     },
-    [ws.briefing, call, apply, dig, say],
+    [ws.briefing, ws.targets, call, apply, dig, say],
   );
 
   const loadHunts = useCallback(async () => {
@@ -351,7 +352,7 @@ export default function ScoutPage() {
           </>
         }
       >
-        Each one has a match score, up to 100%. It looks at how far along your business is, your industry, how much funding you need, and whether they are open now. The card says why they match.
+        Grants, prizes, loans and investors for any kind of business. Each one has a match score, up to 100%. It looks at how far along your business is, what it does, how much funding you need, and whether they are open now. The card says why they match.
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {ws.scoutSource === "live" && ranked.length > 0 && <ModeBadge live liveLabel="Real funders, with sources" />}
           {ws.scoutedAt && ws.scoutSource === "live" && <span className="text-xs text-ink-400">Updated {new Date(ws.scoutedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</span>}
@@ -372,7 +373,17 @@ export default function ScoutPage() {
         </div>
       )}
       {!scanning && summary?.limited && <LimitCard a={summary.allowance} isPro={isPro} onUpgrade={() => openUpgrade(limitText(summary.allowance))} />}
-      {!scanning && summary && (summary.searches > 0 || !!summary.fromDatabase) && <ScaleBar s={summary} digging={digging} isPro={isPro} onUpgrade={() => openUpgrade(limitText(summary.allowance))} />}
+      {!scanning && digging && summary?.first && (
+        <div className="card mb-6 overflow-hidden" role="status">
+          <div className="relative h-1 overflow-hidden bg-ink-100"><div className="scan-bar absolute inset-y-0 w-1/3 bg-mint" /></div>
+          <p className="p-5 text-sm text-ink-600">
+            {ranked.length
+              ? <><strong className="font-medium text-ink">{ranked.length === 1 ? "Here is the first funder I found." : `Here are the first ${ranked.length} funders I found.`}</strong> I&apos;m still searching, and new ones appear here as I find them. You can close this page, and I&apos;ll finish the search tonight.</>
+              : <><strong className="font-medium text-ink">I haven&apos;t found a good match yet, so I&apos;m searching more places.</strong> This usually takes a minute or two, and matches appear here as I find them. You can close this page, and I&apos;ll finish the search tonight.</>}
+          </p>
+        </div>
+      )}
+      {!scanning && summary && !summary.first && (summary.searches > 0 || !!summary.fromDatabase) && <ScaleBar s={summary} digging={digging} isPro={isPro} onUpgrade={() => openUpgrade(limitText(summary.allowance))} />}
       {note && <div className="mb-6 rounded-xl bg-ink-50 px-4 py-3 text-sm text-ink-600">{note}</div>}
       {!scanning && ws.scoutSource === "live" && (
         <MoreLikePanel
@@ -387,7 +398,7 @@ export default function ScoutPage() {
         />
       )}
 
-      {!scanning && ranked.length === 0 && ws.scoutSource === "live" && (
+      {!scanning && !digging && ranked.length === 0 && ws.scoutSource === "live" && (
         <div className="card mb-8 p-6">
           <p className="font-display text-lg font-semibold">No funding matches found yet</p>
           <p className="mt-2 max-w-xl text-sm text-ink-600">
@@ -453,12 +464,13 @@ export default function ScoutPage() {
                 />
               );
             })}
+            {digging && filter === "all" && Array.from({ length: 3 }, (_, i) => <LoadingCard key={`loading-${i}`} />)}
           </div>
 
           {!isPro && ranked.length > FREE_MATCH_LIMIT && (
             <div className="card mt-8 flex flex-col items-start justify-between gap-4 bg-ink p-6 text-white sm:flex-row sm:items-center">
               <div>
-                <p className="font-display text-xl font-semibold">{ranked.length - FREE_MATCH_LIMIT} more funders match your business</p>
+                <p className="font-display text-xl font-semibold">{ranked.length - FREE_MATCH_LIMIT === 1 ? "1 more funder matches your business" : `${ranked.length - FREE_MATCH_LIMIT} more funders match your business`}</p>
                 <p className="mt-1 text-sm text-ink-200">Free shows your top {FREE_MATCH_LIMIT}. Pro shows every angel, fund and grant that matched.</p>
               </div>
               <button className="btn bg-white text-ink hover:bg-ink-50" onClick={() => openUpgrade(`See all ${ranked.length} matches.`)}>See the full list</button>
@@ -470,6 +482,19 @@ export default function ScoutPage() {
           </p>
         </>
       )}
+    </div>
+  );
+}
+
+/** Holds a place in the list for a match that is still being found. */
+function LoadingCard() {
+  return (
+    <div className="card animate-pulse p-6" aria-hidden>
+      <div className="h-3 w-24 rounded bg-ink-100" />
+      <div className="mt-4 h-5 w-3/4 rounded bg-ink-100" />
+      <div className="mt-6 h-3 w-full rounded bg-ink-50" />
+      <div className="mt-2 h-3 w-5/6 rounded bg-ink-50" />
+      <div className="mt-8 h-9 w-full rounded-xl bg-ink-50" />
     </div>
   );
 }

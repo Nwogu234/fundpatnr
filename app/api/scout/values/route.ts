@@ -7,6 +7,7 @@ import { judgeAndRank } from "@/lib/funding/judge";
 import { loadScout, profileKey, stateOf } from "@/lib/funding/live-scout";
 import { applyValues, checkValues } from "@/lib/funding/values";
 import { rankTargets } from "@/lib/matching";
+import { cleanPrefs, orderForPrefs } from "@/lib/prefs";
 import { answeredValues, cleanValues } from "@/lib/values";
 import type { BucketId, Intake } from "@/lib/types";
 
@@ -20,7 +21,7 @@ export const maxDuration = 120;
  * Claude has already judged, so it runs after a search has finished.
  */
 export async function POST(req: NextRequest) {
-  const body = (await req.json().catch(() => null)) as { intake?: Intake; primary?: BucketId; secondary?: BucketId; values?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { intake?: Intake; primary?: BucketId; secondary?: BucketId; values?: unknown; slow?: boolean } | null;
   if (!body?.intake) return NextResponse.json({ error: "Missing intake" }, { status: 400 });
   const access = await requireWorkspace();
   if (access.mode === "denied") return access.res;
@@ -38,9 +39,9 @@ export async function POST(req: NextRequest) {
     const { results } = await judgeAndRank(db, {
       workspaceId, profileKey: profileKey(intake), intake, niche: st?.niche ?? null, story: "", allowAi: false, timeoutMs: 0,
     }, ranked);
-    const out = await checkValues(db, { workspaceId, intake, values }, results, 95_000);
+    const out = await checkValues(db, { workspaceId, intake, values }, orderForPrefs(results, cleanPrefs(intake.prefs)), 95_000);
     if (out.comparedNow) await logAi(access, "values", true);
-    return NextResponse.json({ results: forPlan(access, applyValues(results, out.checks).slice(0, 60)), compared: out.checks.size, waiting: out.waiting });
+    return NextResponse.json({ results: forPlan(access, orderForPrefs(applyValues(results, out.checks), cleanPrefs(intake.prefs), !!body.slow).slice(0, 60)), compared: out.checks.size, waiting: out.waiting });
   } catch (e) {
     console.error("values matching failed", e);
     return NextResponse.json({ error: "I couldn't compare your answers with your matches just now. Your list hasn't changed." }, { status: 503 });

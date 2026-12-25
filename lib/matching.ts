@@ -1,4 +1,5 @@
 import { detectSectors, formatGBP } from "./briefing";
+import { isLiked } from "./prefs";
 
 import type { BucketId, Intake, Target } from "./types";
 
@@ -9,6 +10,9 @@ const KIND_FOR_BUCKET: Record<BucketId, Target["kind"][]> = {
   grants: ["grant"],
   micro_vc: ["micro_vc"],
   revenue_first: ["micro_vc"],
+  // Neither has a kind of its own: the founder's preference (below) lifts them.
+  accelerators: [],
+  loans: [],
 };
 
 /**
@@ -67,6 +71,8 @@ export function scoreTarget(t: Target, intake: Intake, primary?: BucketId, secon
   if (primary && KIND_FOR_BUCKET[primary].includes(t.kind)) score += 10;
   else if (secondary && KIND_FOR_BUCKET[secondary].includes(t.kind)) score += 5;
   if (primary === "revenue_first" && t.id === "vc-05") score += 10;
+
+  if (isLiked(t, intake.prefs)) score += 10;
 
   const match = Math.max(35, Math.min(97, Math.round(score)));
   return { ...t, match, fitNotes: notes.slice(0, 3) };

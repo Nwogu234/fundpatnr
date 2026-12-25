@@ -4,7 +4,8 @@
  * stays in lib/matching.ts so real and demo targets rank the same way.
  */
 import type { Queryable } from "./db";
-import type { Channel, Intake, Target, TargetKind } from "../types";
+import { cleanPrefs } from "../prefs";
+import type { Channel, FundingType, Intake, Target, TargetKind } from "../types";
 
 /** Country words a founder might type, to ISO codes. Regions they belong to follow. */
 const COUNTRIES: [RegExp, string, string[]][] = [
@@ -171,6 +172,11 @@ function toTarget(r: Row): Target {
   };
 }
 
+/** How each kind of money a founder can ask for is filed. Loans and money from customers have no category of their own. */
+const CATEGORIES_OF: Partial<Record<FundingType, string[]>> = {
+  accelerator: ["accelerator"], grant: ["grant", "prize", "public_finance"], angel: ["angel", "angel_network"], fund: ["vc", "corporate"], loan: ["alternative", "public_finance"],
+};
+
 const DEALS_SQL = (fid: string) => `(select json_agg(json_build_object('company', d.company_name, 'round', d.round, 'on', d.announced_on::text, 'what', d.sector, 'url', s.url))
    from (select * from deals where funder_id = ${fid} order by announced_on desc nulls last, created_at desc limit 3) d
    left join sources s on s.id = d.source_id)`;
@@ -179,7 +185,7 @@ const DEALS_SQL = (fid: string) => `(select json_agg(json_build_object('company'
  * Up to 300 open programmes and active funders that accept founders from these places
  * (or that need a move the founder said they'd make),
  * plus everything the founder's own search found, with why each fits them. Found-for-you
- * records come first.
+ * records come first, then the kinds of money the founder asked for.
  */
 export async function loadCandidates(q: Queryable, intake: Intake, workspaceId?: string): Promise<Target[]> {
   const places = placesFor(intake);
@@ -215,9 +221,9 @@ export async function loadCandidates(q: Queryable, intake: Intake, workspaceId?:
                   and (cardinality(f.invests_in) = 0 or f.invests_in && $1::text[])))
      ) x
      left join hits h on h.entity_type = x.type and h.entity_id = x.id
-     order by (h.entity_id is not null) desc, x.trust_score desc, x.last_verified_at desc nulls last
+     order by (h.entity_id is not null) desc, (x.category = any($4::text[])) desc, x.trust_score desc, x.last_verified_at desc nulls last
      limit 300`,
-    [places, workspaceId ?? null, moveCodesFor(intake)],
+    [places, workspaceId ?? null, moveCodesFor(intake), cleanPrefs(intake.prefs).likes.flatMap((l) => CATEGORIES_OF[l] ?? [])],
   );
   return rows.map(toTarget);
 }

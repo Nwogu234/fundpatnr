@@ -2,7 +2,6 @@ import { NextResponse, type NextRequest } from "next/server";
 import { aiBriefing } from "@/lib/ai";
 import { aiGate, logAi } from "@/lib/ai-gate";
 import { requireWorkspace } from "@/lib/auth";
-import { buildBriefing } from "@/lib/briefing";
 import type { CompanyProfile, Intake } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -31,8 +30,8 @@ export async function POST(req: NextRequest) {
         .join("\n")
         .slice(0, 3000)
     : "";
-  const briefing = await aiBriefing(intake, buildBriefing(intake), notes);
-  await logAi(access, "briefing", !!briefing);
-  if (!briefing) return NextResponse.json({ ai: false, error: "Claude couldn't write the plan this time." }, { status: 502 });
-  return NextResponse.json({ ai: true, briefing });
+  const out = await aiBriefing(intake, notes);
+  await logAi(access, "briefing", !!out);
+  if (!out) return NextResponse.json({ ai: false, error: "Claude couldn't write the plan this time." }, { status: 502 });
+  return NextResponse.json({ ai: true, ...out });
 }

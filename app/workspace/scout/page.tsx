@@ -6,21 +6,31 @@ import { CountUp } from "@/components/motion";
 import { Thinking, usePartner } from "@/components/partner";
 import { EmptyState, Loading, LockIcon, ModeBadge, PageHeader } from "@/components/ui";
 import { SharedValues, ValuesCard } from "@/components/values";
+import { RouteCheckCard } from "@/components/preferences";
 import { SpeakInput } from "@/components/SpeakField";
 import { formatGBP } from "@/lib/briefing";
 import { FREE_MATCH_LIMIT, useWorkspace } from "@/lib/store";
 import { bestToResearch, researchHref } from "@/lib/research";
 import { isApplication, reachOf, splitOutreach } from "@/lib/reach";
+import { checkRoute, cleanPrefs, hasPrefs, isLiked, listTypes, typeOf } from "@/lib/prefs";
 import { answeredValues } from "@/lib/values";
 import { useWriteTo } from "@/lib/write-to";
 import type { Target, TargetKind } from "@/lib/types";
 
-const FILTERS: { id: "all" | TargetKind; label: string }[] = [
+type Filter = "all" | "asked" | "accelerator" | TargetKind;
+const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "All" },
+  { id: "accelerator", label: "Accelerators" },
   { id: "angel", label: "Angels" },
   { id: "micro_vc", label: "Pre-seed funds" },
   { id: "grant", label: "Grants" },
 ];
+
+/** Accelerators are stored with the funds, but founders look for them by name. */
+const inFilter = (t: Target, f: Filter) => {
+  const accelerator = typeOf(t) === "accelerator";
+  return f === "all" || (f === "asked" ? !!askedFor(t) : f === "accelerator" ? accelerator : t.kind === f && !accelerator);
+};
 
 const KIND_LABEL: Record<TargetKind, string> = { angel: "Angel investor", micro_vc: "Pre-seed fund", grant: "Grant" };
 
@@ -59,7 +69,7 @@ export default function ScoutPage() {
   const writeTo = useWriteTo();
   const [scanning, setScanning] = useState(false);
   const [scanStep, setScanStep] = useState(0);
-  const [filter, setFilter] = useState<"all" | "asked" | TargetKind>("all");
+  const [filter, setFilter] = useState<Filter>("all");
   const [hunts, setHunts] = useState<HuntState[]>([]);
   const [huntsLeft, setHuntsLeft] = useState(1);
   const [hunting, setHunting] = useState<string | null>(null);
@@ -72,17 +82,19 @@ export default function ScoutPage() {
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
+  /** The kind of funding they asked for is slow or saying no, so the list should include something to try alongside it. */
+  const slow = checkRoute(ws)?.status;
   const call = useCallback(
     async (fresh: boolean, more: boolean, quick = false) => {
       if (!ws.briefing) return null;
       const r = await fetch("/api/scout", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ workspaceId: ws.id, intake: ws.intake, primary: ws.briefing.primary, secondary: ws.briefing.secondary, values: ws.founderValues, fresh, more, quick }),
+        body: JSON.stringify({ workspaceId: ws.id, intake: ws.intake, primary: ws.briefing.primary, secondary: ws.briefing.secondary, values: ws.founderValues, fresh, more, quick, slow: !!slow }),
       });
       return { status: r.status, data: (await r.json().catch(() => ({}))) as ScoutResponse };
     },
-    [ws.briefing, ws.id, ws.intake, ws.founderValues],
+    [ws.briefing, ws.id, ws.intake, ws.founderValues, slow],
   );
 
   const apply = useCallback(
@@ -262,7 +274,7 @@ export default function ScoutPage() {
           const r = await fetch("/api/scout/values", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ intake, primary: briefing.primary, secondary: briefing.secondary, values: founderValues }),
+            body: JSON.stringify({ intake, primary: briefing.primary, secondary: briefing.secondary, values: founderValues, slow: !!slow }),
           });
           const d = (await r.json().catch(() => ({}))) as { results?: Target[]; waiting?: number; error?: string };
           if (!alive.current) return;
@@ -278,7 +290,7 @@ export default function ScoutPage() {
         if (alive.current) setComparing(false);
       }
     })();
-  }, [ready, config.accounts, config.ai, briefing, founderValues, scoutedAt, intake, scanning, digging, hunting, comparing, update]);
+  }, [ready, config.accounts, config.ai, briefing, founderValues, scoutedAt, intake, scanning, digging, hunting, comparing, slow, update]);
 
   // Changing where they'd move changes what fits: search again with the new answer.
   const moveSeen = useRef<string | undefined>(undefined);
@@ -310,7 +322,8 @@ export default function ScoutPage() {
   // Sample profiles from before live search are never shown.
   const ranked = ws.targets.filter((t) => !t.illustrative);
   const askedCount = ranked.filter((t) => askedFor(t)).length;
-  const visible = filter === "all" ? ranked : filter === "asked" ? ranked.filter((t) => askedFor(t)) : ranked.filter((t) => t.kind === filter);
+  const visible = ranked.filter((t) => inFilter(t, filter));
+  const prefs = cleanPrefs(intake.prefs);
   const unlockedIds = new Set(ranked.slice(0, FREE_MATCH_LIMIT).map((t) => t.id));
   const people = splitOutreach(ws).people;
   const inCampaign = new Set(people.map((o) => o.targetId));
@@ -323,7 +336,7 @@ export default function ScoutPage() {
     : ranked.length === 0
       ? null
       : started === 0
-        ? <>I found {ranked.length} funder{ranked.length === 1 ? "" : "s"} that match{ranked.length === 1 ? "es" : ""} your business. Start with the one{topNames === 1 ? "" : "s"} at the top, which match best. For an investor, tap <strong className="font-medium text-ink">Write to them</strong> and I&apos;ll write the first message. For a grant, tap <strong className="font-medium text-ink">Apply with me</strong> and I&apos;ll write the answers on the form.</>
+        ? <>I found {ranked.length} funder{ranked.length === 1 ? "" : "s"} that match{ranked.length === 1 ? "es" : ""} your business. Start with the one{topNames === 1 ? "" : "s"} at the top{hasPrefs(intake.prefs) ? "" : ", which match best"}. For an investor, tap <strong className="font-medium text-ink">Write to them</strong> and I&apos;ll write the first message. For a grant, tap <strong className="font-medium text-ink">Apply with me</strong> and I&apos;ll write the answers on the form.</>
         : <>You&apos;ve started {started} message{started === 1 ? "" : "s"} or application{started === 1 ? "" : "s"} so far. Aim to contact five to ten funders.</>;
 
   return (
@@ -359,6 +372,16 @@ export default function ScoutPage() {
           onChange={(moveTo) => update((w) => ({ ...w, intake: { ...w.intake, moveTo } }))}
         />
       )}
+
+      {!scanning && (
+        <p className="mb-6 text-sm text-ink-600">
+          {hasPrefs(prefs)
+            ? [prefs.likes.length && `You asked for ${listTypes(prefs.likes)}, so the ones that match your business come first.`, prefs.avoids.length && `You'd rather avoid ${listTypes(prefs.avoids)}, so ${prefs.avoids.length > 1 ? "those are" : "that is"} at the end of the list.`].filter(Boolean).join(" ")
+            : "Showing every kind of funding, best match first."}{" "}
+          <Link href="/workspace/plan" className="font-medium text-mint-700 underline-offset-2 hover:underline">{hasPrefs(prefs) ? "Change" : "Choose the kinds you'd like"}</Link>
+        </p>
+      )}
+      {!scanning && !digging && <RouteCheckCard className="mb-6" />}
 
       {!scanning && config.accounts && config.ai && (
         <ValuesCard business={intake.companyName} value={founderValues} busy={comparing} note={valuesNote} onChange={(v) => update((w) => ({ ...w, founderValues: v }))} />
@@ -438,7 +461,8 @@ export default function ScoutPage() {
           )}
           <div className="mb-5 flex gap-2 overflow-x-auto pb-1">
             {[...FILTERS, ...(askedCount ? [{ id: "asked" as const, label: "Similar to ones you asked for" }] : [])].map((f) => {
-              const n = f.id === "all" ? ranked.length : f.id === "asked" ? askedCount : ranked.filter((t) => t.kind === f.id).length;
+              const n = ranked.filter((t) => inFilter(t, f.id)).length;
+              if (!n && f.id === "accelerator") return null;
               return (
                 <button
                   key={f.id}
@@ -467,6 +491,7 @@ export default function ScoutPage() {
                   huntingThis={hunting === t.name}
                   watching={watched.has(t.id)}
                   onAlert={t.id.startsWith("programme-") ? () => toggleAlert(t) : undefined}
+                  liked={isLiked(t, prefs)}
                   isPro={isPro}
                   onUnlock={() => openUpgrade(`You're seeing your top ${FREE_MATCH_LIMIT} matches. Upgrade to see all ${ranked.length}.`)}
                 />
@@ -596,7 +621,7 @@ function sizeLabel(t: Target): string {
 
 const REACH_LABEL = { email: "By email", linkedin: "On LinkedIn", website: "Through their website", none: "No contact listed" } as const;
 
-function TargetCard({ t, index, locked, added, applying, onAdd, onUnlock, onMoreLike, huntingThis, isPro, watching, onAlert }: { t: Target; index: number; locked: boolean; added: boolean; applying: boolean; onAdd: (el: Element) => void; onUnlock: () => void; onMoreLike: () => void; huntingThis: boolean; isPro: boolean; watching: boolean; onAlert?: () => void }) {
+function TargetCard({ t, liked, index, locked, added, applying, onAdd, onUnlock, onMoreLike, huntingThis, isPro, watching, onAlert }: { t: Target; liked: boolean; index: number; locked: boolean; added: boolean; applying: boolean; onAdd: (el: Element) => void; onUnlock: () => void; onMoreLike: () => void; huntingThis: boolean; isPro: boolean; watching: boolean; onAlert?: () => void }) {
   const match = t.match ?? 0;
   const form = isApplication(t);
   const tone = match >= 80 ? "text-mint-700 bg-mint-50" : match >= 65 ? "text-ink bg-ink-50" : "text-ink-600 bg-ink-50";
@@ -608,6 +633,7 @@ function TargetCard({ t, index, locked, added, applying, onAdd, onUnlock, onMore
             <p className="text-xs font-medium text-ink-400">{t.label ?? KIND_LABEL[t.kind]}</p>
             <h3 className="mt-1 font-display text-lg font-semibold leading-snug">{t.name}</h3>
             <p className="text-sm text-ink-400">{t.org}</p>
+            {(liked || t.backup) && <p className="chip mt-2 bg-mint-50 text-mint-700">{liked ? "A kind you asked for" : "Worth applying for as well"}</p>}
           </div>
           <div className={`shrink-0 rounded-xl px-2.5 py-1.5 text-center ${tone}`}>
             <div className="font-display text-xl font-semibold leading-none">{locked ? match : <CountUp to={match} start duration={900} />}%</div>

@@ -492,6 +492,8 @@ create table if not exists funder_values (
   pages         text[] not null default '{}',
   read_at       timestamptz not null default now()
 );
+-- Which version of the reading instructions wrote a row, so better instructions read the pages again.
+alter table funder_values add column if not exists version int not null default 1;
 -- Claude's comparison of one founder's values with one funder's, so each pair is compared once.
 create table if not exists value_checks (
   workspace_id  uuid not null references workspaces(id) on delete cascade,

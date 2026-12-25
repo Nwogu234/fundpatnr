@@ -252,6 +252,17 @@ export interface Workspace {
   updatedAt: string;
 }
 
+/** One business on the founder's account, as the switcher shows it. */
+export interface BusinessSummary {
+  id: string;
+  /** Empty until the founder has named it. */
+  name: string;
+  logoUrl: string;
+  color?: string;
+  /** The first business on the account. It holds the plan, so it can't be removed. */
+  main: boolean;
+}
+
 export interface AppConfig {
   scoutLive: boolean;
   outreachLive: boolean;

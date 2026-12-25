@@ -16,6 +16,7 @@
 import { z } from "zod";
 import { ask } from "../ai";
 import type { Intake } from "../types";
+import { ACCOUNT_BUSINESSES, allowanceKeyFor } from "../businesses";
 import type { Queryable } from "./db";
 import { takeProviderCall } from "./db";
 import { harvestPage } from "./harvest";
@@ -61,7 +62,7 @@ export async function listHunts(q: Queryable, workspaceId: string): Promise<Hunt
 /** How many "more like this" searches the founder has started today. */
 export async function huntsToday(q: Queryable, workspaceId: string): Promise<number> {
   const { rows } = await q.query<{ n: number }>(
-    `select count(*)::int as n from more_like_hunts where workspace_id = $1 and created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'`,
+    `select count(*)::int as n from more_like_hunts where workspace_id in ${ACCOUNT_BUSINESSES} and created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'`,
     [workspaceId],
   );
   return rows[0]?.n ?? 0;
@@ -193,13 +194,14 @@ export async function runHuntRound(q: Queryable, workspaceId: string, huntId: nu
   const asks = row.plan.slice(row.from_index, row.from_index + SEARCHES_PER_ROUND);
   if (!asks.length) return { ran: 0, pages: 0, linked: 0 };
 
+  const allowanceKey = await allowanceKeyFor(q, workspaceId);
   let ran = 0;
   let founderLimit = false;
   let outOfAllowance = false;
   const results = await withTimeout(
     Promise.all(asks.map(async (a) => {
       const cached = await q.query(`select 1 from search_cache where query = $1 and created_at > now() - make_interval(days => $2)`, [searchKey(a.query), CACHE_DAYS]);
-      if (!cached.rows.length && !(await takeProviderCall(q, `founder:${workspaceId}`, dailyCap))) { founderLimit = true; return { a, hits: [] as SearchHit[] }; }
+      if (!cached.rows.length && !(await takeProviderCall(q, allowanceKey, dailyCap))) { founderLimit = true; return { a, hits: [] as SearchHit[] }; }
       const r = await cachedSearch(q, a).catch((e) => ({ hits: [] as SearchHit[], error: (e as Error).message }));
       if (r.hits.length) ran++;
       else if ("error" in r && r.error) outOfAllowance = true;
@@ -252,6 +254,7 @@ export async function takeLeftoverHunts(q: Queryable): Promise<{ workspaceId: st
     `with old as (
        select id, workspace_id, seed_name, plan, next_index from more_like_hunts
         where next_index < jsonb_array_length(plan) and updated_at < now() - interval '20 minutes'
+          and workspace_id not in (select id from workspaces where archived_at is not null)
         limit 20 for update)
      update more_like_hunts h set next_index = jsonb_array_length(h.plan), updated_at = now()
        from old where h.id = old.id

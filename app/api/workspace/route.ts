@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requireWorkspace } from "@/lib/auth";
+import { APPLY_LIMITS } from "@/lib/apply";
+import { businessLimit, requireWorkspace } from "@/lib/auth";
+import { listBusinesses } from "@/lib/businesses";
 import { loadOutreach, syncOutreach, validItems } from "@/lib/outreach-db";
 import type { Workspace } from "@/lib/types";
 
@@ -7,25 +9,39 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * Returns the signed-in founder's workspace. The id comes from their session,
- * never from the query string. Outreach is read from the outreach_items table.
+ * Returns the business the signed-in founder has open (their first one if it can't be opened),
+ * and the list of businesses on their account. Outreach is read from the outreach_items table.
  */
 export async function GET() {
-  const access = await requireWorkspace();
+  const access = await requireWorkspace({ orFirst: true });
   if (access.mode === "demo") return NextResponse.json({ workspace: null, demo: true });
   if (access.mode === "denied") return access.res;
-  const { db, workspaceId, email, plan } = access;
+  const { db, workspaceId, accountId, email, plan } = access;
 
   try {
     const { rows } = await db.query<{ data: Partial<Workspace>; updated_at: Date }>(`select data, updated_at from workspaces where id = $1`, [workspaceId]);
     const stored = rows[0]?.data ?? {};
-    const outreach = await loadOutreach(db, workspaceId);
+    const [outreach, { businesses, removed }, elsewhere] = await Promise.all([
+      loadOutreach(db, workspaceId),
+      listBusinesses(db, accountId),
+      // Applications share one allowance, so this page also needs the ones started for other businesses.
+      db.query<{ n: number }>(
+        `select count(*)::int as n from applications_used
+          where workspace_id <> $1 and workspace_id in (select id from workspaces where id = $2 or parent_id = $2)
+            and ($3::boolean or created_at >= now() - interval '30 days')`,
+        [workspaceId, accountId, APPLY_LIMITS[plan].window === "ever"],
+      ),
+    ]);
     const fresh = Object.keys(stored).length === 0;
     return NextResponse.json({
       email,
       fresh,
       id: workspaceId,
       plan,
+      businesses,
+      removedBusinesses: removed,
+      businessLimit: businessLimit(access),
+      applicationsElsewhere: elsewhere.rows[0]?.n ?? 0,
       workspace: fresh
         ? null
         : { ...stored, id: workspaceId, plan, outreach, updatedAt: stored.updatedAt ?? rows[0].updated_at.toISOString() },
@@ -39,11 +55,16 @@ export async function POST(req: NextRequest) {
   const access = await requireWorkspace();
   if (access.mode === "demo") return NextResponse.json({ ok: true, demo: true });
   if (access.mode === "denied") return access.res;
-  const { db, workspaceId } = access;
+  const { db, workspaceId, accountId } = access;
 
   const { workspace } = (await req.json().catch(() => ({}))) as { workspace?: Workspace };
   if (!workspace || typeof workspace !== "object") return NextResponse.json({ error: "Invalid workspace" }, { status: 400 });
   if (JSON.stringify(workspace).length > 500_000) return NextResponse.json({ error: "Workspace too large" }, { status: 413 });
+  // Never let one business be saved over another, whatever state the page got into.
+  if (typeof workspace.id === "string" && workspace.id !== workspaceId) {
+    const { rows } = await db.query(`select 1 from workspaces where id::text = $1 and (id = $2 or parent_id = $2)`, [workspace.id, accountId]);
+    if (rows.length) return NextResponse.json({ error: "This page belongs to another of your businesses. Reload it." }, { status: 409 });
+  }
   const items = validItems(workspace.outreach ?? []);
   if (!items) return NextResponse.json({ error: "Invalid outreach items" }, { status: 400 });
 

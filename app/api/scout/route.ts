@@ -4,6 +4,7 @@ import { rankTargets, scoreTarget } from "@/lib/matching";
 import { aiMatchReasons } from "@/lib/ai";
 import { aiGate, logAi } from "@/lib/ai-gate";
 import { ADMIN_LIMITS, requireWorkspace, searchCap, type WorkspaceAccess } from "@/lib/auth";
+import { ACCOUNT_BUSINESSES } from "@/lib/businesses";
 import { FREE_MATCH_LIMIT } from "@/lib/limits";
 import { db, env, postJSON } from "@/lib/server";
 import { loadCandidates } from "@/lib/funding/candidates";
@@ -88,7 +89,7 @@ export async function POST(req: NextRequest) {
     const limit = access.admin ? ADMIN_LIMITS.liveScoutsPerHour : SCOUT_LIMITS[access.plan];
     const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
     const { rows } = await access.db.query<{ n: number }>(
-      `select count(*)::int as n from scout_runs where workspace_id = $1 and source = 'live' and created_at >= now() - interval '60 minutes'`,
+      `select count(*)::int as n from scout_runs where workspace_id in ${ACCOUNT_BUSINESSES} and source = 'live' and created_at >= now() - interval '60 minutes'`,
       [workspaceId],
     );
     const count = rows[0]?.n ?? 0;

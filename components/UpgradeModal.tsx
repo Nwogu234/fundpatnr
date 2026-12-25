@@ -3,10 +3,12 @@
 import { useEffect, useState } from "react";
 import { PartnerMark, usePartner } from "@/components/partner";
 import { PRO_APPLICATIONS_A_MONTH } from "@/lib/apply";
+import { BUSINESS_LIMITS } from "@/lib/limits";
 import { useWorkspace } from "@/lib/store";
 
 const PRO_FEATURES = [
   "Every matched angel, fund and grant, not just your top 3",
+  `Up to ${BUSINESS_LIMITS.pro} businesses on one account, each with its own plan, matches, pitch pack and outreach`,
   "Find more like any grant or programme you love: a search just for that kind, once a day",
   `Apply with me on up to ${PRO_APPLICATIONS_A_MONTH} grants a month: each answer drafted, a checklist and your pitch video script`,
   "Alerts on the funding you're aiming for: an email when it opens, and before it closes",

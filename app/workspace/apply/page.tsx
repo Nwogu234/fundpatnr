@@ -45,13 +45,14 @@ const isApplyable = (t: Target) => t.kind === "grant" || t.channel === "Applicat
 const TASK_ICON: Record<TaskKind, string> = { document: "📄", video: "🎥", eligibility: "✔︎", deadline: "📅", account: "🔑", other: "•" };
 
 export default function ApplyPage() {
-  const { ws, update, ready, isPro, openUpgrade } = useWorkspace();
+  const { ws, update, ready, isPro, openUpgrade, applicationsElsewhere } = useWorkspace();
   const { say } = usePartner();
   const [openId, setOpenId] = useState<string | null>(null);
   const handled = useRef(false);
   const apps = ws.applications ?? [];
 
-  const used = countedApplications(apps, isPro ? "pro" : "free");
+  // One allowance for the whole account, so applications for their other businesses count too.
+  const used = countedApplications(apps, isPro ? "pro" : "free") + applicationsElsewhere;
   const canStartAnother = used < (isPro ? PRO_APPLICATIONS_A_MONTH : FREE_APPLICATION_LIMIT);
 
   const start = (init: Partial<Application>) => {
@@ -102,7 +103,7 @@ export default function ApplyPage() {
         title="Grant applications, drafted for you"
         note={<>Pick a grant, give me its questions, and I&apos;ll draft every answer from your profile. I&apos;ll tell you what&apos;s missing and how to get it, and list what to have ready. You paste the answers into the real form and press submit: funders want it from you, signed in as you.</>}
       />
-      <StartCard targets={ws.targets.filter(isApplyable)} apps={apps} onStart={start} locked={!canStartAnother} isPro={isPro} used={used} />
+      <StartCard targets={ws.targets.filter(isApplyable)} apps={apps} onStart={start} locked={!canStartAnother} isPro={isPro} used={used} elsewhere={applicationsElsewhere} />
 
       {apps.length > 0 && (
         <div className="mt-8 space-y-3">
@@ -144,7 +145,7 @@ function fromTarget(t: Target): Partial<Application> {
   };
 }
 
-function StartCard({ targets, apps, onStart, locked, isPro, used }: { targets: Target[]; apps: Application[]; onStart: (a: Partial<Application>) => void; locked: boolean; isPro: boolean; used: number }) {
+function StartCard({ targets, apps, onStart, locked, isPro, used, elsewhere }: { targets: Target[]; apps: Application[]; onStart: (a: Partial<Application>) => void; locked: boolean; isPro: boolean; used: number; elsewhere: number }) {
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const fresh = targets.filter((t) => !apps.some((a) => a.targetId === t.id));
@@ -153,7 +154,7 @@ function StartCard({ targets, apps, onStart, locked, isPro, used }: { targets: T
       <h2 className="font-display text-xl font-semibold">Start an application</h2>
       <p className="mt-1 text-sm text-ink-400">
         {isPro
-          ? `Pro covers ${PRO_APPLICATIONS_A_MONTH} new applications every 30 days. You've started ${used}.`
+          ? `Pro covers ${PRO_APPLICATIONS_A_MONTH} new applications every 30 days. You've started ${used}${elsewhere ? `, ${elsewhere} of them for your other businesses` : ""}.`
           : `Free covers ${FREE_APPLICATION_LIMIT} application, start to finish. Pro: up to ${PRO_APPLICATIONS_A_MONTH} a month.`}
       </p>
       {fresh.length > 0 && (

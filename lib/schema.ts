@@ -5,7 +5,7 @@ export const SCHEMA_SQL = `-- FundPatnr schema for plain Postgres (Neon or any P
 -- The app applies this automatically on first use (see lib/schema.ts, which
 -- holds the same SQL). Every statement is idempotent, so it is safe to re-run.
 -- Access control lives in the API routes: each route checks the Auth.js session
--- and only touches the workspace whose user_id matches the signed-in user.
+-- and only touches workspaces on the signed-in user's own account.
 
 -- Auth.js tables (the shape @auth/pg-adapter expects).
 create table if not exists users (
@@ -45,7 +45,7 @@ create table if not exists verification_token (
   primary key (identifier, token)
 );
 
--- One workspace per signed-in founder.
+-- One workspace per business. The founder's first has user_id; see parent_id at the end for the others.
 create table if not exists workspaces (
   id          uuid primary key,
   user_id     integer unique references users(id) on delete cascade,
@@ -513,4 +513,13 @@ create table if not exists social_leads (
   created_at      timestamptz not null default now(),
   checked_at      timestamptz
 );
+
+-- ---------------------------------------------------------------------------
+-- More than one business per account (Pro). A founder's first business is the row
+-- with user_id: it is the account, and it owns the plan. Each other business is a
+-- row with no user_id that points at the first one. Removing a business hides it.
+-- ---------------------------------------------------------------------------
+alter table workspaces add column if not exists parent_id uuid references workspaces(id) on delete cascade;
+alter table workspaces add column if not exists archived_at timestamptz;
+create index if not exists workspaces_parent_idx on workspaces (parent_id);
 `;

@@ -18,6 +18,7 @@
  * Search results are cached by query for a week, so founders in the same niche share
  * one paid search. Each founder has a daily search allowance.
  */
+import { allowanceKeyFor } from "../businesses";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { ask } from "../ai";
@@ -291,9 +292,9 @@ function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
   return Promise.race([p, new Promise<T>((r) => setTimeout(() => r(fallback), Math.max(0, ms)))]);
 }
 
-/** How many of today's web searches this founder has used. Resets at midnight UTC. */
+/** How many of today's web searches this founder has used, across all their businesses. Resets at midnight UTC. */
 export async function searchAllowance(q: Queryable, workspaceId: string, plan: "free" | "pro", cap: number = FOUNDER_DAILY_SEARCHES[plan]): Promise<{ used: number; cap: number; proCap: number; plan: "free" | "pro" }> {
-  const { rows } = await q.query<{ calls: number }>(`select calls from provider_usage where provider = $1 and day = current_date`, [`founder:${workspaceId}`]);
+  const { rows } = await q.query<{ calls: number }>(`select calls from provider_usage where provider = $1 and day = current_date`, [await allowanceKeyFor(q, workspaceId)]);
   return { used: rows[0]?.calls ?? 0, cap, proCap: FOUNDER_DAILY_SEARCHES.pro, plan };
 }
 
@@ -374,13 +375,14 @@ export async function runRound(q: Queryable, workspaceId: string, dailyCap: numb
   const asks = row.plan.slice(row.from_index, row.from_index + SEARCHES_PER_ROUND);
   if (!asks.length) return { ran: 0, pages: 0, linked: 0 };
 
+  const allowanceKey = await allowanceKeyFor(q, workspaceId);
   let ran = 0;
   let outOfAllowance = false;
   let founderLimit = false;
   const results = await withTimeout(
     Promise.all(asks.map(async (a) => {
       const cached = await q.query(`select 1 from search_cache where query = $1 and created_at > now() - make_interval(days => $2)`, [searchKey(a.query), CACHE_DAYS]);
-      if (!cached.rows.length && !(await takeProviderCall(q, `founder:${workspaceId}`, dailyCap))) { outOfAllowance = true; founderLimit = true; return { a, hits: [] as SearchHit[] }; }
+      if (!cached.rows.length && !(await takeProviderCall(q, allowanceKey, dailyCap))) { outOfAllowance = true; founderLimit = true; return { a, hits: [] as SearchHit[] }; }
       const r = await cachedSearch(q, a).catch((e) => ({ hits: [] as SearchHit[], error: (e as Error).message }));
       if (r.hits.length) ran++;
       else if ("error" in r && r.error) outOfAllowance = true;

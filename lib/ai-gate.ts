@@ -1,6 +1,7 @@
 import "server-only";
 import { NextResponse } from "next/server";
 import { ADMIN_LIMITS, type WorkspaceAccess } from "./auth";
+import { ACCOUNT_BUSINESSES } from "./businesses";
 import { AI_LIMITS, aiConfigured } from "./ai";
 
 type AuthAccess = Extract<WorkspaceAccess, { mode: "auth" }>;
@@ -13,7 +14,7 @@ export async function aiGate(access: WorkspaceAccess): Promise<NextResponse | nu
   if (access.mode === "denied") return access.res;
   if (access.mode !== "auth" || !aiConfigured()) return NextResponse.json({ ai: false }, { status: 404 });
   const { rows } = await access.db.query<{ n: number }>(
-    `select count(*)::int as n from ai_runs where workspace_id = $1 and created_at >= now() - interval '60 minutes'`,
+    `select count(*)::int as n from ai_runs where workspace_id in ${ACCOUNT_BUSINESSES} and created_at >= now() - interval '60 minutes'`,
     [access.workspaceId],
   );
   if ((rows[0]?.n ?? 0) >= (access.admin ? ADMIN_LIMITS.aiPerHour : AI_LIMITS[access.plan])) {

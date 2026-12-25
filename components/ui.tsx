@@ -26,7 +26,7 @@ export function CopyButton({ text, label = "Copy", onBeforeCopy, className = "bt
       }}
     >
       {done ? (
-        <span className="anim-pop inline-flex items-center gap-1 text-mint-700">
+        <span className={`anim-pop inline-flex items-center gap-1 ${className === "btn-ghost" ? "text-mint-700" : ""}`}>
           <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m4.5 10.5 3.5 3.5 7.5-8" /></svg>
           Copied
         </span>
@@ -54,6 +54,30 @@ export function PageHeader({ eyebrow, title, children, actions, note }: { eyebro
         </div>
       )}
     </div>
+  );
+}
+
+/** What a tool does, in three steps, and what the founder should expect at the end of it. */
+export function HowItWorks({ steps, expect, open }: { steps: { title: string; body: string }[]; expect: string; open: boolean }) {
+  return (
+    <details className="card group mb-8 p-5 sm:p-6" open={open}>
+      <summary className="flex cursor-pointer list-none items-center justify-between font-display text-lg font-semibold [&::-webkit-details-marker]:hidden">
+        How it works
+        <svg viewBox="0 0 20 20" className="h-4 w-4 text-ink-400 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m8 5 5 5-5 5" /></svg>
+      </summary>
+      <ol className="mt-4 grid gap-5 md:grid-cols-3">
+        {steps.map((s, k) => (
+          <li key={s.title} className="flex gap-3">
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-mint-50 text-sm font-semibold text-mint-700">{k + 1}</span>
+            <span>
+              <span className="block font-medium leading-7">{s.title}</span>
+              <span className="mt-0.5 block text-sm leading-relaxed text-ink-600">{s.body}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-5 border-t border-ink-100 pt-4 text-sm leading-relaxed text-ink-600"><strong className="font-medium text-ink">What to expect:</strong> {expect}</p>
+    </details>
   );
 }
 

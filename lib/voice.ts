@@ -1,7 +1,9 @@
 import { bracketsIn, daysUntil } from "./apply";
 import { formatGBP, stageLabel } from "./briefing";
+import { madeDocuments, type MadeId } from "./documents";
 import { FREE_MATCH_LIMIT } from "./limits";
 import { buildReadiness, nextBestStep } from "./readiness";
+import { EMPTY_FACTS } from "./research";
 import type { CompanyProfile, PitchFacts, Workspace } from "./types";
 
 /**
@@ -35,6 +37,10 @@ export interface VoiceShare {
   /** Counts towards the free plan's exports, the same as Copy in Pitch pack. */
   counts: boolean;
   aka: string[];
+  /** Can also be sent as a web link, which the founder has to agree to first. Without text, a link is the only way. */
+  link?: MadeId;
+  /** [Brackets] still to fill. */
+  gaps: number;
 }
 
 export interface VoiceChange {
@@ -54,7 +60,9 @@ export type VoiceReply =
 export const VOICE_PAGES: { href: string; label: string; match: RegExp }[] = [
   { href: "/workspace/pitch", label: "Pitch pack", match: /\b(pitch ?(pack|deck)?|deck|slides?)\b/ },
   { href: "/workspace/apply", label: "Apply", match: /\b(appl(y|ications?)|grant forms?)\b/ },
-  { href: "/workspace/scout", label: "Who fits", match: /\b(who fits|matches|investors|funders|backers|scout)\b/ },
+  { href: "/workspace/documents", label: "Documents", match: /\b(documents?|files?|folder)\b/ },
+  { href: "/workspace/why-you", label: "Why invest in you", match: /\bwhy (invest in )?(me|you|us)\b/ },
+  { href: "/workspace/scout", label: "Funding matches", match: /\b(who fits|matches|investors|funders|backers|scout)\b/ },
   { href: "/workspace/outreach", label: "Outreach", match: /\b(outreach|messages?|emails?)\b/ },
   { href: "/workspace/plan", label: "Funding plan", match: /\b(plan|route)\b/ },
   { href: "/workspace/profile", label: "Profile", match: /\bprofile\b/ },
@@ -65,14 +73,17 @@ const PROFILE_FIELDS: [keyof Pick<CompanyProfile, "oneLiner" | "customer" | "pro
   ["oneLiner", "One-line description", ["one liner", "one line", "description", "tagline"]],
   ["customer", "Customer", ["customers", "target customer"]],
   ["problem", "The problem", ["problem"]],
-  ["traction", "Proof so far", ["traction", "proof", "progress", "users"]],
+  ["traction", "Your results so far", ["results", "results so far", "traction", "proof", "proof so far", "progress", "users"]],
   ["team", "Team", ["founders"]],
 ];
 
 const FACT_FIELDS: [keyof PitchFacts, string, string[]][] = [
+  ["origin", "Why you started the business", ["why i started", "why we started"]],
+  ["person", "Someone who has the problem", []],
+  ["drive", "What gets better for your customers", []],
   ["problem", "The problem (pitch notes)", []],
   ["solution", "How it works (pitch notes)", ["solution", "how it works"]],
-  ["traction", "Proof so far (pitch notes)", []],
+  ["traction", "Your results so far (pitch notes)", []],
   ["team", "Team (pitch notes)", []],
   ["market", "Market (pitch notes)", ["market"]],
   ["model", "How it makes money (pitch notes)", ["business model", "pricing", "price"]],
@@ -90,7 +101,7 @@ export function voiceFields(ws: Workspace): VoiceField[] {
     out.push({ key, label, value: value ?? "", kind, aka, ...((value ?? "").length > EDITABLE_CHARS ? { long: true } : {}) });
 
   const i = ws.intake;
-  add("intake.ask", "Amount you're raising", String(i.ask || ""), ["ask", "raise", "amount", "funding amount", "target"], "money");
+  add("intake.ask", "Amount you're raising", String(i.ask || ""), ["ask", "raise", "amount", "amount i'm raising", "amount we're raising", "funding amount", "target"], "money");
   add("intake.spend", "What the money is for", i.spend, ["use of funds", "spend", "what the money is for"]);
   add("intake.companyName", "Company name", i.companyName, ["company name", "business name"]);
   add("intake.building", "What you're building", i.building, ["what i'm building", "what we're building"]);
@@ -143,8 +154,7 @@ export function setVoiceField(ws: Workspace, key: string, value: string): Worksp
     return { ...ws, profile: { ...ws.profile, [a]: value, sources: { ...ws.profile.sources, [a]: "founder" } } };
   }
   if (area === "facts" && FACT_FIELDS.some(([k]) => k === a)) {
-    const empty: PitchFacts = { problem: "", solution: "", traction: "", team: "", market: "", model: "", competition: "", whyNow: "", milestone: "", notes: "" };
-    return { ...ws, pitchFacts: { ...empty, ...ws.pitchFacts, [a]: value } };
+    return { ...ws, pitchFacts: { ...EMPTY_FACTS, ...ws.pitchFacts, [a]: value } };
   }
   if (area === "summary" && ws.summary) {
     if (a === "tagline") return { ...ws, summary: { ...ws.summary, tagline: value } };
@@ -190,24 +200,33 @@ export function newNumbers(before: string, after: string): string[] {
   return [...new Set(find(after))].filter((n) => !old.has(n));
 }
 
-/** Finished text that can go straight to WhatsApp, email or anywhere else. */
-export function voiceShares(ws: Workspace): VoiceShare[] {
+/**
+ * What can be sent to someone: text that goes straight into WhatsApp or email and, with an account
+ * (`links`), web links to the documents that have a page of their own.
+ */
+export function voiceShares(ws: Workspace, links: boolean): VoiceShare[] {
   const out: VoiceShare[] = [];
+  const add = (s: Omit<VoiceShare, "gaps"> & { gaps?: number }) => out.push({ ...s, gaps: s.gaps ?? bracketsIn(s.text).length });
+  const made = new Map(links ? madeDocuments(ws).filter((d) => d.exists).map((d) => [d.id, d]) : []);
   const company = ws.intake.companyName || ws.profile?.name || "Our company";
   const line = ws.profile?.oneLiner.trim() || ws.summary?.tagline.trim() || ws.intake.building.trim();
-  if (line) out.push({ key: "oneliner", label: "One-line description", text: line.toLowerCase().startsWith(company.toLowerCase()) ? line : `${company}: ${line}`, counts: false, aka: ["one liner", "one line", "description"] });
+  if (line) add({ key: "oneliner", label: "One-line description", text: line.toLowerCase().startsWith(company.toLowerCase()) ? line : `${company}: ${line}`, counts: false, aka: ["one liner", "one line", "description"] });
   if (ws.summary) {
     const s = ws.summary;
-    out.push({ key: "summary", label: "One-page summary", text: `${company}\n${s.tagline}\n\n${s.sections.map((x) => `${x.title}\n${x.body}`).join("\n\n")}`, counts: true, aka: ["summary", "one pager", "one page"] });
+    add({ key: "summary", label: "One-page summary", text: `${company}\n${s.tagline}\n\n${s.sections.map((x) => `${x.title}\n${x.body}`).join("\n\n")}`, counts: true, aka: ["summary", "one pager", "one page"], ...(made.has("summary") ? { link: "summary" as const } : {}) });
   }
+  const deck = made.get("deck");
+  if (deck) add({ key: "deck", label: "Pitch deck", text: "", counts: false, aka: ["deck", "slides", "pitch"], link: "deck", gaps: deck.gaps });
+  const grant = made.get("grant");
+  if (grant) add({ key: "grant", label: "Grant answers", text: "", counts: false, aka: ["grant answers"], link: "grant", gaps: grant.gaps });
   ws.slides?.forEach((s, n) => {
     const name = slideName(s.title);
     const text = [s.headline, s.stat ? `${s.stat.value} ${s.stat.label}` : "", s.body].filter(Boolean).join("\n");
-    out.push({ key: `slide.${n}`, label: `Slide ${n + 1}: ${name}`, text, counts: true, aka: [`${name} slide`, `slide ${n + 1}`] });
+    add({ key: `slide.${n}`, label: `Slide ${n + 1}: ${name}`, text, counts: true, aka: [`${name} slide`, `slide ${n + 1}`] });
   });
   for (const a of ws.applications ?? []) {
     const done = a.questions.filter((q) => q.answer.trim());
-    if (done.length) out.push({ key: `app.${a.id}`, label: `${a.programme || "Application"} answers`, text: done.map((q) => `${q.question}\n${q.answer}`).join("\n\n"), counts: true, aka: [a.programme, "application", "answers"].filter(Boolean) });
+    if (done.length) add({ key: `app.${a.id}`, label: `${a.programme || "Application"} answers`, text: done.map((q) => `${q.question}\n${q.answer}`).join("\n\n"), counts: true, aka: [a.programme, "application", "answers"].filter(Boolean) });
   }
   return out;
 }
@@ -221,7 +240,7 @@ export function voiceSnapshot(ws: Workspace, isPro: boolean): string {
     ws.briefing ? `Funding plan: ${ws.briefing.headline}` : "Funding plan: not made yet",
     step ? `Best next step: ${step.label}. ${step.how.join(" ")}` : "",
     ...(ws.applications ?? []).slice(0, 8).map((a) => `Application: ${a.programme || "unnamed"}, ${a.status}, ${a.questions.filter((q) => q.answer.trim()).length} of ${a.questions.length} questions answered, deadline ${a.deadline || a.deadlineNote || "not known"}`),
-    ...matches.slice(0, isPro ? 10 : FREE_MATCH_LIMIT).map((t) => `Match: ${t.name} (${t.org}), ${t.match ?? "?"}% fit, ${t.timing || "no timing given"}. ${t.thesis.slice(0, 200)}`),
+    ...matches.slice(0, isPro ? 10 : FREE_MATCH_LIMIT).map((t) => `Match: ${t.name} (${t.org}), ${t.match ?? "?"}% match, ${t.timing || "no timing given"}. ${t.thesis.slice(0, 200)}`),
     ...ws.outreach.slice(0, 10).map((o) => `Message to ${o.targetName}: ${o.status}${o.reply ? `, they replied: ${o.reply.summary}` : ""}`),
   ];
   return lines.filter(Boolean).join("\n").slice(0, 6000);
@@ -239,6 +258,8 @@ export function fieldsForClaude(ws: Workspace): VoiceField[] {
   }
   return out;
 }
+
+const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 /* ---------------- Requests that don't need Claude ---------------- */
 
@@ -267,9 +288,9 @@ function named<T extends { label: string; aka?: string[] }>(items: T[], text: st
 
 /**
  * Answers simple requests without Claude. Returns null when it isn't sure, so nothing is guessed.
- * `aiOn` false means there's nowhere else to send it, so plain "change my X to Y" is handled too.
+ * `links` says whether documents can be sent as web links, which needs an account. `aiOn` false means there's nowhere else to send it, so plain "change my X to Y" is handled too.
  */
-export function rulesReply(said: string, ws: Workspace, isPro: boolean, aiOn: boolean): VoiceReply | null {
+export function rulesReply(said: string, ws: Workspace, { isPro, aiOn, links }: { isPro: boolean; aiOn: boolean; links: boolean }): VoiceReply | null {
   const t = norm(said);
   if (!t) return null;
   if (/^(undo|undo (that|it|the last (one|change)))$/.test(t)) return { kind: "undo" };
@@ -277,32 +298,32 @@ export function rulesReply(said: string, ws: Workspace, isPro: boolean, aiOn: bo
   if (/^(what's|what is|what should i do|tell me)?\s*(my )?(next( step)?|what's next|what to do next)$/.test(t) || /^what (should|do) i do (next|now|today)$/.test(t)) {
     const step = ws.briefing ? nextBestStep(buildReadiness(ws)) : null;
     if (step) return { kind: "answer", say: `Next: ${step.label}. It takes about ${step.time}.`, lines: step.how };
-    return ws.briefing ? { kind: "answer", say: "Every readiness step you can do now is ticked. Next is getting in front of backers." } : { kind: "open", say: "First, tell me about your business so I can make a plan.", href: "/workspace" };
+    return ws.briefing ? { kind: "answer", say: "You've done every step in \u201cWhat funders check\u201d that you can do now. Next, message the investors in your Funding matches and apply for the grants." } : { kind: "open", say: "First, answer the questions about your business on Home, so I can write your funding plan.", href: "/workspace" };
   }
 
   if (/^(what|when|show|any|tell me|my|list)?.{0,24}\b(deadlines?|due)\b.{0,12}$/.test(t) && t.split(" ").length <= 8) {
     const open = (ws.applications ?? []).filter((a) => a.status !== "submitted");
-    if (!open.length) return { kind: "answer", say: "You have no applications on the go, so no deadlines yet." };
+    if (!open.length) return { kind: "answer", say: "You haven't started any grant or programme applications yet, so there are no deadlines." };
     const dated = open
       .map((a) => ({ a, d: daysUntil(a.deadline) }))
       .sort((x, y) => (x.d ?? 1e6) - (y.d ?? 1e6));
     const when = (d: number | null, note?: string) => (d === null ? note || "no date found, check their site" : d < 0 ? "the date has passed" : d === 0 ? "today" : `${d} day${d === 1 ? "" : "s"} left`);
-    return { kind: "answer", say: dated.length === 1 ? "One application on the go." : `${dated.length} applications on the go, soonest first.`, lines: dated.slice(0, 6).map(({ a, d }) => `${a.programme || "Unnamed application"}: ${when(d, a.deadlineNote)}`) };
+    return { kind: "answer", say: dated.length === 1 ? "You have one unfinished application." : `You have ${dated.length} unfinished applications. The soonest deadline is first.`, lines: dated.slice(0, 6).map(({ a, d }) => `${a.programme || "Unnamed application"}: ${when(d, a.deadlineNote)}`) };
   }
 
-  if (/^(who fits( me)?|(show me |who are |what are )?my (top |best )?(matches|investors|funders|backers))$/.test(t)) {
+  if (/^(who fits( me)?|(show me |show |who are |what are )?my (top |best )?(funding matches|matches|investors|funders|backers))$/.test(t)) {
     const real = ws.targets.filter((x) => !x.illustrative);
-    if (!real.length) return { kind: "open", say: "I haven't looked for backers for you yet. Start a search in Who fits.", href: "/workspace/scout" };
+    if (!real.length) return { kind: "open", say: "I haven't searched for funders for you yet. Start a search in Funding matches.", href: "/workspace/scout" };
     const top = real.slice(0, isPro ? 5 : FREE_MATCH_LIMIT);
-    return { kind: "answer", say: `Your top ${top.length === 1 ? "match" : `${top.length} matches`}.`, lines: top.map((x) => `${x.name}${x.org && x.org !== x.name ? ` (${x.org})` : ""}${x.match ? `, ${x.match}% fit` : ""}`) };
+    return { kind: "answer", say: `Your best ${top.length === 1 ? "funding match" : `${top.length} funding matches`}.`, lines: top.map((x) => `${x.name}${x.org && x.org !== x.name ? ` (${x.org})` : ""}${x.match ? `, ${x.match}% match` : ""}`) };
   }
 
   const words = t.split(" ").length;
   const share = t.match(/^(?:please )?(?:share|send|copy)(?: me)?(?: my| the| our)? (.+)$/);
   if (share && words <= 9) {
-    if (/^(pitch )?(deck|slides)$/.test(share[1])) return { kind: "open", say: "Your deck is in Pitch pack, where you can save it as a PDF or PowerPoint.", href: "/workspace/pitch" };
-    const hit = named(voiceShares(ws), share[1]);
-    if (hit) return { kind: "share", say: `Here's your ${hit.label.charAt(0).toLowerCase()}${hit.label.slice(1)}.`, shareKey: hit.key };
+    const hit = named(voiceShares(ws, links), share[1]);
+    if (hit) return { kind: "share", say: hit.text ? `Here's your ${lower(hit.label)}.` : `I can make a web link to your ${lower(hit.label)}.`, shareKey: hit.key };
+    if (/^(pitch )?(deck|slides)$/.test(share[1])) return { kind: "open", say: ws.slides?.length ? "Your deck is in Pitch pack, where you can save it as a PDF or PowerPoint." : "Your pitch deck isn't written yet. You can write it in Pitch pack.", href: "/workspace/pitch" };
   }
 
   const open = t.match(/^(?:open|go to|take me to)(?: my| the)? (.+)$/);
@@ -317,15 +338,12 @@ export function rulesReply(said: string, ws: Workspace, isPro: boolean, aiOn: bo
     const field = voiceFields(ws).find((f) => !f.long && [f.label, ...(f.aka ?? [])].some((n) => norm(n) === name));
     if (field?.kind === "money") {
       const n = parsePounds(change[2]);
-      if (n) return { kind: "change", say: "Here's the change. Check the amount before you save.", changes: [{ key: field.key, value: String(n) }] };
+      if (n) return { kind: "change", say: "Check the new amount below before you save it.", changes: [{ key: field.key, value: String(n) }] };
       if (!aiOn) return { kind: "unclear", say: "I need that amount in pounds, for example \u201c80 thousand\u201d." };
     } else if (field && !aiOn) {
       const v = change[2].trim();
-      return { kind: "change", say: "Here's the change. Check it before you save.", changes: [{ key: field.key, value: v.charAt(0).toUpperCase() + v.slice(1) }] };
+      return { kind: "change", say: "Check the new wording below before you save it.", changes: [{ key: field.key, value: v.charAt(0).toUpperCase() + v.slice(1) }] };
     }
   }
   return null;
 }
-
-/** Brackets left to fill, so nothing half-finished gets shared by accident. */
-export const gapsIn = (text: string) => bracketsIn(text).length;

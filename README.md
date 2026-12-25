@@ -8,19 +8,26 @@ Built with Next.js (App Router), TypeScript, Tailwind CSS, Postgres (Neon) and A
 
 ---
 
-## The 5 modules
+## The modules
 
 | # | Module | Where | What it does |
 |---|--------|-------|--------------|
 | 1 | Ground Your Feet intake | `/workspace` | 4 plain questions → briefing on the best funding route (SEIS angels, grants, micro-VC or revenue-first), why it fits, and a "What you have vs. What you're missing" checklist. |
 | 2 | Live Investor & Grant Scout | `/workspace/scout` | Ranked angels, micro-VCs and grants with match %, cheque/grant size, thesis and timing fit, contact channel and **+ Add to Campaign**. **Scout Fresh Targets** calls `SCOUT_WEBHOOK_URL`, with instant fallback results. |
 | 3 | Template Vault & Pitch Pack | `/workspace/pitch` | Cold emails, LinkedIn openers, 1-page memo, follow-ups, grant summary; editable 10-slide pitch pack and tailored grant answers; one-click copy and print/PDF export. |
-| 4 | Outreach & Auto-Apply Queue | `/workspace/outreach` | Editable drafts, readiness checks, **Review Before Send** / **Auto-Pilot**, **Launch Campaign** → `OUTREACH_WEBHOOK_URL`, status `Draft → Queued → Sent / Applied → Reply / Meeting`. |
-| 5 | Design & monetisation gate | everywhere | Ink `#0F172A` / off-white `#F8FAFC` / emerald `#10B981` UI. Free: briefing + top 3 matches + 3 exports. Pro (via `STRIPE_CHECKOUT_URL`): full list, unlimited exports, automated dispatch. |
+| 3b | Documents | `/workspace/documents` | One private folder per business: the summary, deck and grant answers plus uploads (stored in Postgres, 4 MB each) or links. Each has its own share link at `/s/<token>`, off until the founder switches it on. Needs accounts. |
+| 4 | Outreach | `/workspace/outreach` | For investors only. FundPatnr drafts the message, the founder sends it from their own Gmail, Outlook or mail app (or pastes it on a website or LinkedIn), and the page groups people by whose move it is: Investors who replied / Messages to send / Sent, no reply yet / Investors who said no. |
+| 5 | Apply | `/workspace/apply` | For anything with a form: grants, accelerators, prizes, public funding. Every answer drafted, a checklist, then the founder pastes and submits on the funder's site. `lib/reach.ts` decides which page a target belongs to. |
+| 6 | Deep research (Pro) | `/workspace/scout/research` | For a founder's best few matches: reads the funder's pages and what others say, keeps only facts whose exact words are on the page, then plans how to approach and meet them, how to arrange the application or deck, and where the founder's own story meets what they care about. Messages, applications and decks use it. Limits are in `lib/research.ts`; test cases run at `/api/dev/research-eval` on previews. |
+| 7 | Design & monetisation gate | everywhere | Ink `#0F172A` / off-white `#F8FAFC` / emerald `#10B981` UI. Free: briefing + top 3 matches + 3 exports. Pro (via `STRIPE_CHECKOUT_URL`): full list, unlimited exports, more applications. |
+
+### Speaking instead of typing
+
+Every text box written in words has a microphone button. Use `SpeakArea` and `SpeakInput` (`components/SpeakField.tsx`) in place of `<textarea>` and `<input>`; links, emails and numbers keep the plain `<input>`. It uses the browser's own speech recognition (`lib/use-dictation.ts`), so there is no key and no cost. iPhones and browsers without the feature are pointed to their own dictation.
 
 ### On a phone
 
-`/workspace/talk` is a one-screen, voice-first version that installs to the home screen (`app/manifest.ts`, `public/sw.js`). Android uses the browser's speech recognition; iPhones use the keyboard's microphone, because Safari's version is unreliable in installed apps. Simple requests are answered in the browser (`lib/voice.ts`), the rest by Claude Haiku (`lib/voice-ai.ts`), capped a month by `VOICE_LIMITS`. Every spoken change is shown before it is saved, and can be undone. The sign-in email carries a code as well as a link, because an installed iPhone app can't use a link that opens in Safari.
+`/workspace/talk` is a one-screen, voice-first version that installs to the home screen (`app/manifest.ts`, `public/sw.js`). Android uses the browser's speech recognition; iPhones use the keyboard's microphone, because Safari's version is unreliable in installed apps. Simple requests are answered in the browser (`lib/voice.ts`), the rest by Claude Haiku (`lib/voice-ai.ts`), capped a month by `VOICE_LIMITS`. Every spoken change is shown before it is saved, and can be undone. A document's web link only goes on after the founder agrees. The sign-in email carries a code as well as a link, because an installed iPhone app can't use a link that opens in Safari.
 
 ---
 
@@ -68,8 +75,10 @@ All are optional. See `.env.example`.
 | `AUTH_RESEND_KEY` | Resend API key used to send the sign-in email. | Same as above. |
 | `EMAIL_FROM` | Sender for the sign-in email, on a domain verified in Resend, e.g. `FundPatnr <login@yourdomain.com>`. | Same as above. |
 | `ANTHROPIC_API_KEY` | Claude (`claude-opus-5-5`) writes the funding plan, the "why they fit" notes for the top 6 matches, and first emails / LinkedIn notes. Only for signed-in founders, capped at 15 calls an hour on Free and 60 on Pro (`ai_runs` table). Scores, ranking and the checklist stay rule-based. | The built-in rules write everything. Any Claude error or timeout also falls back to the rules. |
-| `ADMIN_EMAILS` | Comma-separated sign-in emails that always get Pro without paying, plus much higher limits (300 Claude calls an hour, 50 live scouts an hour, 300 web searches and 10 "more like this" searches a day) so testing never gets stuck. Server-only, so no founder can make themselves an admin. | Nobody is an admin; everyone is on their paid plan. |
+| `ADMIN_EMAILS` | Comma-separated sign-in emails that always get Pro without paying, plus much higher limits (300 Claude calls an hour, 50 live scouts an hour, 300 web searches, 40 deep researches a month and 10 "more like this" searches a day) so testing never gets stuck. Server-only, so no founder can make themselves an admin. | Nobody is an admin; everyone is on their paid plan. |
 | `RADAR_INBOX_TOKEN` | Turns on the social media radar's address, `radar-<token>@INBOUND_DOMAIN`. Muse emails the funding it finds on Facebook, Instagram and Threads there; each find is checked on the funder's own site before it is saved. Use a long random word and never commit it. | No social media finds come in. |
+| `RADAR_REQUESTS_TO` | The email address Muse reads for searches on request. The gardener sends it up to 5 a day of the kinds of business and countries founders searched for and the database lacks, never anything about a founder. Needs `AUTH_RESEND_KEY` and `EMAIL_FROM`. | Muse isn't asked; gaps are only noted. |
+| `RADAR_DAILY_READS` | How many of Muse's finds have their page read by Claude each day, at about $0.001 each. 480 covers everything Muse can send in a day. | 60 a day; the rest are read on the following days. |
 | `SCOUT_WEBHOOK_URL` | Live web scouting via Firecrawl / Perplexity / Make / n8n. | Built-in illustrative dataset, ranked by the matching engine. |
 | `OUTREACH_WEBHOOK_URL` | Dispatches emails and applications to Instantly / Resend / a Playwright auto-apply worker. | Dispatch is simulated and items are marked sent. |
 | `OUTREACH_WEBHOOK_SECRET` | Sent as `x-fundpatnr-secret` on dispatch; required on status callbacks. | Status callback route is disabled. |
@@ -85,14 +94,17 @@ All are optional. See `.env.example`.
 3. In Resend, verify a sending domain, create an API key, and set `AUTH_RESEND_KEY` and `EMAIL_FROM`.
 4. Redeploy. The tables in `db/schema.sql` are created on the first request. To create them up front instead, run `DATABASE_URL=... npm run db:migrate`.
 
-With a database connected, `/workspace` asks the founder for their email and sends a sign-in link (Auth.js with the Resend provider, sessions stored in Postgres). Every API route checks the session with `auth()` and only touches the workspace whose `user_id` is the signed-in user. A `workspaceId` sent by the browser is ignored.
+With a database connected, `/workspace` asks the founder for their email and sends a sign-in link (Auth.js with the Resend provider, sessions stored in Postgres). Every API route checks the session with `auth()` and only touches businesses on the signed-in user's account. A `workspaceId` sent by the browser is ignored.
 
 Tables:
 - `users`, `sessions`, `accounts`, `verification_token`: Auth.js.
-- `workspaces`: one JSON document per founder, plus the owner (`user_id`) and a server-owned `plan` column.
+- `workspaces`: one JSON document per business. The founder's first business has `user_id` and the server-owned `plan`; their others (Pro, up to 3, see `BUSINESS_LIMITS` in `lib/limits.ts`) point at it with `parent_id`. Every usage limit is counted across the whole account. The browser names the open business in the `x-fundpatnr-business` header, which `requireWorkspace()` checks against the signed-in founder.
 - `outreach_items`: one row per draft. The worker callback updates a single row, and a stale autosave never overwrites a newer status.
 - `scout_runs`: used to rate-limit live scouting (2 an hour on Free, 5 on Pro).
 - `outreach_events`: an audit log.
+- `founder_proof`: lines of proof for "Why you" (`/workspace/why-you`). Rows with no `workspace_id` are about the founder and shared by all their businesses. Uploaded CVs and letters are read in memory and never stored.
+- `why_back_you`: the written answer, one per business. The server adds both to the pitch pack, Apply and first-message prompts (`proofBlock` in `lib/proof-db.ts`).
+- `proof_runs`: document reads and written answers, for the 30-day limits in `PROOF_LIMITS` (`lib/proof.ts`).
 
 There is no row-level security: the database is only reachable from the server, and ownership is enforced in the API routes. `db/schema.sql` and `lib/schema.ts` hold the same SQL; `npm run db:check` confirms they match.
 
@@ -157,6 +169,8 @@ Missing fields get sensible defaults. If you omit `match`, FundPatnr scores it. 
 
 ### Outreach: `OUTREACH_WEBHOOK_URL`
 
+> Not used by the app today. `POST /api/outreach` still accepts this, but no screen calls it: founders send from their own email.
+
 ```json
 {
   "event": "outreach.launch",
@@ -208,7 +222,8 @@ app/
     page.tsx                   1. Ground Your Feet intake + briefing
     scout/page.tsx             2. Investor & grant scout
     pitch/page.tsx             3. Template vault, pitch pack, grant answers
-    outreach/page.tsx          4. Outreach & auto-apply queue
+    outreach/page.tsx          4. Messages to investors
+    apply/page.tsx             5. Grant and programme applications
   api/
     config/                    Which integrations are live
     scout/                     Scout webhook + fallback ranking

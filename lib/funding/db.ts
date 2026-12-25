@@ -75,6 +75,24 @@ export async function failJob(q: Queryable, id: number, error: string): Promise<
   );
 }
 
+/** Puts a job back untouched, for when the fault isn't the job's: the attempt doesn't count. */
+export async function releaseJob(q: Queryable, id: number, error: string): Promise<void> {
+  await q.query(
+    `update work_queue set locked_at = null, locked_by = null, attempts = greatest(attempts - 1, 0), last_error = left($2, 2000),
+       run_after = now() + interval '1 hour' where id = $1`,
+    [id, error],
+  );
+}
+
+/** Puts a job off until the daily allowances reset at midnight UTC. The attempt doesn't count. */
+export async function postponeJob(q: Queryable, id: number, reason: string): Promise<void> {
+  await q.query(
+    `update work_queue set locked_at = null, locked_by = null, attempts = greatest(attempts - 1, 0), last_error = left($2, 2000),
+       run_after = (date_trunc('day', now() at time zone 'utc') + interval '1 day 5 minutes') at time zone 'utc' where id = $1`,
+    [id, reason],
+  );
+}
+
 /** Records that a page or record was read. Returns the source id. */
 export async function upsertSource(
   q: Queryable,

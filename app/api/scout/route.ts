@@ -4,13 +4,17 @@ import { rankTargets, scoreTarget } from "@/lib/matching";
 import { aiMatchReasons } from "@/lib/ai";
 import { aiGate, logAi } from "@/lib/ai-gate";
 import { ADMIN_LIMITS, requireWorkspace, searchCap, type WorkspaceAccess } from "@/lib/auth";
-import { FREE_MATCH_LIMIT } from "@/lib/limits";
+import { ACCOUNT_BUSINESSES } from "@/lib/businesses";
+import { forPlan } from "@/lib/plan-view";
 import { db, env, postJSON } from "@/lib/server";
 import { loadCandidates } from "@/lib/funding/candidates";
-import { ENOUGH_IN_DATABASE, ensurePlan, linkFromDatabase, loadScout, profileKey, runRound, searchAllowance, stateOf } from "@/lib/funding/live-scout";
+import { ENOUGH_IN_DATABASE, ENOUGH_STRONG, GAP_BELOW, ensurePlan, linkFromDatabase, loadScout, noteGap, profileKey, QUICK_PAGES, runRound, searchAllowance, startQuick, stateOf } from "@/lib/funding/live-scout";
 import { judgeAndRank } from "@/lib/funding/judge";
+import { applyValues, loadValueChecks } from "@/lib/funding/values";
+import { cleanValues } from "@/lib/values";
 import { backfillAmounts, refreshFx } from "@/lib/funding/fx";
-import type { BucketId, Channel, Intake, Stage, Target } from "@/lib/types";
+import { STORY_KEYS } from "@/lib/research";
+import type { BucketId, Channel, FounderValues, Intake, Stage, Target } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -21,11 +25,21 @@ interface Body {
   intake: Intake;
   primary?: BucketId;
   secondary?: BucketId;
+  /** What the founder stands for, so saved values comparisons still apply. */
+  values?: FounderValues;
   /** The founder pressed Search again. */
   fresh?: boolean;
   /** The page is asking for the next round of an ongoing search. */
   more?: boolean;
+  /** The founder has nothing on their list yet: show the first few finds fast, then ask for more. */
+  quick?: boolean;
 }
+
+/** The quick first look shows this many at most, and only ones Claude scored at least this well. */
+const QUICK_SHOWN = 5;
+const QUICK_MIN_FIT = 40;
+/** How many candidates the first look has Claude judge. Few, so it stays fast. */
+const QUICK_JUDGED = 20;
 
 /** Live scout runs allowed per workspace per rolling hour, when accounts are on. */
 const SCOUT_LIMITS = { free: 2, pro: 5 } as const;
@@ -88,7 +102,7 @@ export async function POST(req: NextRequest) {
     const limit = access.admin ? ADMIN_LIMITS.liveScoutsPerHour : SCOUT_LIMITS[access.plan];
     const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
     const { rows } = await access.db.query<{ n: number }>(
-      `select count(*)::int as n from scout_runs where workspace_id = $1 and source = 'live' and created_at >= now() - interval '60 minutes'`,
+      `select count(*)::int as n from scout_runs where workspace_id in ${ACCOUNT_BUSINESSES} and source = 'live' and created_at >= now() - interval '60 minutes'`,
       [workspaceId],
     );
     const count = rows[0]?.n ?? 0;
@@ -158,21 +172,25 @@ export async function POST(req: NextRequest) {
   let ranRound = false;
   let fromDatabase = 0;
   let limited = false;
+  /** A full pass has already judged this founder's matches, so few strong fits means the database is thin for them. */
+  let knownThin = false;
+  const quick = !!body.quick && !body.more && access.mode === "auth";
 
   if (access.mode === "auth" && workspaceId) {
     try {
       story = await storyOf(pool, workspaceId);
-      let row = await ensurePlan(pool, workspaceId, intake, story, !!body.fresh && !body.more);
+      let row = quick ? await startQuick(pool, workspaceId, intake) : await ensurePlan(pool, workspaceId, intake, story, !!body.fresh && !body.more);
       tags = row.tags;
       // The shared database first: link every niche match already saved. Only search the web
       // when there aren't enough, when the founder asks (Search again), or to carry on a search.
-      const inDatabase = await linkFromDatabase(pool, workspaceId, tags.length ? tags : detectSectors(intake.building).filter((t) => t !== "generalist"));
-      const needWeb = !!body.fresh || inDatabase < ENOUGH_IN_DATABASE || (!!body.more && row.next_index > 0);
+      const inDatabase = await linkFromDatabase(pool, workspaceId, tags.length ? tags : detectSectors(intake.building).filter((t) => t !== "generalist"), intake);
+      knownThin = !quick && (await isThin(pool, workspaceId, profileKey(intake)));
+      const needWeb = !!body.fresh || inDatabase < ENOUGH_IN_DATABASE || knownThin || (!!body.more && row.next_index > 0);
       if (!needWeb) {
         fromDatabase = inDatabase;
       } else if (row.next_index < row.plan.length) {
-        const budget = Math.min(50_000, 100_000 - (Date.now() - started));
-        const round = await runRound(pool, workspaceId, searchCap(access), budget);
+        const budget = quick ? 14_000 : Math.min(50_000, 100_000 - (Date.now() - started));
+        const round = await runRound(pool, workspaceId, searchCap(access), budget, quick ? QUICK_PAGES : undefined);
         ranRound = round.ran > 0;
         limited = !!round.limited;
         if (round.problem) note = round.problem;
@@ -183,7 +201,9 @@ export async function POST(req: NextRequest) {
       const st = stateOf(row)!;
       const { rows } = await pool.query<{ n: number }>(`select count(*)::int as n from scout_hits where workspace_id = $1`, [workspaceId]);
       const allowance = await searchAllowance(pool, workspaceId, access.plan, searchCap(access));
-      scout = { niche: st.niche, planned: st.planned, done: st.done, searches: st.searches, pages: st.pages, found: rows[0]?.n ?? 0, checked: 0, judged: 0, ruledOut: 0, strong: 0, more: !fromDatabase && !limited && st.done < st.planned && !note, fromDatabase, limited, allowance };
+      scout = { niche: st.niche, planned: st.planned, done: st.done, searches: st.searches, pages: st.pages, found: rows[0]?.n ?? 0, checked: 0, judged: 0, ruledOut: 0, strong: 0, more: !fromDatabase && !limited && st.done < st.planned && !note, fromDatabase, limited, allowance, first: quick };
+      // The first look is only a start: the full pass always follows, and it explains any limit.
+      if (quick) { scout.more = true; scout.fromDatabase = 0; scout.limited = false; note = null; }
     } catch (e) {
       console.error("founder search failed", e);
       note = "The live web search hit a problem this time. These are the matches already in the funding database.";
@@ -195,6 +215,8 @@ export async function POST(req: NextRequest) {
     const all = await loadCandidates(pool, intake, workspaceId);
     if (scout) scout.checked = all.length;
     results = rankTargets(all, intake, primary, secondary, tags);
+    // The first look judges what was just found for them, then the best of the rest.
+    if (quick) results = [...results.filter((t) => t.foundForYou), ...results.filter((t) => !t.foundForYou)].slice(0, QUICK_JUDGED);
   } catch (e) {
     console.error("funding database lookup failed", e);
     return NextResponse.json({ error: "I couldn't reach the funding database just now. Your current list is still here." }, { status: 503 });
@@ -206,16 +228,25 @@ export async function POST(req: NextRequest) {
       const allowAi = !(await aiGate(access));
       const outcome = await judgeAndRank(pool, {
         workspaceId, profileKey: profileKey(intake), intake, niche: scout?.niche ?? null, story, allowAi,
-        timeoutMs: Math.min(45_000, 112_000 - (Date.now() - started)),
+        timeoutMs: quick ? 25_000 : Math.min(45_000, 112_000 - (Date.now() - started)), screen: !quick,
       }, results);
       if (outcome.judgedNow) await logAi(access, "matches", true);
-      results = outcome.results;
+      // Values already compared move the order here; new ones are compared by /api/scout/values.
+      results = applyValues(outcome.results, await loadValueChecks(pool, workspaceId, cleanValues(body.values)));
       if (scout) { scout.judged = outcome.judged; scout.ruledOut = outcome.ruledOut; scout.strong = outcome.strong; }
+      if (scout && !quick && !knownThin && scout.strong < ENOUGH_STRONG && (await isThin(pool, workspaceId, profileKey(intake)))) {
+        // Plenty shared their words, but few really fit: search the web for them after all.
+        if (scout.fromDatabase && scout.done < scout.planned && scout.allowance.used < scout.allowance.cap) { scout.more = true; scout.fromDatabase = 0; }
+        if (scout.strong < GAP_BELOW) {
+          const row = await loadScout(pool, workspaceId);
+          if (row) await noteGap(pool, row, intake);
+        }
+      }
     } catch (e) {
       console.error("ranking with Claude failed", e);
     }
   }
-  results = results.slice(0, 60);
+  results = quick ? results.filter((t) => t.judged && (t.match ?? 0) >= QUICK_MIN_FIT).slice(0, QUICK_SHOWN) : results.slice(0, 60);
   if (!body.more) await logScout(workspaceId, "live", results.length);
   return NextResponse.json({ source: "live", results: forPlan(access, results), note, scout });
 }
@@ -225,40 +256,32 @@ type ScoutSummary = {
   /** Matches Claude has judged against this founder's profile, and how many it ruled out. */
   judged: number; ruledOut: number; strong: number; more: boolean;
   fromDatabase: number; limited: boolean; allowance: { used: number; cap: number; proCap: number; plan: "free" | "pro" };
+  /** These are the first few finds; the full search follows. */
+  first?: boolean;
 };
 
-/** The founder's own words from the pitch pack, to help Claude plan their search. */
+/** Whether a full pass over this founder's matches found too few strong fits. */
+async function isThin(pool: NonNullable<ReturnType<typeof db>>, workspaceId: string, key: string): Promise<boolean> {
+  const { rows } = await pool.query<{ screened: boolean; strong: number }>(
+    `select exists (select 1 from fit_screens where workspace_id = $1 and profile_key = $2) as screened,
+            (select count(*)::int from fit_checks where workspace_id = $1 and profile_key = $2 and fit >= 65 and eligible <> 'no') as strong`,
+    [workspaceId, key],
+  );
+  return !!rows[0]?.screened && rows[0].strong < ENOUGH_STRONG;
+}
+
+/** The founder's own words from the pitch pack, to help Claude plan their search. Their personal story stays out: it's for what they write, not for search engines. */
 async function storyOf(pool: NonNullable<ReturnType<typeof db>>, workspaceId: string): Promise<string> {
   try {
     const { rows } = await pool.query<{ facts: Record<string, string> | null }>(`select data->'pitchFacts' as facts from workspaces where id = $1`, [workspaceId]);
     const f = rows[0]?.facts ?? {};
-    return Object.entries(f).filter(([, v]) => typeof v === "string" && v.trim()).map(([k, v]) => `${k}: ${v.trim()}`).join("\n");
+    return Object.entries(f).filter(([k, v]) => typeof v === "string" && v.trim() && !(STORY_KEYS as readonly string[]).includes(k)).map(([k, v]) => `${k}: ${v.trim()}`).join("\n");
   } catch {
     return "";
   }
 }
 
 const AI_REASON_COUNT = 6;
-
-/**
- * Free accounts get full details for their top matches only. The rest keep their
- * score, type, cheque range and why they fit (so the founder sees what Pro unlocks)
- * but not who they are, their sources or how to reach them. Demo mode has no server-side plan, so it is untouched.
- */
-function forPlan(access: WorkspaceAccess, results: Target[]): Target[] {
-  if (access.mode !== "auth" || access.plan === "pro") return results;
-  return results.map((t, i) =>
-    i < FREE_MATCH_LIMIT
-      ? t
-      : {
-          ...t, name: "Hidden match", org: "Included in Pro", contact: "", thesis: "Upgrade to see who this is and how to reach them.", timing: "",
-          fitNotes: undefined, notesBy: undefined, sourceUrl: undefined,
-          // The reason stays visible (it's what makes the list worth unlocking); links and names don't.
-          why: t.why?.map((w) => w.replaceAll(t.name, "This investor")),
-          evidence: t.evidence?.map((e) => ({ label: e.label })),
-        },
-  );
-}
 
 /** When Claude is on, it rewrites the fit notes for the top matches. Scores and order stay rule-based. */
 async function withReasons(access: WorkspaceAccess, intake: Intake, results: Target[]): Promise<Target[]> {

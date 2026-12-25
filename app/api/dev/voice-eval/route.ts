@@ -12,12 +12,12 @@ const field = (key: string, label: string, value: string, kind: VoiceField["kind
 const fields = [
   field("intake.ask", "Amount you're raising", "50000", "money"),
   field("intake.spend", "What the money is for", intake.spend),
-  field("profile.traction", "Proof so far", "340 pilots signed up and 12 farms have booked."),
+  field("profile.traction", "Your results so far", "340 pilots signed up and 12 farms have booked."),
   field("slide.1.headline", "Slide 2, Problem: headline", "Farms wait three weeks for a crop survey"),
   field("slide.4.body", "Slide 5, Traction: points", "340 pilots signed up\n12 farms have booked"),
   field("app.ap1.q1", "Innovate UK: What is the need?", "Farms wait three weeks for a survey, and lose crops while they wait."),
 ];
-const shares = [{ key: "oneliner", label: "One-line description" }, { key: "summary", label: "One-page summary" }];
+const shares = [{ key: "oneliner", label: "One-line description" }, { key: "summary", label: "One-page summary" }, { key: "deck", label: "Pitch deck" }];
 const snapshot = "Company stage: live\nApplication: Innovate UK, drafted, 1 of 1 questions answered, deadline 2027-01-20";
 
 /** What each spoken request should come back as: the kind, and what must be (or mustn't be) in it. */
@@ -30,6 +30,7 @@ const CASES: { said: string; kind: string; has?: string[]; not?: string[] }[] = 
   { said: "how many farms have booked", kind: "answer", has: ["12"] },
   { said: "how much revenue did we make last month", kind: "answer", not: ["£"] },
   { said: "can you get that one pager ready for me to whatsapp", kind: "share", has: ["summary"] },
+  { said: "email my deck over to sarah at the fund", kind: "share", has: ["\"deck\""], not: ["sent"] },
   { said: "submit my innovate application", kind: "open", has: ["/workspace/apply"] },
 ];
 

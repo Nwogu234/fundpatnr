@@ -49,6 +49,8 @@ For a change:
 - If a figure or name sounds misheard or doesn't make sense, use unclear and ask, rather than guessing.
 - Never change a field marked too_long_to_change: use open instead and send them to its page.
 
+Sharing only shows the document: the founder sends it, or agrees to a web link, themselves. So never say that something was sent or that a link is on.
+
 For an answer, use only the information above. If it isn't there, say you don't have it. You can't send messages, submit forms or search for funders from here: use open to send them to the right page.`,
     "low",
     4000,

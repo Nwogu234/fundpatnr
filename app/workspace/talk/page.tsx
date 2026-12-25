@@ -1,15 +1,16 @@
 "use client";
 
-import Link from "next/link";
+import NextLink from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { BusinessSwitcher } from "@/components/businesses";
 import { InstallCard } from "@/components/InstallApp";
 import { Logo } from "@/components/Logo";
 import { PartnerMark, usePartner } from "@/components/partner";
+import { setDocumentShare } from "@/lib/documents";
 import { useWorkspace } from "@/lib/store";
 import { useSpeech } from "@/lib/use-speech";
 import {
   fieldsForClaude,
-  gapsIn,
   newNumbers,
   rulesReply,
   setVoiceField,
@@ -20,10 +21,13 @@ import {
   voiceSnapshot,
   type VoiceField,
   type VoiceReply,
+  type VoiceShare,
 } from "@/lib/voice";
 
 /** One edit the founder can still take back. */
 interface Edit { key: string; label: string; kind: VoiceField["kind"]; before: string; after: string }
+/** The share link for the document on screen. It only goes on when the founder agrees. */
+type Link = { is: "off"; problem?: string } | { is: "working" } | { is: "on"; url: string };
 type Job = { type: "save" | "undo"; edits: Edit[] };
 
 type Screen =
@@ -37,18 +41,22 @@ const YES = /^(yes|yeah|yep|save|save it|save that|ok|okay|correct|that's right|
 const NO = /^(no|nope|cancel|stop|don't save|leave it|that's wrong)[.!]?$/i;
 
 export default function TalkPage() {
-  const { ws, update, refresh, ready, isPro, config, openUpgrade, consumeExport } = useWorkspace();
+  const { ws, update, refresh, ready, isPro, config, openUpgrade, consumeExport, businesses } = useWorkspace();
   const { say: toast } = usePartner();
   const [screen, setScreen] = useState<Screen>({ is: "idle" });
   const [text, setText] = useState("");
   const [undo, setUndo] = useState<Edit[] | null>(null);
   const [job, setJob] = useState<Job | null>(null);
+  const [link, setLink] = useState<Link>({ is: "off" });
   const box = useRef<HTMLTextAreaElement>(null);
   const turn = useRef(0);
   const speech = useSpeech((said) => void handle(said));
 
   const busy = screen.is === "thinking" || !!job;
   const aiOn = config.ai;
+  const shares = voiceShares(ws, config.accounts);
+  const reply = screen.is === "reply" ? screen.reply : null;
+  const doc = reply?.kind === "share" ? shares.find((s) => s.key === reply.shareKey) : undefined;
 
   const unclear = (said: string, say: string) => setScreen({ is: "reply", said, reply: { kind: "unclear", say } });
 
@@ -57,6 +65,7 @@ export default function TalkPage() {
       if (undo) return void run({ type: "undo", edits: undo });
       return unclear(said, "There's nothing to undo.");
     }
+    setLink({ is: "off" });
     if (reply.kind !== "change") return setScreen({ is: "reply", said, reply });
     const now = new Map(voiceFields(ws).map((f) => [f.key, f]));
     const edits = reply.changes.flatMap((c) => {
@@ -76,10 +85,15 @@ export default function TalkPage() {
     box.current?.blur();
     if (screen.is === "change" && YES.test(said)) return void run({ type: "save", edits: screen.edits });
     if (screen.is === "change" && NO.test(said)) return setScreen({ is: "idle" });
+    // Only where the card asks about a link and nothing else, so "yes" can't mean anything different.
+    if (doc?.link && !doc.text && link.is === "off") {
+      if (YES.test(said)) return void switchLink(doc, true);
+      if (NO.test(said)) return setScreen({ is: "idle" });
+    }
 
-    const quick = rulesReply(said, ws, isPro, aiOn);
+    const quick = rulesReply(said, ws, { isPro, aiOn, links: config.accounts });
     if (quick) return show(said, quick);
-    if (!aiOn) return unclear(said, "I can only do simple things here for now. Try \u201cwhat's next?\u201d or \u201cshare my one-liner\u201d.");
+    if (!aiOn) return unclear(said, "I can't do that by voice yet. Try \u201cwhat should I do next\u201d or \u201cshare my one-line description\u201d.");
 
     const mine = ++turn.current;
     setScreen({ is: "thinking", said });
@@ -87,7 +101,7 @@ export default function TalkPage() {
       const r = await fetch("/api/ai/voice", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ said, intake: ws.intake, fields: fieldsForClaude(ws), shares: voiceShares(ws).map(({ key, label }) => ({ key, label })), snapshot: voiceSnapshot(ws, isPro) }),
+        body: JSON.stringify({ said, intake: ws.intake, fields: fieldsForClaude(ws), shares: shares.map(({ key, label }) => ({ key, label })), snapshot: voiceSnapshot(ws, isPro) }),
       });
       const data = (await r.json().catch(() => ({}))) as { reply?: VoiceReply; error?: string; upgrade?: boolean };
       if (mine !== turn.current) return;
@@ -97,6 +111,23 @@ export default function TalkPage() {
     } catch {
       if (mine === turn.current) unclear(said, "I can't reach the server. Check your connection and say it again.");
     }
+  }
+
+  async function switchLink(d: VoiceShare, on: boolean) {
+    if (!d.link) return;
+    const mine = turn.current;
+    setLink({ is: "working" });
+    let next: Link;
+    try {
+      // The link shows what's saved, so save anything that isn't yet.
+      await refresh();
+      const { url } = await setDocumentShare(d.link, on);
+      next = url ? { is: "on", url } : { is: "off" };
+      if (!on) toast("The link is off. It no longer opens for anyone.");
+    } catch (e) {
+      next = { is: "off", problem: e instanceof Error ? e.message : "The link didn't change. Try again." };
+    }
+    if (mine === turn.current) setLink(next);
   }
 
   /** Fetches the newest copy first: this phone may have been asleep while the founder worked on a laptop. */
@@ -112,7 +143,7 @@ export default function TalkPage() {
     const [from, to] = job.type === "save" ? (["before", "after"] as const) : (["after", "before"] as const);
     if (job.edits.some((e) => now.get(e.key) !== e[from])) {
       setUndo(null);
-      setScreen({ is: "reply", said: "", reply: { kind: "unclear", say: "That part was changed somewhere else since, so I've left it alone. Tell me again if you still want to change it." } });
+      setScreen({ is: "reply", said: "", reply: { kind: "unclear", say: "That text was changed on another device a moment ago, so I haven't saved your change. Say it again if you still want it." } });
       return;
     }
     update((w) => job.edits.reduce((acc, e) => setVoiceField(acc, e.key, e[to]), w));
@@ -122,7 +153,7 @@ export default function TalkPage() {
     } else {
       setUndo(null);
       setScreen({ is: "idle" });
-      toast("Undone. It's back to how it was.");
+      toast("Change undone. The earlier wording is back.");
     }
   }, [job, ws, update, toast]);
 
@@ -139,13 +170,17 @@ export default function TalkPage() {
     void handle(text);
   };
 
-  const quickAsks = asks(ws.briefing !== null, voiceShares(ws).map((s) => s.key), aiOn);
+  const several = businesses.length > 1;
+  const quickAsks = asks(ws.briefing !== null, shares.map((s) => s.key), aiOn);
 
   return (
     <div className="mx-auto flex h-dvh max-w-md flex-col">
       <header className="flex items-center justify-between px-5 py-3">
-        <Logo href="/workspace" />
-        <Link href="/workspace" className="-mr-2 px-2 py-2.5 text-[13px] text-ink-400 hover:text-ink">Full workspace</Link>
+        <div className="flex min-w-0 items-center gap-2">
+          <Logo href="/workspace" compact={several} />
+          {several && <BusinessSwitcher />}
+        </div>
+        <NextLink href="/workspace" className="-mr-2 shrink-0 px-2 py-2.5 text-[13px] text-ink-400 hover:text-ink">Full workspace</NextLink>
       </header>
 
       <main className="flex flex-1 flex-col overflow-y-auto px-5 pb-4" aria-live="polite">
@@ -156,8 +191,8 @@ export default function TalkPage() {
           </div>
         ) : screen.is === "idle" ? (
           <div className="my-auto space-y-6 py-4">
-            <h1 className="anim-rise font-display text-[34px] font-semibold leading-[1.08] tracking-tighter2">
-              {ws.intake.founderName ? `${ws.intake.founderName.trim().split(/\s+/)[0]}, what` : "What"} do you need?
+            <h1 className="anim-rise font-display text-[30px] font-semibold leading-[1.12] tracking-tighter2">
+              {ws.intake.founderName ? `${ws.intake.founderName.trim().split(/\s+/)[0]}, what` : "What"} do you want to change, find or share?
             </h1>
             <div className="anim-rise flex flex-col items-start gap-2" style={{ animationDelay: "80ms" }}>
               {quickAsks.map((q) => (
@@ -189,7 +224,7 @@ export default function TalkPage() {
                 <button type="button" className="btn-ghost mt-4 w-full !py-3" onClick={() => void run({ type: "undo", edits: screen.edits })}>Undo</button>
               </div>
             )}
-            {screen.is === "reply" && <ReplyCard reply={screen.reply} shares={voiceShares(ws)} consumeExport={consumeExport} toast={toast} />}
+            {screen.is === "reply" && <ReplyCard reply={screen.reply} doc={doc} link={link} onLink={switchLink} consumeExport={consumeExport} toast={toast} />}
             <button type="button" className="px-1 py-2 text-[13px] text-ink-400 underline-offset-2 hover:underline" onClick={() => { turn.current++; setScreen({ is: "idle" }); }}>
               {screen.is === "thinking" ? "Cancel" : "Start again"}
             </button>
@@ -220,7 +255,8 @@ export default function TalkPage() {
         </p>
         <form onSubmit={submit} className="mt-3 flex items-end gap-2">
           <label htmlFor="talk-text" className="sr-only">Or type what you need</label>
-          {/* 16px text: anything smaller makes iPhones zoom in. */}
+          {/* A plain box, not SpeakArea: the big microphone above is already the way to speak here.
+              16px text: anything smaller makes iPhones zoom in. */}
           <textarea
             id="talk-text"
             ref={box}
@@ -246,12 +282,12 @@ export default function TalkPage() {
 
 /** Things to tap that show what can be said, picked from what this founder has. */
 function asks(planned: boolean, shares: string[], ai: boolean): string[] {
-  if (!planned) return ["What should I do next?", "Change my ask to 80 thousand"];
+  if (!planned) return ["What should I do next?", "Change the amount I'm raising to 80 thousand"];
   return [
     "What should I do next?",
-    "Any deadlines?",
-    shares.includes("summary") ? "Share my summary" : shares.includes("oneliner") ? "Share my one-liner" : "Who fits me?",
-    ai ? "What does my proof so far say?" : "Change my ask to 80 thousand",
+    "When are my deadlines?",
+    shares.includes("summary") ? "Share my summary" : shares.includes("oneliner") ? "Share my one-line description" : "Show my funding matches",
+    ai ? "What are my results so far?" : "Change the amount I'm raising to 80 thousand",
   ];
 }
 
@@ -259,7 +295,7 @@ function ChangeCard({ say, edits, busy, onSave, onCancel }: { say: string; edits
   const numbers = [...new Set(edits.flatMap((e) => newNumbers(showValue(e, e.before), showValue(e, e.after))))];
   return (
     <div className="card anim-rise-sm p-5">
-      <p className="text-[15px] leading-relaxed text-ink">{say || "Here's the change."}</p>
+      <p className="text-[15px] leading-relaxed text-ink">{say || "Check the change below before you save it."}</p>
       {edits.map((e) => (
         <div key={e.key} className="mt-4 border-t border-ink-100 pt-4">
           <p className="text-[13px] font-medium text-ink">{e.label}</p>
@@ -273,7 +309,7 @@ function ChangeCard({ say, edits, busy, onSave, onCancel }: { say: string; edits
       <div className="sticky -bottom-4 -mx-5 -mb-5 mt-4 rounded-b-2xl border-t border-ink-100 bg-white p-5 pt-4">
       {numbers.length > 0 && (
         <p className="mb-4 rounded-xl bg-mint-50 px-4 py-3 text-[14px] text-ink">
-          Did I hear {numbers.length > 1 ? "these" : "this"} right? <strong className="font-semibold">{numbers.join(", ")}</strong>
+          Check the new {numbers.length > 1 ? "numbers" : "number"}: <strong className="font-semibold">{numbers.join(", ")}</strong>
         </p>
       )}
       <div className="grid grid-cols-2 gap-2">
@@ -285,12 +321,11 @@ function ChangeCard({ say, edits, busy, onSave, onCancel }: { say: string; edits
   );
 }
 
-function ReplyCard({ reply, shares, consumeExport, toast }: { reply: Extract<Screen, { is: "reply" }>["reply"]; shares: ReturnType<typeof voiceShares>; consumeExport: () => boolean; toast: (t: string) => void }) {
-  const doc = reply.kind === "share" ? shares.find((s) => s.key === reply.shareKey) : undefined;
+function ReplyCard({ reply, doc, link, onLink, consumeExport, toast }: { reply: Extract<Screen, { is: "reply" }>["reply"]; doc?: VoiceShare; link: Link; onLink: (d: VoiceShare, on: boolean) => void; consumeExport: () => boolean; toast: (t: string) => void }) {
   const page = reply.kind === "open" ? VOICE_PAGES.find((p) => p.href === reply.href) : undefined;
   const lines = reply.kind === "answer" ? reply.lines ?? [] : [];
-  const gaps = doc ? gapsIn(doc.text) : 0;
-  const aloud = [reply.say, ...(doc ? [doc.text] : lines)].join(". ");
+  const gaps = doc?.gaps ?? 0;
+  const aloud = [reply.say, ...(doc?.text ? [doc.text] : lines)].join(". ");
 
   async function share(copy: boolean) {
     if (!doc || (doc.counts && !consumeExport())) return;
@@ -298,7 +333,12 @@ function ReplyCard({ reply, shares, consumeExport, toast }: { reply: Extract<Scr
       // Closing the share sheet without choosing anything throws; that's not a problem to report.
       return void navigator.share({ title: doc.label, text: doc.text }).catch(() => {});
     }
-    await navigator.clipboard.writeText(doc.text).then(() => toast("Copied. Paste it anywhere."), () => toast("I couldn't copy that. Press and hold the text instead."));
+    await copyText(doc.text);
+  }
+  const copyText = (text: string) => navigator.clipboard.writeText(text).then(() => toast("Copied. Paste it into an email or message."), () => toast("I couldn't copy that. Press and hold the text instead."));
+  async function sendLink(url: string) {
+    if (!doc || !navigator.share) return copyText(url);
+    return navigator.share({ title: doc.label, url }).catch(() => {});
   }
 
   return (
@@ -311,16 +351,41 @@ function ReplyCard({ reply, shares, consumeExport, toast }: { reply: Extract<Scr
       )}
       {doc && (
         <>
-          <p className="mt-4 max-h-[38dvh] overflow-y-auto whitespace-pre-line rounded-xl bg-ink-50 p-4 text-[14px] leading-relaxed text-ink-600">{doc.text}</p>
-          {gaps > 0 && <p className="mt-3 text-[13px] text-red-600">{gaps === 1 ? "There's 1 gap in [brackets]" : `There are ${gaps} gaps in [brackets]`} to fill before anyone sees this.</p>}
-          <div className="mt-4 grid grid-cols-2 gap-2">
+          {doc.text && <p className="mt-4 max-h-[38dvh] overflow-y-auto whitespace-pre-line rounded-xl bg-ink-50 p-4 text-[14px] leading-relaxed text-ink-600">{doc.text}</p>}
+          {gaps > 0 && <p className="mt-3 text-[13px] text-red-600">{gaps === 1 ? "There's 1 gap in [brackets]" : `There are ${gaps} gaps in [brackets]`} to fill before you share your {doc.label.toLowerCase()}.</p>}
+          {doc.text && <div className="mt-4 grid grid-cols-2 gap-2">
             <button type="button" className="btn-ghost !py-3" onClick={() => void share(true)}>Copy</button>
             <button type="button" className="btn-primary !py-3" onClick={() => void share(false)}>Share</button>
-          </div>
+          </div>}
+          {doc.link && <LinkPart doc={doc} link={link} onLink={onLink} onSend={sendLink} onCopy={copyText} />}
         </>
       )}
-      {page && <Link href={page.href} className="btn-primary mt-4 w-full !py-3">Open {page.label}</Link>}
+      {page && <NextLink href={page.href} className="btn-primary mt-4 w-full !py-3">Open {page.label}</NextLink>}
       {reply.kind !== "unclear" && reply.kind !== "open" && <ReadAloud text={aloud} />}
+    </div>
+  );
+}
+
+/** A web link to one document. Switching it on makes that document public to whoever has the link, so it always asks. */
+function LinkPart({ doc, link, onLink, onSend, onCopy }: { doc: VoiceShare; link: Link; onLink: (d: VoiceShare, on: boolean) => void; onSend: (url: string) => Promise<void>; onCopy: (url: string) => Promise<void> }) {
+  const name = doc.label.toLowerCase();
+  if (link.is === "on")
+    return (
+      <div className="mt-4 rounded-xl bg-mint-50 p-4">
+        <p className="text-[14px] font-medium text-ink">The link to your {name} is on.</p>
+        <p className="mt-1 break-all text-[13px] text-ink-600">{link.url}</p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button type="button" className="btn-ghost !py-3" onClick={() => void onCopy(link.url)}>Copy link</button>
+          <button type="button" className="btn-primary !py-3" onClick={() => void onSend(link.url)}>Send link</button>
+        </div>
+        <button type="button" className="btn-link mt-3 py-1 text-[13px]" onClick={() => onLink(doc, false)}>Switch the link off</button>
+      </div>
+    );
+  return (
+    <div className="mt-4 border-t border-ink-100 pt-4">
+      <p className="text-[14px] leading-relaxed text-ink-600">Anyone who has the link can open your {name}, until you switch the link off here or in Documents.</p>
+      {link.is === "off" && link.problem && <p role="alert" className="mt-2 text-[13px] text-red-600">{link.problem}</p>}
+      <button type="button" className={`${doc.text ? "btn-ghost" : "btn-primary"} mt-3 w-full !py-3`} disabled={link.is === "working"} onClick={() => onLink(doc, true)}>{link.is === "working" ? "One moment…" : `Switch on a link to your ${name}`}</button>
     </div>
   );
 }

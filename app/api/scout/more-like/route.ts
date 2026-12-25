@@ -68,7 +68,7 @@ export async function POST(req: NextRequest) {
   const now = (await loadHunt(q, access.workspaceId, hunt.id)) ?? hunt;
   const state = stateOfHunt(now);
   const note = round.limited
-    ? "You've used today's web searches. I'll finish this search tonight, and what I find appears in Who fits."
+    ? "You've used today's web searches. I'll finish this search tonight, and what I find appears in Funding matches."
     : round.problem ?? null;
   if (round.limited || round.problem) state.more = false;
   return NextResponse.json({ hunt: state, note, allowance: await searchAllowance(q, access.workspaceId, access.plan, searchCap(access)) });

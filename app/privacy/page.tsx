@@ -20,9 +20,11 @@ export default function PrivacyPage() {
         <ul className="list-disc space-y-2 pl-5">
           <li><strong className="text-ink">Your email address</strong>, so we can send you a sign-in link and code, and keep your workspace private to you.</li>
           <li><strong className="text-ink">What you tell us about your project</strong>: your answers to the plan questions (what you&apos;re building, stage, location, how much you want to raise), and anything you write or edit in your workspace, such as drafts and pitch answers.</li>
+          <li><strong className="text-ink">Facts about you</strong>, if you add it on the &ldquo;Why invest in you&rdquo; page: things you&apos;ve done, and words other people have written about you. When you upload a CV, letter or portfolio, Claude reads it once to suggest lines from it. We don&apos;t keep the file or its full text, only the lines you choose to save and the file&apos;s name. Only you can see them in FundPatnr, you can edit or remove any of them at any time, and they are used only in documents and messages written for you.</li>
           <li><strong className="text-ink">Copies of outreach emails and replies</strong>, only when you send from your own email with FundPatnr&apos;s hidden copy (Bcc) in place, or forward a reply to your FundPatnr address. We use them to mark what was sent and to sort replies; Claude reads a forwarded reply to say what kind it is. If a backer asks not to be contacted, we record that so no founder on FundPatnr drafts to them again.</li>
+          <li><strong className="text-ink">Files you add to Documents</strong>, such as certificates, forecasts and letters. They are private to you: no page or admin screen in FundPatnr shows them to anyone else, and Claude doesn&apos;t read them. If you switch on a share link, anyone who has that link can open that one document until you switch it off, and we count how many times it was opened. Deleting a file removes it from our live database straight away; backups clear within 30 days.</li>
           <li><strong className="text-ink">Usage records</strong> we need to run the service fairly: when you run a search, generate a draft or send outreach, and whether it worked.</li>
-          <li><strong className="text-ink">What you say on the Talk screen</strong>, as text only. Your phone or browser turns speech into words before it reaches us, so we never receive or store a recording. On Android, the browser usually does this using Google&apos;s speech service. On iPhone, the keyboard&apos;s own dictation does it. We use the words to answer you or prepare a change, and we don&apos;t keep a transcript.</li>
+          <li><strong className="text-ink">What you speak</strong>, as text only. When you press a microphone button or talk to the phone app, your browser or your phone&apos;s keyboard turns your speech into words before it reaches us, so we never receive or store a recording. Some do this on their maker&apos;s servers: Chrome, for example, sends the sound to Google. Words you speak into a text box are then treated like anything else you type. On the Talk screen we use them to answer you or prepare a change, and we don&apos;t keep a transcript.</li>
           <li><strong className="text-ink">Payment status</strong>, if you upgrade. Card details go straight to our payment provider; we never see or store them.</li>
         </ul>
         <p>We don&apos;t sell your data, and we don&apos;t use it for advertising.</p>
@@ -41,6 +43,9 @@ export default function PrivacyPage() {
           To help founders find funding, we collect publicly available, business-related information about investors, funds, grant bodies and programmes: for example what they invest in, typical amounts, recent deals and the contact route they publish. Where this includes a named person, we rely on legitimate interests, we keep only what is relevant to funding, and we record where each fact came from.
         </p>
         <p>
+          Founders can also save a recommendation somebody gave them, with that person&apos;s name and role. We ask founders to name only people who are happy to be named. If that&apos;s you and you want it removed, email <Mail />.
+        </p>
+        <p>
           If you are listed and want your details corrected, or want us to stop founders contacting you through FundPatnr, email <Mail />. We will act on it promptly, and an opt-out applies to every founder on the service.
         </p>
       </Section>
@@ -51,7 +56,7 @@ export default function PrivacyPage() {
           <li><strong className="text-ink">Vercel</strong>: hosts the website and runs the app.</li>
           <li><strong className="text-ink">Neon</strong>: our database, hosted in London.</li>
           <li><strong className="text-ink">Resend</strong>: sends sign-in emails and receives the hidden copies and forwarded replies described above.</li>
-          <li><strong className="text-ink">Anthropic (Claude)</strong>: the AI that writes your plan, match notes and drafts. It receives your project answers to do that, and the words of your requests on the Talk screen. Anthropic does not use this data to train its models.</li>
+          <li><strong className="text-ink">Anthropic (Claude)</strong>: the AI that writes your plan, match notes and drafts. It receives your project answers, your saved proof, any document you ask it to read and the words of your requests on the Talk screen, to do that. Anthropic does not use this data to train its models.</li>
           <li><strong className="text-ink">Stripe</strong>: takes payments, if you upgrade.</li>
         </ul>
         <p>Some of these providers process data outside the UK. Where they do, we rely on the legal safeguards UK law requires for international transfers.</p>

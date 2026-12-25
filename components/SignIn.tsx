@@ -117,7 +117,7 @@ export function SignIn() {
         ) : (
           <>
             <p className="mt-3 text-[15px] leading-relaxed text-ink-600">
-              Your plan, backers and drafts are saved to your account, so only you can see them. Enter your email and I&apos;ll send you a link and a code. No password.
+              Your funding plan, funding matches and drafts are saved to your account, so only you can see them. Enter your email and I&apos;ll send you a link and a code. No password.
             </p>
             <form onSubmit={submit} className="mt-6 space-y-3">
               <label htmlFor="signin-email" className="sr-only">Email address</label>

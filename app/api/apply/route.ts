@@ -3,7 +3,11 @@ import { aiGate, logAi } from "@/lib/ai-gate";
 import { APPLY_LIMITS, DRAFT_BATCH } from "@/lib/apply";
 import { aiDraftAnswers, aiImprove, aiReadForm, aiVideoScript, type DraftContext, type DraftIn } from "@/lib/apply-ai";
 import { requireWorkspace, type WorkspaceAccess } from "@/lib/auth";
+import { ACCOUNT_BUSINESSES } from "@/lib/businesses";
+import { researchBlock } from "@/lib/funding/deep";
 import { readPage } from "@/lib/funding/reader";
+import { proofBlock } from "@/lib/proof-db";
+import { publicUrl } from "@/lib/public-url";
 import type { CompanyProfile, Intake, PitchFacts } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -22,35 +26,21 @@ const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max
 async function claim(access: Auth, key: string): Promise<NextResponse | null> {
   const lim = APPLY_LIMITS[access.plan];
   const { rows } = await access.db.query<{ mine: boolean; others: number }>(
-    `select coalesce(bool_or(app_key = $2), false) as mine,
-            count(*) filter (where app_key <> $2 and ($3::boolean or created_at >= now() - interval '30 days'))::int as others
-       from applications_used where workspace_id = $1`,
+    `select coalesce(bool_or(app_key = $2 and workspace_id = $1), false) as mine,
+            count(*) filter (where not (app_key = $2 and workspace_id = $1) and ($3::boolean or created_at >= now() - interval '30 days'))::int as others
+       from applications_used where workspace_id in ${ACCOUNT_BUSINESSES}`,
     [access.workspaceId, key, lim.window === "ever"],
   );
   if (!rows[0]?.mine && (rows[0]?.others ?? 0) >= lim.applications) {
     return NextResponse.json(
       access.plan === "pro"
-        ? { error: `Pro covers ${lim.applications} new applications every 30 days, and you've started ${lim.applications}. You can keep working on those; a new one opens up as the oldest passes 30 days.` }
+        ? { error: `Pro covers ${lim.applications} new applications every 30 days across your businesses, and you've started ${lim.applications}. You can keep working on those; a new one opens up as the oldest passes 30 days.` }
         : { upgrade: true, error: `The free plan covers ${lim.applications} application from start to finish. Upgrade to Pro for up to ${APPLY_LIMITS.pro.applications} a month.` },
       { status: access.plan === "pro" ? 429 : 402 },
     );
   }
   await access.db.query(`insert into applications_used (workspace_id, app_key) values ($1, $2) on conflict do nothing`, [access.workspaceId, key]);
   return null;
-}
-
-/** Only public web pages: no local or private network addresses. */
-function publicUrl(raw: string): string | null {
-  try {
-    const u = new URL(raw.trim());
-    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
-    const h = u.hostname.toLowerCase();
-    if (h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") || !h.includes(".")) return null;
-    if (/^\d+\.\d+\.\d+\.\d+$/.test(h) || h.startsWith("[")) return null; // bare IPs
-    return u.href;
-  } catch {
-    return null;
-  }
 }
 
 function readContext(o: Record<string, unknown>): DraftContext | null {
@@ -126,6 +116,8 @@ export async function POST(req: NextRequest) {
 
   const ctx = readContext(body);
   if (!ctx) return NextResponse.json({ error: "Set up your profile first." }, { status: 400 });
+  ctx.research = await researchBlock(access.db, access.workspaceId, str(body.researchKey, 120));
+  ctx.facts = { ...ctx.facts, proof: await proofBlock(access) };
 
   if (body.kind === "draft") {
     const qs = (Array.isArray(body.questions) ? body.questions : []).map(readQuestion).filter((q): q is DraftIn & { answer: string } => !!q).slice(0, DRAFT_BATCH);
@@ -145,7 +137,7 @@ export async function POST(req: NextRequest) {
     const q = readQuestion(body.question);
     if (!q || !q.answer.trim()) return NextResponse.json({ error: "Which answer?" }, { status: 400 });
     const { rows } = await access.db.query<{ n: number }>(
-      `select count(*)::int as n from ai_runs where workspace_id = $1 and kind = 'apply_improve' and created_at >= now() - interval '30 days'`,
+      `select count(*)::int as n from ai_runs where workspace_id in ${ACCOUNT_BUSINESSES} and kind = 'apply_improve' and created_at >= now() - interval '30 days'`,
       [access.workspaceId],
     );
     const cap = APPLY_LIMITS[access.plan].improves;

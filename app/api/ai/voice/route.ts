@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { aiGate, logAi } from "@/lib/ai-gate";
 import { requireWorkspace } from "@/lib/auth";
+import { ACCOUNT_BUSINESSES } from "@/lib/businesses";
 import type { Intake } from "@/lib/types";
 import { VOICE_LIMITS, type VoiceField } from "@/lib/voice";
 import { aiVoice } from "@/lib/voice-ai";
@@ -30,7 +31,7 @@ export async function POST(req: NextRequest) {
 
   if (!access.admin) {
     const { rows: used } = await access.db.query<{ n: number }>(
-      `select count(*)::int as n from ai_runs where workspace_id = $1 and kind = 'voice' and created_at >= now() - interval '30 days'`,
+      `select count(*)::int as n from ai_runs where workspace_id in ${ACCOUNT_BUSINESSES} and kind = 'voice' and created_at >= now() - interval '30 days'`,
       [access.workspaceId],
     );
     const limit = VOICE_LIMITS[access.plan];

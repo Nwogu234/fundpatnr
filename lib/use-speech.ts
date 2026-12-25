@@ -1,35 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { recognition, type Recognition } from "./use-dictation";
 
 /**
- * Speech to text using what the phone already has, so it costs nothing.
- *
- * Android (Chrome, Samsung Internet): the browser's own speech recognition.
- * iPhone and iPad: Safari has the same feature, but it is unreliable in installed apps and,
- * since iOS 27, often in Safari too (WebKit bugs 225298 and 321436). There we use the
- * microphone on the phone's keyboard instead, which works everywhere.
+ * Speech for the Talk screen: one press takes one request, and it ends when the founder pauses.
+ * Text boxes use useDictation instead, which keeps typing until it's stopped. Both share the same
+ * check for browsers that can't listen; there, Talk points to the microphone on the phone's keyboard.
  */
-
-interface Recognition {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-}
-
-export const isIOS = () => typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
-
-function recognition(): (new () => Recognition) | null {
-  if (typeof window === "undefined" || isIOS()) return null;
-  const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
-}
 
 const PROBLEMS: Record<string, string> = {
   "not-allowed": "Your browser is blocking the microphone. Allow it in the site settings, or type below.",

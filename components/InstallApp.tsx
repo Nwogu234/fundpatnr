@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PartnerMark } from "@/components/partner";
-import { isIOS } from "@/lib/use-speech";
+import { isIOS } from "@/lib/use-dictation";
 
 /**
  * Putting FundPatnr on a phone's home screen. Android browsers offer a one-tap install;
@@ -73,7 +73,7 @@ function Steps({ way }: { way: Way }) {
   );
 }
 
-/** "Put me on your home screen", shown on Talk until it's installed. */
+/** "Add FundPatnr to your home screen", shown on Talk until it's installed. */
 export function InstallCard() {
   const { way, install } = useInstall();
   const [open, setOpen] = useState(false);
@@ -81,7 +81,7 @@ export function InstallCard() {
   return (
     <div className="card px-4 py-3 text-left text-[14px] leading-relaxed text-ink-600">
       <div className="flex items-center justify-between gap-3">
-        <span>Keep me on your home screen.</span>
+        <span>Add FundPatnr to your home screen.</span>
         <button type="button" className="btn-ghost shrink-0 !px-4 !py-2 text-[13px]" aria-expanded={way === "button" ? undefined : open} onClick={() => (way === "button" ? void install() : setOpen((o) => !o))}>
           {way === "button" ? "Install" : open ? "Close" : "Show me how"}
         </button>
@@ -108,7 +108,7 @@ export function InstallBar() {
   return (
     <div className="no-print anim-rise-sm mx-5 mt-4 flex items-center gap-3 rounded-2xl bg-ink py-3 pl-3 pr-2 text-white sm:hidden">
       <PartnerMark size={32} className="rounded-lg ring-1 ring-white/10" />
-      <p className="flex-1 text-[14px] leading-snug">On your phone? Tell me what you need instead of typing it.</p>
+      <p className="flex-1 text-[14px] leading-snug">On your phone? Speak your changes and questions instead of typing them.</p>
       <Link href="/workspace/talk" className="rounded-full bg-white px-4 py-2.5 text-[13px] font-medium text-ink">Talk</Link>
       <button type="button" onClick={hide} aria-label="Hide this" className="grid h-10 w-8 place-items-center text-white/60">
         <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="m5 5 10 10M15 5 5 15" /></svg>

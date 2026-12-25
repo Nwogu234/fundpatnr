@@ -484,4 +484,18 @@ create table if not exists funding_alerts (
   created_at      timestamptz not null default now(),
   unique (workspace_id, programme_id)
 );
+-- What founders looked for and the database had too little of, for the social media radar to search for.
+-- Only the kind of business and the country: nothing here links to a founder.
+create table if not exists funding_gaps (
+  id             bigserial primary key,
+  gap_key        text not null unique,
+  business_kind  text not null,
+  country        text not null default 'GLOBAL',
+  asked          int not null default 1,
+  created_at     timestamptz not null default now(),
+  last_asked_at  timestamptz not null default now(),
+  sent_at        timestamptz
+);
+-- The kind of business in a few plain words ("street food"), written without names or details.
+alter table founder_scouts add column if not exists kind text;
 `;

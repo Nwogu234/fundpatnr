@@ -182,6 +182,7 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
     `with old as (
        select workspace_id, plan, next_index from founder_scouts
         where next_index < jsonb_array_length(plan) and updated_at < now() - interval '20 minutes'
+          and workspace_id not in (select id from workspaces where archived_at is not null)
         limit 20 for update)
      update founder_scouts f set next_index = jsonb_array_length(f.plan), updated_at = now()
        from old where f.workspace_id = old.workspace_id

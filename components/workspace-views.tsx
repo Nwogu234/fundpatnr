@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
+import { BusinessesCard } from "@/components/businesses";
 import { FoundStep, GapQuestions, LogoTile, SourcesStep, emptyProfile, fmtDate, gapsFor } from "@/components/onboarding";
 import { PartnerNote, Thinking, usePartner } from "@/components/partner";
 import { ReadinessPath } from "@/components/readiness";
@@ -502,6 +503,7 @@ function ProfileView({ onEditProfile, onEditAnswers }: { onEditProfile: () => vo
         </section>
 
         <aside className="space-y-4">
+          <BusinessesCard />
           <section className="card p-5">
             <h2 className="text-sm font-semibold text-ink">Your business today</h2>
             <dl className="mt-2 text-sm">

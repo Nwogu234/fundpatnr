@@ -200,7 +200,7 @@ const TRADE_WORDS: [Trade, RegExp][] = [
   ["farm", /\b(farm\w*|poultry|livestock|crops?|fish(ery|eries| pond| ponds)|cassava|maize|cattle|goats?|agri\w*)\b/i],
   ["beauty", /\b(salons?|hair\w*|barb(er|ers|ing)|beauty|skincare|cosmetics?|make-?up|nails?|spa|wigs?)\b/i],
   ["food", /\b(foods?|bak(er|ery|eries|ing)|restaurants?|cafes?|cafés?|cater(er|ers|ing)|kitchens?|snacks?|drinks?|sauces?|meals?|cakes?|bread|buka|juice|spices?|chops)\b/i],
-  ["service", /\b(clean(er|ers|ing)|plumb\w*|electric(al|ian|ians)|carpent\w*|builders?|construction|repairs?|mechanics?|laundry|logistics|deliver(y|ies)|transport|driv(er|ers|ing)|gyms?|academy|football|boxing|fitness|event planning|events|photograph\w*|music|film|dance|printing|tours?|hotels?|guest ?house|school|nursery|childcare|care home)\b/i],
+  ["service", /\b(clean(er|ers|ing)|clean (offices|homes|houses|schools)|plumb\w*|electric(al|ian|ians)|carpent\w*|builders?|construction|repairs?|mechanics?|laundry|logistics|deliver(y|ies)|transport|driv(er|ers|ing)|gyms?|academy|football|boxing|fitness|event planning|events|photograph\w*|music|film|dance|printing|tours?|hotels?|guest ?house|school|nursery|childcare|care home)\b/i],
   ["shop", /\b(shops?|stores?|retail\w*|market|stall|supermarket|provisions|trad(e|er|ers|ing)|wholesale|import\w*|resell\w*|sell(s|ing)?)\b/i],
 ];
 /** Words that mean the product itself is technology, whatever trade it serves: "an app for salons" is an app. */

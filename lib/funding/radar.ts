@@ -3,7 +3,8 @@
  * A social post is only ever a lead. Nothing from the post itself is saved as funding:
  *   1. FundPatnr searches the web for the programme itself.
  *   2. The funder's site must turn up in that search too, so a made-up "grant" site
- *      in a post isn't enough. If it doesn't, the find waits for the admin to decide.
+ *      in a post isn't enough. If it doesn't, the find is left out, unless the search
+ *      turns up the programme's real page.
  *   3. The funder's own page is read like any other page, and only what it says is saved.
  * FundPatnr never opens Facebook, Instagram or Threads.
  */
@@ -18,10 +19,10 @@ import type { SearchHit } from "./search/types";
 
 export const RADAR_JOB = "social_lead";
 
-export type LeadStatus = "waiting" | "added" | "known" | "check" | "nothing" | "binned";
+export type LeadStatus = "waiting" | "added" | "known" | "nothing";
 export type Lead = {
   id: number; name: string; funder: string | null; official_url: string | null; post_url: string | null; posted_on: string | null; cares_about: string | null;
-  status: LeadStatus; reason: string | null; found: string[]; approved: boolean; created_at: string; checked_at: string | null;
+  status: LeadStatus; reason: string | null; found: string[]; created_at: string; checked_at: string | null;
 };
 
 /** Places that aren't a funder's own site: social apps, short links, form builders and chat links. */
@@ -64,11 +65,11 @@ export async function addFinds(q: Queryable, finds: Find[]): Promise<{ added: nu
       `insert into social_leads (dedupe_key, name, funder, official_url, post_url, posted_on, status, reason, cares_about)
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        on conflict (dedupe_key) do update set funder = excluded.funder, official_url = excluded.official_url, post_url = excluded.post_url,
-         posted_on = excluded.posted_on, cares_about = excluded.cares_about, status = excluded.status, reason = excluded.reason, found = '{}', approved = false, created_at = now(), checked_at = null
+         posted_on = excluded.posted_on, cares_about = excluded.cares_about, status = excluded.status, reason = excluded.reason, found = '{}', created_at = now(), checked_at = null
          where social_leads.created_at < now() - interval '60 days'
        returning id`,
       [slugify(f.name) || f.name.toLowerCase(), f.name, f.funder, isOfficialLink(f.officialUrl) ? f.officialUrl : null, f.postUrl, f.postedOn,
-       f.warning ? "check" : "waiting", f.warning ? `Muse's warning: ${f.warning}` : null, f.caresAbout],
+       f.warning ? "nothing" : "waiting", f.warning ? `Muse flagged a problem: ${f.warning}` : null, f.caresAbout],
     );
     if (!r.rows[0]) continue;
     added++;
@@ -77,11 +78,11 @@ export async function addFinds(q: Queryable, finds: Find[]): Promise<{ added: nu
   return { added, repeats: finds.length - added };
 }
 
-// Ahead of the gardener's own searches: someone is waiting for the result.
+// Ahead of the gardener's own searches, so new finds reach founders the same day.
 const queueCheck = (q: Queryable, id: number) => enqueue(q, RADAR_JOB, { leadId: id }, { dedupeKey: `social:${id}`, priority: 10 });
 
 const settle = (q: Queryable, id: number, status: LeadStatus, reason: string | null, found: string[] = [], url: string | null = null) =>
-  q.query(`update social_leads set status = $2, reason = $3, found = $4, official_url = coalesce($5, official_url), checked_at = now() where id = $1 and status <> 'binned'`, [id, status, reason, found, url]);
+  q.query(`update social_leads set status = $2, reason = $3, found = $4, official_url = coalesce($5, official_url), checked_at = now() where id = $1`, [id, status, reason, found, url]);
 
 /** Names of the funding saved from a page. */
 async function savedFrom(q: Queryable, url: string): Promise<string[]> {
@@ -100,23 +101,17 @@ export async function checkLead(q: Queryable, id: number): Promise<LeadStatus | 
   const lead = rows[0];
   if (!lead) return null;
 
-  let url = lead.official_url;
-  if (!lead.approved || !url) {
-    const { hits, error } = await cachedSearch(q, {
-      query: `${PREFER_OFFICIAL} ${lead.name} ${lead.funder ?? ""} apply`.trim(),
-      objective: `Find the official page of "${lead.name}"${lead.funder ? ` run by ${lead.funder}` : ""}: who can apply, how much it gives, the deadline and how to apply.`,
-    }, 0.5);
-    if (!hits.length && error) throw new Error(error);
-    const official = url;
-    if (official) {
-      if (!pickPages(hits, 10).some((h) => sameSite(h, official))) {
-        await settle(q, id, "check", `I searched for it and ${hostOf(official)} didn't come up. Open the site and see if it looks real.`);
-        return "check";
-      }
-    } else url = pageFor(lead.name, hits);
-  }
+  const { hits, error } = await cachedSearch(q, {
+    query: `${PREFER_OFFICIAL} ${lead.name} ${lead.funder ?? ""} apply`.trim(),
+    objective: `Find the official page of "${lead.name}"${lead.funder ? ` run by ${lead.funder}` : ""}: who can apply, how much it gives, the deadline and how to apply.`,
+  }, 0.5);
+  if (!hits.length && error) throw new Error(error);
+  // The link from the post counts only if our own search also finds that site.
+  const given = lead.official_url;
+  const confirmed = given && pickPages(hits, 10).some((h) => sameSite(h, given));
+  const url = confirmed ? given : pageFor(lead.name, hits);
   if (!url) {
-    await settle(q, id, "nothing", "I couldn't find a page for it on a funder's own website.");
+    await settle(q, id, "nothing", given ? `My own search didn't turn up ${hostOf(given)}, so I didn't trust it.` : "I couldn't find a page for it on a funder's own website.");
     return "nothing";
   }
 
@@ -139,7 +134,7 @@ export async function runRadarJob(q: Queryable, job: Job): Promise<void> {
   }
 }
 
-/** Checks waiting finds straight after a paste, three at a time. The gardener finishes any left over. */
+/** Checks waiting finds straight after they arrive, three at a time. The gardener finishes any left over. */
 export async function runRadar(q: Queryable, seconds: number): Promise<void> {
   const stopAt = Date.now() + seconds * 1000;
   await Promise.all([1, 2, 3].map(async (n) => {
@@ -154,18 +149,7 @@ export async function runRadar(q: Queryable, seconds: number): Promise<void> {
 
 export async function listLeads(q: Queryable): Promise<Lead[]> {
   const { rows } = await q.query<Lead>(
-    `select id, name, funder, official_url, post_url, posted_on::text, cares_about, status, reason, found, approved, created_at, checked_at
-       from social_leads where status <> 'binned' order by (status = 'check') desc, created_at desc, id desc limit 100`);
+    `select id, name, funder, official_url, post_url, posted_on::text, cares_about, status, reason, found, created_at, checked_at
+       from social_leads order by created_at desc, id desc limit 100`);
   return rows.map((r) => ({ ...r, id: Number(r.id) }));
-}
-
-/** The admin's decision on a find that needs a look. "add" still reads the funder's page first. */
-export async function decideLead(q: Queryable, id: number, action: "add" | "bin"): Promise<boolean> {
-  const r = await q.query(
-    action === "add"
-      ? `update social_leads set status = 'waiting', approved = true, reason = null where id = $1 and status = 'check'`
-      : `update social_leads set status = 'binned', checked_at = now() where id = $1 and status = 'check'`, [id]);
-  if (!r.rowCount) return false;
-  if (action === "add") await queueCheck(q, id);
-  return true;
 }

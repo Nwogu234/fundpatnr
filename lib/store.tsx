@@ -62,6 +62,8 @@ interface Ctx {
   closeUpgrade: () => void;
   consumeExport: () => boolean; // returns false if gated
   isPro: boolean;
+  /** True for the FundPatnr team, as decided by the server. */
+  admin: boolean;
   /** "demo" when no database is configured (localStorage only). */
   auth: AuthState;
   email: string | null;
@@ -78,6 +80,7 @@ interface RemoteResponse {
   id?: string;
   plan?: "free" | "pro";
   email?: string | null;
+  admin?: boolean;
 }
 
 /** Keeps whichever copy of each outreach item is newer, so worker updates show up. */
@@ -101,6 +104,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [email, setEmail] = useState<string | null>(null);
   // With accounts on, the plan comes only from the server (set by the Stripe webhook).
   const [serverPlan, setServerPlan] = useState<"free" | "pro">("free");
+  const [admin, setAdmin] = useState(false);
   const [remoteLoaded, setRemoteLoaded] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -121,6 +125,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setEmail(remote.email ?? null);
     const plan = remote.plan === "pro" ? "pro" : "free";
     setServerPlan(plan);
+    setAdmin(remote.admin === true);
     setWs((cur) => {
       if (remote.workspace) {
         if (initial) return { ...remote.workspace, plan };
@@ -270,6 +275,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         closeUpgrade: () => setUpgradeOpen(false),
         consumeExport,
         isPro,
+        admin,
         auth,
         email,
         refresh,

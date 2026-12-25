@@ -222,7 +222,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
       ) : (
         <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
           <div className="card p-5 sm:p-6">
-            <h2 className="font-display text-xl font-semibold">1. Tell me why you do this</h2>
+            <h2 className="font-display text-xl font-semibold">1. Tell me about you and your customers</h2>
             <p className="mb-5 mt-1 text-sm text-ink-600">
               {hasStory(ws.pitchFacts) ? "These are the answers you've already given me. Add to them if you like, then press Research this funder." : "I use your answers in your messages, applications and pitch deck, so funders hear your real reasons. All three are optional, and you only answer them once."}
             </p>

@@ -366,7 +366,7 @@ export default function PitchPage() {
               : "Write your story here so it's in one place. When you're signed in, Claude uses it to write your deck and grant answers."}
           </p>
           <div className="card mb-8 p-5 sm:p-6">
-            <h3 className="font-display text-lg font-semibold">Why you do this</h3>
+            <h3 className="font-display text-lg font-semibold">About you and your customers</h3>
             <p className="mb-5 mt-1 text-sm text-ink-600">I use these answers in your pitch deck, messages and applications so funders hear your real reasons. They&apos;re optional, and I never add anything you didn&apos;t say.</p>
             <StoryFields />
           </div>

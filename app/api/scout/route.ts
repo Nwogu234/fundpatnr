@@ -10,6 +10,7 @@ import { db, env, postJSON } from "@/lib/server";
 import { loadCandidates } from "@/lib/funding/candidates";
 import { ENOUGH_IN_DATABASE, ENOUGH_STRONG, GAP_BELOW, ensurePlan, linkFromDatabase, loadScout, noteGap, profileKey, QUICK_PAGES, runRound, searchAllowance, startQuick, stateOf } from "@/lib/funding/live-scout";
 import { judgeAndRank } from "@/lib/funding/judge";
+import { cleanPrefs, ENOUGH_LIKED, hasPrefs, isLiked, orderForPrefs } from "@/lib/prefs";
 import { applyValues, loadValueChecks } from "@/lib/funding/values";
 import { cleanValues } from "@/lib/values";
 import { backfillAmounts, refreshFx } from "@/lib/funding/fx";
@@ -33,6 +34,8 @@ interface Body {
   more?: boolean;
   /** The founder has nothing on their list yet: show the first few finds fast, then ask for more. */
   quick?: boolean;
+  /** The kind of funding they asked for isn't working out, so suggest something to try alongside it. */
+  slow?: boolean;
 }
 
 /** The quick first look shows this many at most, and only ones Claude scored at least this well. */
@@ -184,7 +187,8 @@ export async function POST(req: NextRequest) {
       // The shared database first: link every niche match already saved. Only search the web
       // when there aren't enough, when the founder asks (Search again), or to carry on a search.
       const inDatabase = await linkFromDatabase(pool, workspaceId, tags.length ? tags : detectSectors(intake.building).filter((t) => t !== "generalist"), intake);
-      knownThin = !quick && (await isThin(pool, workspaceId, profileKey(intake)));
+      // Thin overall, or thin for the kind of money they asked for.
+      knownThin = !quick && (await isThin(pool, workspaceId, profileKey(intake)) || await likedThin(pool, workspaceId, intake));
       const needWeb = !!body.fresh || inDatabase < ENOUGH_IN_DATABASE || knownThin || (!!body.more && row.next_index > 0);
       if (!needWeb) {
         fromDatabase = inDatabase;
@@ -216,7 +220,10 @@ export async function POST(req: NextRequest) {
     if (scout) scout.checked = all.length;
     results = rankTargets(all, intake, primary, secondary, tags);
     // The first look judges what was just found for them, then the best of the rest.
-    if (quick) results = [...results.filter((t) => t.foundForYou), ...results.filter((t) => !t.foundForYou)].slice(0, QUICK_JUDGED);
+    if (quick) {
+      const turn = (t: Target) => Number(!!t.foundForYou) + Number(isLiked(t, intake.prefs));
+      results = [...results].sort((a, b) => turn(b) - turn(a)).slice(0, QUICK_JUDGED);
+    }
   } catch (e) {
     console.error("funding database lookup failed", e);
     return NextResponse.json({ error: "I couldn't reach the funding database just now. Your current list is still here." }, { status: 503 });
@@ -234,7 +241,7 @@ export async function POST(req: NextRequest) {
       // Values already compared move the order here; new ones are compared by /api/scout/values.
       results = applyValues(outcome.results, await loadValueChecks(pool, workspaceId, cleanValues(body.values)));
       if (scout) { scout.judged = outcome.judged; scout.ruledOut = outcome.ruledOut; scout.strong = outcome.strong; }
-      if (scout && !quick && !knownThin && scout.strong < ENOUGH_STRONG && (await isThin(pool, workspaceId, profileKey(intake)))) {
+      if (scout && !quick && !knownThin && ((scout.strong < ENOUGH_STRONG && (await isThin(pool, workspaceId, profileKey(intake)))) || (await likedThin(pool, workspaceId, intake)))) {
         // Plenty shared their words, but few really fit: search the web for them after all.
         if (scout.fromDatabase && scout.done < scout.planned && scout.allowance.used < scout.allowance.cap) { scout.more = true; scout.fromDatabase = 0; }
         if (scout.strong < GAP_BELOW) {
@@ -246,7 +253,9 @@ export async function POST(req: NextRequest) {
       console.error("ranking with Claude failed", e);
     }
   }
-  results = quick ? results.filter((t) => t.judged && (t.match ?? 0) >= QUICK_MIN_FIT).slice(0, QUICK_SHOWN) : results.slice(0, 60);
+  // The kinds of money the founder asked for come first. The scores don't change.
+  results = orderForPrefs(quick ? results.filter((t) => t.judged && (t.match ?? 0) >= QUICK_MIN_FIT) : results, cleanPrefs(intake.prefs), !!body.slow);
+  results = results.slice(0, quick ? QUICK_SHOWN : 60);
   if (!body.more) await logScout(workspaceId, "live", results.length);
   return NextResponse.json({ source: "live", results: forPlan(access, results), note, scout });
 }
@@ -268,6 +277,24 @@ async function isThin(pool: NonNullable<ReturnType<typeof db>>, workspaceId: str
     [workspaceId, key],
   );
   return !!rows[0]?.screened && rows[0].strong < ENOUGH_STRONG;
+}
+
+/** The money types Claude's judgements use for each kind a founder can ask for. */
+const JUDGED_AS: Record<string, string[]> = {
+  accelerator: ["accelerator"], grant: ["grant", "prize"], angel: ["angel", "angel_network"], fund: ["vc_fund", "government_fund", "corporate"], loan: ["loan"],
+};
+
+/** Whether a full pass found too few strong fits of the kind of money this founder asked for. */
+async function likedThin(pool: NonNullable<ReturnType<typeof db>>, workspaceId: string, intake: Intake): Promise<boolean> {
+  const prefs = cleanPrefs(intake.prefs);
+  const types = prefs.likes.flatMap((l) => JUDGED_AS[l] ?? []);
+  if (!hasPrefs(prefs) || !types.length) return false;
+  const { rows } = await pool.query<{ screened: boolean; strong: number }>(
+    `select exists (select 1 from fit_screens where workspace_id = $1 and profile_key = $2) as screened,
+            (select count(*)::int from fit_checks where workspace_id = $1 and profile_key = $2 and fit >= 65 and eligible <> 'no' and money_type = any($3::text[])) as strong`,
+    [workspaceId, profileKey(intake), types],
+  );
+  return !!rows[0]?.screened && rows[0].strong < ENOUGH_LIKED;
 }
 
 /** The founder's own words from the pitch pack, to help Claude plan their search. Their personal story stays out: it's for what they write, not for search engines. */

@@ -4,7 +4,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { PartnerNote, Thinking } from "@/components/partner";
 import { PageHeader } from "@/components/ui";
 import { SpeakArea, SpeakInput } from "@/components/SpeakField";
+import { PrefsPicker, prefsTake } from "@/components/preferences";
 import { formatGBP } from "@/lib/briefing";
+import { cleanPrefs, EMPTY_PREFS } from "@/lib/prefs";
 import { emptyProfile } from "@/lib/profile/empty";
 import type { CompanyMatch, CompanyProfile, CompanyStatus, FactSource, Intake, Stage } from "@/lib/types";
 
@@ -176,7 +178,7 @@ export function SourcesStep({
         <PartnerNote animate={false}>
           {hasAny
             ? "I'll read these, then show you what I found so you can correct it."
-            : "No website or company yet? That's fine. Press \"I don't have any of these yet\" and I'll ask you four short questions instead."}
+            : "No website or company yet? That's fine. Press \"I don't have any of these yet\" and I'll ask you a few short questions instead."}
         </PartnerNote>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
@@ -375,7 +377,7 @@ export function LogoTile({ url, name, color, size = 48 }: { url?: string; name?:
 
 /* ---------------------------------------------------------------- step 3 */
 
-type Gap = "building" | "stage" | "spend" | "status";
+type Gap = "building" | "stage" | "spend" | "status" | "prefs";
 
 const ASKS = [25000, 50000, 75000, 100000, 150000, 250000];
 
@@ -414,14 +416,15 @@ function spendTake(text: string, ask: number): ReactNode {
   return <>Good, that&apos;s specific and has numbers. {askLine}</>;
 }
 
-/** Which questions the profile left open. Spend is always asked: only the founder knows it. */
+/** Which questions the profile left open. Spend is always asked: only the founder knows it. Funding preferences are asked once, and can be left blank. */
 export function gapsFor(intake: Intake, profile: CompanyProfile | null | undefined, all = false): Gap[] {
-  if (all) return ["building", "stage", "spend", "status"];
+  if (all) return ["building", "stage", "spend", "status", "prefs"];
   const gaps: Gap[] = [];
   if (intake.building.trim().length < 15) gaps.push("building");
   if (!intake.stage) gaps.push("stage");
   gaps.push("spend");
   if (!intake.status || (!profile?.company.number && !intake.location.trim())) gaps.push("status");
+  if (!intake.prefs) gaps.push("prefs");
   return gaps;
 }
 
@@ -436,8 +439,8 @@ export function GapQuestions({ initial, gaps, foundSomething, onDone, onBack }: 
   const set = <K extends keyof Intake>(k: K, v: Intake[K]) => setForm((f) => ({ ...f, [k]: v }));
   const gap = gaps[idx];
   const total = gaps.length;
-  const canNext = { building: form.building.trim().length >= 15, stage: !!form.stage, spend: form.spend.trim().length >= 5, status: !!form.status }[gap];
-  const word = ["", "One", "Two", "Three", "Four"][total] ?? String(total);
+  const canNext = { building: form.building.trim().length >= 15, stage: !!form.stage, spend: form.spend.trim().length >= 5, status: !!form.status, prefs: true }[gap];
+  const word = ["", "One", "Two", "Three", "Four", "Five"][total] ?? String(total);
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -536,7 +539,16 @@ export function GapQuestions({ initial, gaps, foundSomething, onDone, onBack }: 
             </div>
           )}
 
+          {gap === "prefs" && (
+            <div className="mt-3">
+              <h2 className="font-display text-[22px] font-semibold tracking-tight">What kinds of funding would you like for your business?</h2>
+              <p className="mb-4 mt-1.5 text-sm text-ink-400">You can skip this. I&apos;ll build your plan around what you&apos;d like. If you&apos;re not sure, leave it blank and I&apos;ll recommend where to start.</p>
+              <PrefsPicker value={form.prefs ?? EMPTY_PREFS} onChange={(p) => set("prefs", p)} />
+            </div>
+          )}
+
           <PartnerNote className="mt-7" animate={false}>
+            {gap === "prefs" && prefsTake(cleanPrefs(form.prefs), form.status)}
             {gap === "building" && buildingTake(form.building)}
             {gap === "stage" && (form.stage ? STAGE_TAKE[form.stage] : "Pick the closest one. Some funders only back new ideas and others only back businesses with sales, so this decides which ones I show you.")}
             {gap === "spend" && spendTake(form.spend, form.ask)}
@@ -551,7 +563,7 @@ export function GapQuestions({ initial, gaps, foundSomething, onDone, onBack }: 
           {idx < total - 1 ? (
             <button className="btn-primary" disabled={!canNext} onClick={() => setIdx(idx + 1)}>Next</button>
           ) : (
-            <button className="btn-accent" disabled={!canNext} onClick={() => onDone(form)}>Show my funding plan</button>
+            <button className="btn-accent" disabled={!canNext} onClick={() => onDone(gap === "prefs" ? { ...form, prefs: cleanPrefs(form.prefs) } : form)}>Show my funding plan</button>
           )}
         </div>
       </div>

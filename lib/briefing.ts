@@ -1,4 +1,5 @@
-import type { Bucket, BucketId, Briefing, ChecklistItem, CompanyStatus, Insight, Intake, RouteStep } from "./types";
+import { BUCKET_FOR, canStartNow, cleanPrefs, hasPrefs, listTypes } from "./prefs";
+import type { Bucket, BucketId, Briefing, ChecklistItem, CompanyStatus, FundingPrefs, Insight, Intake, RouteStep } from "./types";
 
 export const BUCKETS: Record<BucketId, Bucket> = {
   seis_angels: {
@@ -28,6 +29,20 @@ export const BUCKETS: Record<BucketId, Bucket> = {
     plainName: "Grow on customer money, borrow against sales",
     summary:
       "Grow on what customers pay you, plus pre-sales or revenue-based finance. You keep control, and if you raise later, you raise from a much stronger position.",
+  },
+  accelerators: {
+    id: "accelerators",
+    name: "Accelerators",
+    plainName: "Programmes of a few months with mentors, other founders and often some money",
+    summary:
+      "You apply, and if you get in you join a group of founders for a few months of coaching. Most give some money. Many take a small share of your company in return, and some take none.",
+  },
+  loans: {
+    id: "loans",
+    name: "Loans",
+    plainName: "Money you pay back with interest",
+    summary:
+      "You borrow a fixed amount and pay it back each month with interest. You keep all of your company, but you owe the repayments whether or not sales go well.",
   },
 };
 
@@ -115,7 +130,35 @@ export function regionOf(intake: Pick<Intake, "status" | "location">): Region {
   return intake.status === "global" ? "other" : intake.location.trim() ? "other" : "uk";
 }
 
+/** Buckets that match what the founder asked for, split by whether they can start them today. */
+export function likedBuckets(prefs: FundingPrefs, status: Intake["status"]): { now: BucketId[]; later: BucketId[] } {
+  const company = canTakeEquity(status);
+  const of = (now: boolean) => prefs.likes.filter((l) => canStartNow(l, company) === now).map((l) => BUCKET_FOR[l]);
+  return { now: of(true), later: of(false) };
+}
+
+/**
+ * The founder's preferences first, as far as they can start on them today; the recommendation for
+ * their situation fills the gaps. Grants stay available as the second route even for a founder who'd
+ * rather avoid them, because a grant takes nothing in return. Investors they don't want never appear.
+ */
 function pickBuckets(intake: Intake, sectors: string[]): [BucketId, BucketId] {
+  const usual = pickUsualBuckets(intake, sectors);
+  const prefs = cleanPrefs(intake.prefs);
+  if (!hasPrefs(prefs)) return usual;
+  const avoid = prefs.avoids.map((a) => BUCKET_FOR[a]);
+  const company = canTakeEquity(intake.status);
+  const startable = (b: BucketId) => company || (b !== "seis_angels" && b !== "micro_vc");
+  const liked = likedBuckets(prefs, intake.status);
+  // Among several likes, the one that suits their situation goes first.
+  const order = (bs: BucketId[]) => [...usual.filter((b) => bs.includes(b)), ...bs.filter((b) => !usual.includes(b))];
+  const others = [...usual, "grants" as const, "accelerators" as const, "revenue_first" as const].filter((b) => !avoid.includes(b));
+  const primary = [...order(liked.now), ...others.filter(startable), "revenue_first" as const][0];
+  const secondary = [...order(liked.now), ...order(liked.later), ...others.filter((b) => b !== "revenue_first"), "grants" as const, "revenue_first" as const].find((b) => b !== primary)!;
+  return [primary, secondary];
+}
+
+function pickUsualBuckets(intake: Intake, sectors: string[]): [BucketId, BucketId] {
   const grantFriendly = sectors.some((s) => GRANT_SECTORS.includes(s));
   const { stage, status } = intake;
 
@@ -157,8 +200,12 @@ export function buildPath(intake: Intake, primary: BucketId, secondary: BucketId
         ? canTakeEquity(intake.status)
           ? "Start with grants and competitions. You keep all of your company, and a win makes investors take you more seriously."
           : "You can apply for many grants and competitions straight away, without a company and without giving away any shares."
-        : primary === "revenue_first"
-          ? "Keep growing on customer money. Every pound from a customer is a pound you don't give shares away for."
+        : primary === "accelerators"
+          ? "Apply to accelerators that take businesses at your stage. They run on fixed dates, so apply to several. Check each one's terms for how much of your company it takes."
+          : primary === "loans"
+          ? "Look at start-up and small business loans. Work out the monthly repayment first, and only borrow what your sales can cover."
+          : primary === "revenue_first"
+          ? `${intake.stage === "revenue" ? "Keep growing on customer money." : "Get your first paying customers, or ask people to pay in advance."} Every pound from a customer is a pound you don't give shares away for.`
           : primary === "micro_vc"
             ? "You have enough to show a small fund. Start conversations now."
             : "You can take angel money today. Start with the people most likely to get what you're building.",
@@ -176,7 +223,20 @@ export function buildPath(intake: Intake, primary: BucketId, secondary: BucketId
               ? "Register a private limited company with the Corporate Affairs Commission (CAC) so investors can hold shares."
               : "Investors buy shares, so they need a registered company to invest in.",
     });
-    steps.push({ when: "later", title: routeName(secondary, region), detail: "With a company in place (and grant wins behind you), you go to investors from a much stronger position." });
+    steps.push({ when: "later", title: routeName(secondary, region), detail: `With a company in place${primary === "grants" ? " (and grant wins behind you)" : ""}, you go to investors from a much stronger position.` });
+  } else if (primary === "accelerators" || primary === "loans") {
+    const company = canTakeEquity(intake.status);
+    steps.push({
+      when: "next",
+      title: routeName(secondary, region),
+      detail: secondary === "grants" ? "Apply for one or two smaller grants while you wait to hear back. You keep all of your company, and the money helps whatever the answer is." : BUCKETS[secondary].summary,
+    });
+    if (primary === "accelerators" && !company)
+      steps.push({
+        when: "later",
+        title: region === "uk" ? "Register a Ltd company" : "Register a company",
+        detail: "You can apply to many accelerators before you have a company. Most need you to register one before they pay you or take shares.",
+      });
   } else {
     if (primary !== "seis_angels" && region === "uk" && intake.status === "uk_ltd" && secondary === "seis_angels") {
       steps.push({ when: "next", title: "Get SEIS approval from HMRC", detail: "Apply for SEIS advance assurance now. It takes a few weeks, and many UK angels won't invest without it." });
@@ -193,6 +253,12 @@ export function buildPath(intake: Intake, primary: BucketId, secondary: BucketId
 export function buildInsights(intake: Intake): Insight[] {
   const region = regionOf(intake);
   const out: Insight[] = [];
+  const prefs = cleanPrefs(intake.prefs);
+  if (prefs.likes.includes("accelerator"))
+    out.push({
+      title: "Many accelerators are investors too",
+      body: `Many take a share of your company in return for their money. Y Combinator, for example, takes 7% for $125,000. Others take nothing.${prefs.avoids.some((a) => a === "angel" || a === "fund") ? " You'd rather avoid investors, so look for the ones that take no shares." : " Check the terms before you apply."}`,
+    });
   if (region === "uk") {
     out.push({
       title: "SEIS: investors get up to half their money back",
@@ -214,9 +280,21 @@ export function buildInsights(intake: Intake): Insight[] {
   return out.slice(0, 4);
 }
 
-function buildWhy(primary: BucketId, intake: Intake, sectors: string[]): string[] {
+/** How the plan answers what the founder asked for, including when it can't start there yet. */
+function whyPrefs(primary: BucketId, secondary: BucketId, intake: Intake): string[] {
+  const prefs = cleanPrefs(intake.prefs);
+  const out: string[] = [];
+  const liked = likedBuckets(prefs, intake.status);
+  if (liked.now.includes(primary)) out.push(`You told me you'd like ${listTypes(prefs.likes)}, so your plan is built around that.`);
+  if (liked.later.length) out.push(`You'd like ${listTypes(prefs.likes.filter((l) => liked.later.includes(BUCKET_FOR[l])))}. They buy shares, so you need to register a company first. This plan gets you ready for them.`);
+  if (prefs.avoids.length) out.push(`You'd rather avoid ${listTypes(prefs.avoids)}, so ${prefs.avoids.length > 1 ? "those come" : "that comes"} last in your funding matches.`);
+  if (secondary === "grants" && prefs.avoids.includes("grant")) out.push("I kept a small grant as your backup. It takes nothing from your company, and a little money still helps while you wait for the rest.");
+  return out;
+}
+
+function buildWhy(primary: BucketId, secondary: BucketId, intake: Intake, sectors: string[]): string[] {
   const stage = stageLabel(intake.stage);
-  const why: string[] = [];
+  const why: string[] = whyPrefs(primary, secondary, intake);
   switch (primary) {
     case "seis_angels":
       why.push(`You're ${stage}. Angel investors often invest at this point, before a business has sales to show.`);
@@ -235,7 +313,18 @@ function buildWhy(primary: BucketId, intake: Intake, sectors: string[]): string[
       why.push(`You're ${stage}, which gives a small fund something concrete to judge: real usage, not just a slide.`);
       why.push("Micro-VCs can lead a round and bring follow-on money, which matters once you need more than one or two angels.");
       break;
+    case "accelerators":
+      why.push(`You're ${stage}. Many accelerators take businesses this early, and they judge the founder as much as the numbers.`);
+      why.push("You get mentors and other founders to learn from as well as money, which helps most when it's your first business.");
+      break;
+    case "loans":
+      why.push("With a loan you keep all of your company, and you know exactly what it will cost you.");
+      break;
     case "revenue_first":
+      if (intake.stage !== "revenue") {
+        why.push("Money from customers doesn't cost you any shares, and a first sale is the best proof funders can see.");
+        break;
+      }
       why.push("You're already making money. Money from customers is funding you don't have to give away shares for.");
       why.push("Revenue-based finance and pre-sales let you grow now. Raising equity later, with better numbers, means giving away far less.");
       break;
@@ -316,6 +405,8 @@ const GO_FOR: Record<BucketId, string> = {
   grants: "grants",
   micro_vc: "small early-stage funds",
   revenue_first: "more sales to customers",
+  accelerators: "accelerators",
+  loans: "a loan",
 };
 
 export function buildBriefing(intake: Intake): Briefing {
@@ -326,27 +417,34 @@ export function buildBriefing(intake: Intake): Briefing {
       ? "Don't contact large venture capital funds yet. Selling shares later, when your sales are higher, means giving away less of your company."
       : primary === "grants"
         ? "Don't contact large venture capital funds yet. Most will tell you to come back when your business is bigger."
-        : primary === "micro_vc"
+        : primary === "accelerators"
+          ? "Don't pay to join an accelerator without checking who they've helped. Leave large venture capital funds until you have more to show them."
+          : primary === "loans"
+          ? "Don't borrow more than your sales can pay back. Leave large venture capital funds for later too."
+          : primary === "micro_vc"
           ? "Skip Series A funds for now. They want much bigger numbers than you need to show today."
           : "Skip big VC funds for now. Their minimum cheques are bigger than what you need, and they want more traction.";
 
+  const avoids = cleanPrefs(intake.prefs).avoids;
   const nextSteps = [
     !canTakeEquity(intake.status)
-      ? regionOf(intake) === "uk"
+      ? avoids.includes("angel") && avoids.includes("fund")
+        ? "Register a company when a funder asks you to have one. You can start applying before that."
+        : regionOf(intake) === "uk"
         ? "When you're ready for investors, register a UK Ltd at Companies House (about a day, £100 online)."
         : "When you're ready for investors, register a company that can issue shares."
       : null,
     intake.status === "uk_ltd" && primary !== "revenue_first" ? "Apply for SEIS Advance Assurance with HMRC (allow 4–8 weeks)." : null,
     "Work through the \"What funders check\" list below, starting with the first open step.",
-    `Choose 2 to 5 ${primary === "grants" ? "grants and angel investors" : "funders"} in Funding matches.`,
-    "Fill in your pitch pack, then send from Outreach.",
+    `Choose 2 to 5 ${primary === "accelerators" ? "accelerators" : primary === "grants" && secondary === "seis_angels" ? "grants and angel investors" : "funders"} in Funding matches.`,
+    primary === "accelerators" ? "Open Apply to write your answers on their forms, and fill in your pitch pack." : "Fill in your pitch pack, then send from Outreach.",
   ].filter(Boolean) as string[];
 
   return {
     primary,
     secondary,
     headline: `Go for ${GO_FOR[primary]} first, then ${GO_FOR[secondary]}.`,
-    why: buildWhy(primary, intake, sectors),
+    why: buildWhy(primary, secondary, intake, sectors),
     notYet,
     nextSteps,
     checklist: buildChecklist(intake, primary),

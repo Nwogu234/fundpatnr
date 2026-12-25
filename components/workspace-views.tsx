@@ -6,6 +6,7 @@ import { HeardFrom } from "@/components/heard-from";
 import { BusinessesCard } from "@/components/businesses";
 import { FoundStep, GapQuestions, LogoTile, SourcesStep, emptyProfile, fmtDate, gapsFor } from "@/components/onboarding";
 import { PartnerNote, Thinking, usePartner } from "@/components/partner";
+import { PrefsCard, RouteCheckCard } from "@/components/preferences";
 import { ReadinessPath } from "@/components/readiness";
 import { Loading, PageHeader } from "@/components/ui";
 import { BUCKETS, buildBriefing, buildInsights, buildPath, formatGBP, regionOf, routeName, STATUS_LABEL, STAGE_SHORT } from "@/lib/briefing";
@@ -15,7 +16,7 @@ import { splitOutreach } from "@/lib/reach";
 import { useWorkspace } from "@/lib/store";
 import { EMPTY_FACTS } from "@/lib/research";
 import { useProof } from "@/lib/use-proof";
-import type { Briefing, CompanyProfile, Intake, PitchFacts, RouteStep, Workspace } from "@/lib/types";
+import type { Briefing, CompanyProfile, FundingPrefs, Intake, PitchFacts, RouteStep, Workspace } from "@/lib/types";
 
 /**
  * The workspace is a set of separate tools around one company profile, not a numbered
@@ -24,12 +25,12 @@ import type { Briefing, CompanyProfile, Intake, PitchFacts, RouteStep, Workspace
  * founder starts it, and lands back on the page they came from.
  */
 
-async function aiPlan(intake: Intake, profile: CompanyProfile | null): Promise<Briefing | null> {
+async function aiPlan(intake: Intake, profile: CompanyProfile | null): Promise<{ briefing: Briefing; prefs?: FundingPrefs } | null> {
   try {
     const r = await fetch("/api/ai/briefing", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ intake, profile }) });
     if (!r.ok) return null;
-    const data = (await r.json()) as { briefing?: Briefing };
-    return data.briefing ?? null;
+    const data = (await r.json()) as { briefing?: Briefing; prefs?: FundingPrefs };
+    return data.briefing ? { briefing: data.briefing, prefs: data.prefs } : null;
   } catch {
     return null;
   }
@@ -100,22 +101,26 @@ export function WorkspaceHub({ view }: { view: WorkspaceView }) {
       </div>
     );
 
-  const makePlan = async (intake: Intake) => {
+  /** `prefsOnly`: only the kinds of funding they'd like changed, so their documents and matches stay, and the matches are put in a new order next time they open. */
+  const makePlan = async (answers: Intake, prefsOnly = false) => {
     const first = !ws.briefing;
     setBuilding(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
     const minWait = new Promise((r) => setTimeout(r, PLAN_LINES.length * 650 + 300));
     // Claude writes the plan when it's switched on; the built-in rules are the backup.
-    let briefing: Briefing | null = null;
-    if (config.ai) briefing = await aiPlan(intake, ws.profile ?? null);
+    const written = config.ai ? await aiPlan(answers, ws.profile ?? null) : null;
     await minWait;
+    // Claude also reads which kinds of funding they'd like from what they wrote, and that is saved with their answers.
+    const intake = written?.prefs && answers.prefs ? { ...answers, prefs: written.prefs } : answers;
+    const briefing = written?.briefing ?? buildBriefing(intake);
     // New answers mean a new profile: clear old matches so Funding matches searches again against it.
-    update((w) => ({ ...w, intake, briefing: briefing ?? buildBriefing(intake), slides: null, grantAnswers: null, targets: [], scoutedAt: null, scoutSource: null }));
+    if (prefsOnly) update((w) => ({ ...w, intake: { ...w.intake, prefs: intake.prefs }, briefing, scoutedAt: null }));
+    else update((w) => ({ ...w, intake, briefing, slides: null, grantAnswers: null, targets: [], scoutedAt: null, scoutSource: null }));
     setMode("view");
     setAskAll(false);
     setBuilding(false);
     celebrate(
-      first ? "Your funding plan is ready. I'll use the same answers to find funders and write your pitch documents." : "Your answers are saved, and your funding plan is updated.",
+      first ? "Your funding plan is ready. I'll use the same answers to find funders and write your pitch documents." : prefsOnly ? "Your funding plan is updated. Open Funding matches to see them in the new order." : "Your answers are saved, and your funding plan is updated.",
       null,
       true,
     );
@@ -172,7 +177,7 @@ export function WorkspaceHub({ view }: { view: WorkspaceView }) {
     setAskAll(true);
     setMode("gaps");
   };
-  if (view === "plan") return <PlanView onEditAnswers={editAnswers} />;
+  if (view === "plan") return <PlanView onEditAnswers={editAnswers} onSavePrefs={(prefs) => void makePlan({ ...ws.intake, prefs }, true)} />;
   if (view === "profile") return <ProfileView onEditProfile={editProfile} onEditAnswers={editAnswers} />;
   return (
     <>
@@ -305,6 +310,8 @@ function HomeView() {
         </PartnerNote>
       )}
 
+      <RouteCheckCard className="mb-6" />
+
       <div className="grid gap-4 md:grid-cols-2">
         <ToolCard title="Funding plan" gives="Which funding to go for first, and a checklist of what funders look at before they say yes." href="/workspace/plan" cta="Open plan">
           <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-mint-700">Go for this first</p>
@@ -379,7 +386,7 @@ function HomeView() {
 
 const WHEN_LABEL: Record<RouteStep["when"], string> = { now: "Do this now", next: "Do this next", later: "Do this later" };
 
-function PlanView({ onEditAnswers }: { onEditAnswers: () => void }) {
+function PlanView({ onEditAnswers, onSavePrefs }: { onEditAnswers: () => void; onSavePrefs: (p: FundingPrefs) => void }) {
   const { ws } = useWorkspace();
   const b = ws.briefing!;
   const i = ws.intake;
@@ -409,6 +416,9 @@ function PlanView({ onEditAnswers }: { onEditAnswers: () => void }) {
       </PageHeader>
 
       <PartnerNote className="mb-8 max-w-2xl">{take}</PartnerNote>
+
+      <PrefsCard onSave={onSavePrefs} />
+      <RouteCheckCard className="mb-6" />
 
       {/* The route, in order */}
       <section className="card anim-rise overflow-hidden">

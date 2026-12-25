@@ -594,6 +594,8 @@ create table if not exists funding_gaps (
 );
 -- The kind of business in a few plain words ("street food"), written without names or details.
 alter table founder_scouts add column if not exists kind text;
+-- The kinds of funding the founder asked for when the searches were planned, so a new answer gets new searches.
+alter table founder_scouts add column if not exists prefs_key text not null default '';
 -- The social media radar: funding posts Muse found on Facebook, Instagram and Threads, sent by email.
 -- Each is only a lead until the funder's own page confirms it. No names of people who posted are kept.
 create table if not exists social_leads (

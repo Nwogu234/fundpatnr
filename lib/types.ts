@@ -12,9 +12,20 @@ export interface Intake {
   ask: number; // amount in GBP they'd like to raise
   /** Would they move country for the right funding: "" not asked or no, "anywhere", or places in their words ("Portugal, Latin America"). */
   moveTo?: string;
+  /** The kinds of funding they'd like and would rather avoid. Shapes the plan and the order of matches; never shown to funders. */
+  prefs?: FundingPrefs;
 }
 
-export type BucketId = "seis_angels" | "grants" | "micro_vc" | "revenue_first";
+export type FundingType = "accelerator" | "grant" | "angel" | "fund" | "loan" | "customers";
+
+export interface FundingPrefs {
+  likes: FundingType[];
+  avoids: FundingType[];
+  /** Anything they added in their own words. */
+  words: string;
+}
+
+export type BucketId = "seis_angels" | "grants" | "micro_vc" | "revenue_first" | "accelerators" | "loans";
 
 export interface Bucket {
   id: BucketId;
@@ -107,6 +118,8 @@ export interface Target {
   eligible?: "yes" | "after_incorporating" | "unclear";
   /** Claude has judged this one against the founder's whole profile. */
   judged?: boolean;
+  /** Suggested alongside the kind of funding the founder asked for, because that has few good matches or is slow. */
+  backup?: boolean;
   /** What the founder and this backer share beyond the practical fit, with the backer's own words. */
   values?: ValuesMatch;
 }

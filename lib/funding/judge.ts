@@ -12,6 +12,7 @@ import { z } from "zod";
 import { ask, founderBlock } from "../ai";
 import { canTakeEquity, formatGBP } from "../briefing";
 import { runClaude } from "../claude-usage";
+import { isLiked } from "../prefs";
 import type { Intake, Target, TargetKind } from "../types";
 import type { Queryable } from "./db";
 import { EXTRACT_MODEL } from "./extract";
@@ -29,6 +30,8 @@ const BATCH = 10;
 const KEEP_DAYS = 30;
 /** Haiku screen scores at or below this aren't judged or shown. */
 const SCREEN_CUT = 2;
+/** Added to the screen score of money the founder asked for, only when choosing what to judge first. */
+const LIKED_FIRST = 3;
 /** Judged matches below this are hidden: Claude found nothing that links them to the founder. */
 const HIDE_BELOW = 20;
 /** Matches Claude hasn't judged yet show a low capped score and sit below everything it judged. */
@@ -264,9 +267,10 @@ export async function judgeAndRank(
   // 2. Opus judges the best-screened ones it hasn't judged yet (rule order breaks ties, and
   //    stands in when screening isn't available). Low screen scores aren't worth judging.
   const order = new Map(ranked.map((t, i) => [t.id, i]));
+  const turn = (t: Target) => (screens.get(t.id) ?? 5) + (isLiked(t, opts.intake.prefs) ? LIKED_FIRST : 0);
   const todo = ranked
     .filter((t) => !saved.has(t.id) && (screens.get(t.id) ?? 5) > SCREEN_CUT)
-    .sort((a, b) => (screens.get(b.id) ?? 5) - (screens.get(a.id) ?? 5) || order.get(a.id)! - order.get(b.id)!)
+    .sort((a, b) => turn(b) - turn(a) || order.get(a.id)! - order.get(b.id)!)
     .slice(0, SHORTLIST);
   const judgeMs = deadline - Date.now();
   if (opts.allowAi && todo.length && judgeMs > 8000) {

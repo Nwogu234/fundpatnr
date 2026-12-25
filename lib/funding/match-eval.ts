@@ -6,6 +6,7 @@
  */
 import { detectSectors } from "../briefing";
 import { rankTargets } from "../matching";
+import { hasPrefs, isLiked, orderForPrefs, typeOf } from "../prefs";
 import type { FounderValues, Intake, Target, ValueId } from "../types";
 import { VALUES_FROM_FIT } from "../values";
 import { loadCandidates, moveCodesFor, placesFor, wouldMoveFor } from "./candidates";
@@ -88,6 +89,13 @@ export const EVAL_PROFILES: EvalProfile[] = [
     values: { vision: "Girls in Lagos grow up seeing football as a career and a place they belong.", philosophy: "Monthly fees and local sponsors keep the academy running, so it does not depend on donations.", workStyle: "On the pitch every week with coaches and parents, reporting progress openly to partners.", beliefs: "Girls deserve the same pitches, coaches and chances as boys.", outcomes: "200 girls training weekly, half on free places, and six women paid as coaches." },
     niche: "grassroots sports business: girls' football academy in Lagos funded by fees and sponsors",
   },
+  {
+    id: "gh-accelerator", title: "Ghanaian software founder who wants accelerators, not investors",
+    intake: intake({ companyName: "Kiosk Ledger", building: "A phone app that lets small shops in Accra track sales and stock and order from wholesalers; wholesalers pay a small fee per order.", stage: "prototype", status: "pre_inc", location: "Accra, Ghana", ask: 30000, spend: "A second developer and a trial with 50 shops",
+      prefs: { likes: ["accelerator"], avoids: ["angel", "fund"], words: "I don't like the way investors behave. I'd rather join an accelerator." } }),
+    values: { vision: "Small shops in Accra stop losing money to missing stock.", philosophy: "Prove it with 50 shops, then grow city by city.", workStyle: "Full time, and I want a mentor and other founders around me.", beliefs: "Shopkeepers take up software that saves them money the same week.", outcomes: "500 shops using it weekly and wholesalers paying for every order." },
+    niche: "mobile app for small retail shops in Ghana: sales, stock and wholesale ordering",
+  },
 ];
 
 /**
@@ -117,6 +125,23 @@ export type EvalResult = {
   judgedAll: string[];
   checks: Check[]; pass: boolean;
 };
+
+/** A founder who asked for a kind of money sees it first, with honest scores, and always has something else to try. */
+function prefsChecks(p: EvalProfile, before: Target[], after: Target[]): Check[] {
+  const prefs = p.intake.prefs;
+  if (!hasPrefs(prefs)) return [];
+  const out: Check[] = [];
+  const good = before.filter((t) => t.judged && isLiked(t, prefs) && (t.match ?? 0) >= 40);
+  const lead = after.filter((t) => !t.backup).slice(0, good.length);
+  const strong = good.filter((t) => (t.match ?? 0) >= 65).length;
+  out.push({ name: "The kind of money they asked for comes first", pass: lead.every((t) => isLiked(t, prefs)), detail: `${good.length} good enough to lead, ${strong} strong` });
+  const was = new Map(before.map((t) => [t.id, t.match]));
+  out.push({ name: "Preferences never change a score or drop a match", pass: before.length === after.length && after.every((t) => was.get(t.id) === t.match), detail: `${before.length} before, ${after.length} after` });
+  const backup = after.slice(0, 3).find((t) => t.backup);
+  const possible = before.some((t) => t.judged && typeOf(t) === "grant" && (t.match ?? 0) >= 50 && t.eligible === "yes" && !t.recurs && !t.relocateTo?.length && !!t.contact);
+  out.push({ name: "A backup in the top 3 when their first choice is thin", pass: strong >= 3 ? !backup : !!backup || !possible, detail: backup ? `${backup.name} [${backup.label}] ${backup.match}` : strong >= 3 ? "not needed" : possible ? "missing" : "nothing suitable in the database" });
+  return out;
+}
 
 function checks(p: EvalProfile, top: Target[], all: Target[]): Check[] {
   const places = new Set(placesFor(p.intake));
@@ -180,11 +205,12 @@ export async function runEval(q: Queryable, p: EvalProfile, timeoutMs: number): 
   const vOpts = { workspaceId: "", intake: p.intake, dryRun: true };
   const mine = await checkValues(q, { ...vOpts, values: p.values }, outcome.results, 60_000);
   const opp = await checkValues(q, { ...vOpts, values: OPPOSITE }, outcome.results, 35_000);
-  const results = applyValues(outcome.results, mine.checks);
+  const scored = applyValues(outcome.results, mine.checks);
+  const results = orderForPrefs(scored, p.intake.prefs);
   const opposite = applyValues(outcome.results, opp.checks);
   const both = new Set([...mine.checks.keys()].filter((id) => opp.checks.has(id)));
   const top = results.slice(0, 10);
-  const c = [...checks(p, top, results), ...valueChecks(outcome.results, results, opposite, both)];
+  const c = [...checks(p, top, results), ...valueChecks(outcome.results, results, opposite, both), ...prefsChecks(p, scored, results)];
   const compared = results.filter((t) => t.values);
   const stated = (id: ValueId) => [...mine.statements.values()].filter((s) => s[id]).length;
   return {

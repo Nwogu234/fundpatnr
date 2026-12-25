@@ -177,6 +177,8 @@ const RULES = `For each backer, compare each value the backer states with what t
 - clash: they pull against each other in a way that would cause trouble, for example the founder wants slow, profitable growth and the backer wants fast growth at a loss.
 - unknown: the two statements are about different things, or it is too vague to tell.
 Be strict. Words any founder or backer would say ("innovation", "impact", "passionate founders", "growth") are never aligned: use unknown, or partly if there is real overlap behind them. Being in the same sector is not a shared value: that is already scored elsewhere. Do not stretch to please the founder.
+Where they fund, the founder's country, stage, size, company type, deadlines and who may apply are practical matters, already scored elsewhere: never use them for any verdict or note. If a statement is only about those, it is unknown.
+Partly needs a specific thing you can name that both want. Having targets, planning ahead, working hard or liking support in general is not one: use unknown.
 Use only the statements given.`;
 
 function founderSide(v: FounderValues): string {

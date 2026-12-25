@@ -7,6 +7,7 @@ import { PartnerNote, Thinking, usePartner } from "@/components/partner";
 import { CopyButton, EmptyState, Loading, PageHeader } from "@/components/ui";
 import { TAGLINE } from "@/components/Logo";
 import { downloadPptx, SlideView, SummaryPage } from "@/components/pitch-docs";
+import { SpeakArea, SpeakInput } from "@/components/SpeakField";
 import { FREE_EXPORT_LIMIT, useWorkspace } from "@/lib/store";
 import { buildGrantAnswers, buildPitchSlides, buildSummary, TEMPLATES, unfilled } from "@/lib/templates";
 import { cleanDesign, DEFAULT_DESIGN, DESIGN_ROUNDS, FONT_IDS, FONTS, LAYOUT_IDS, LAYOUTS, slideStyle, THEME_IDS, THEMES, withBrand } from "@/lib/deck-design";
@@ -361,7 +362,7 @@ export default function PitchPage() {
               <label key={f.key} className="block">
                 <span className="font-display text-[15px] font-semibold text-ink">{f.label}</span>
                 <span className="mt-0.5 block text-xs text-ink-400">{f.hint}</span>
-                <textarea className="input mt-2 text-sm leading-relaxed" rows={f.rows ?? 2} placeholder={f.example && `For example: ${f.example}`} value={facts[f.key]} maxLength={f.key === "notes" ? 6000 : 1500} onChange={(e) => setFact(f.key, e.target.value)} />
+                <SpeakArea className="input text-sm leading-relaxed" wrap="mt-2" rows={f.rows ?? 2} placeholder={f.example && `For example: ${f.example}`} value={facts[f.key]} maxLength={f.key === "notes" ? 6000 : 1500} onChange={(e) => setFact(f.key, e.target.value)} />
               </label>
             ))}
           </div>
@@ -430,7 +431,7 @@ export default function PitchPage() {
           <h3 className="mt-8 font-display text-lg font-semibold">Edit the text</h3>
           <label className="mt-3 block">
             <span className="label">One-line description</span>
-            <input className="input mt-1.5 text-sm" value={summary.tagline} maxLength={200} onChange={(e) => editSummary({ tagline: e.target.value })} />
+            <SpeakInput className="input text-sm" wrap="mt-1.5" value={summary.tagline} maxLength={200} onChange={(e) => editSummary({ tagline: e.target.value })} />
           </label>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             {summary.sections.map((x, i) => (
@@ -475,7 +476,7 @@ export default function PitchPage() {
                         : "That's your final design. You can still edit any slide by hand or change the style below."}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5" aria-label="Versions">
+                  <div className="flex flex-wrap items-center gap-1.5" aria-label="Versions">
                     {versions.map((v) => {
                       const current = v.slides === slides || (JSON.stringify(v.slides) === JSON.stringify(slides) && v.design.theme === design.theme && v.design.font === design.font);
                       return (
@@ -510,7 +511,7 @@ export default function PitchPage() {
                       ))}
                     </div>
                     <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                      <textarea
+                      <SpeakArea
                         className="input text-sm"
                         rows={2}
                         maxLength={600}
@@ -529,7 +530,7 @@ export default function PitchPage() {
             <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
               <div className="flex items-center gap-3">
                 <span className="label">Colours</span>
-                <div className="flex gap-1.5">
+                <div className="flex flex-wrap gap-1.5">
                   {design.brand && (
                     <button
                       onClick={() => setDesign({ useBrand: true })}
@@ -620,17 +621,17 @@ export default function PitchPage() {
                   ))}
                 </select>
               )}
-              <input className="input mt-1.5 text-sm" placeholder="e.g. Innovate UK Smart Grants" value={brief.programme} maxLength={300} onChange={(e) => setBrief({ programme: e.target.value })} />
+              <SpeakInput className="input text-sm" wrap="mt-1.5" placeholder="e.g. Innovate UK Smart Grants" value={brief.programme} maxLength={300} onChange={(e) => setBrief({ programme: e.target.value })} />
             </label>
             <label className="block">
               <span className="label">What it funds (optional)</span>
-              <textarea className="input mt-1.5 text-sm" rows={3} placeholder="Paste the programme's aims or scope" value={brief.about} maxLength={2000} onChange={(e) => setBrief({ about: e.target.value })} />
+              <SpeakArea className="input text-sm" wrap="mt-1.5" rows={3} placeholder="Paste the programme's aims or scope" value={brief.about} maxLength={2000} onChange={(e) => setBrief({ about: e.target.value })} />
             </label>
           </div>
           <label className="mt-4 block">
             <span className="label">The application questions</span>
-            <textarea
-              className="input mt-1.5 text-sm leading-relaxed"
+            <SpeakArea
+              className="input text-sm leading-relaxed" wrap="mt-1.5"
               rows={6}
               placeholder={"Paste the questions as they appear on the form, with any word limits. For example:\n1. What is the problem or opportunity? (300 words)\n2. What is innovative about your project? (400 words)"}
               value={brief.questions}
@@ -755,7 +756,7 @@ function RewriteBox({ onGo }: { onGo: (instruction: string) => void }) {
           setAsk("");
         }}
       >
-        <input className="input !py-2 text-sm" placeholder="Or say what to change, e.g. mention our NHS pilot" value={ask} maxLength={300} onChange={(e) => setAsk(e.target.value)} />
+        <SpeakInput className="input !py-2 text-sm" placeholder="Or say what to change, e.g. mention our NHS pilot" value={ask} maxLength={300} onChange={(e) => setAsk(e.target.value)} />
         <button className="btn-primary !py-1.5 text-xs" type="submit">Go</button>
       </form>
     </div>
@@ -803,25 +804,25 @@ function SlideEditor({
         <div>
           <label className="block">
             <span className="label">Headline: the one point this slide makes</span>
-            <input className="input mt-1.5 text-sm" value={slide.headline ?? ""} disabled={busy} maxLength={200} onChange={(e) => onChange({ headline: e.target.value })} />
+            <SpeakInput className="input text-sm" wrap="mt-1.5" value={slide.headline ?? ""} disabled={busy} maxLength={200} onChange={(e) => onChange({ headline: e.target.value })} />
           </label>
           <label className="mt-3 block">
             <span className="label">{style.layout === "quote" ? "Who said it, then any detail" : style.layout === "steps" || style.layout === "cards" ? "One per line, as Name: detail" : "Points, one per line"}</span>
-            <textarea className="input mt-1.5 text-sm leading-relaxed" rows={4} value={slide.body} disabled={busy} onChange={(e) => onChange({ body: e.target.value })} />
+            <SpeakArea className="input text-sm leading-relaxed" wrap="mt-1.5" rows={4} value={slide.body} disabled={busy} onChange={(e) => onChange({ body: e.target.value })} />
           </label>
         </div>
         <div>
           <span className="label">Big number (optional)</span>
-          <input
-            className="input mt-1.5 text-sm"
+          <SpeakInput
+            className="input text-sm" wrap="mt-1.5"
             placeholder="e.g. 340"
             value={slide.stat?.value ?? ""}
             maxLength={16}
             disabled={busy}
             onChange={(e) => onChange({ stat: e.target.value ? { value: e.target.value, label: slide.stat?.label ?? "" } : undefined })}
           />
-          <input
-            className="input mt-2 text-sm"
+          <SpeakInput
+            className="input text-sm" wrap="mt-2"
             placeholder="What it measures"
             value={slide.stat?.label ?? ""}
             maxLength={60}
@@ -942,8 +943,9 @@ function SectionCard({
         {s.by === "ai" && <span className="chip shrink-0 bg-mint-50 text-mint-700">Claude</span>}
       </div>
       {s.question && s.question !== s.title && <p className="mt-1.5 text-xs leading-relaxed text-ink-400">{s.question}</p>}
-      <textarea
-        className={`input mt-3 min-h-[130px] text-sm leading-relaxed ${busy ? "opacity-50" : ""}`}
+      <SpeakArea
+        className={`input min-h-[130px] text-sm leading-relaxed ${busy ? "opacity-50" : ""}`}
+        wrap="mt-3"
         rows={s.limit ? Math.min(14, Math.max(6, Math.round(s.limit / 30))) : undefined}
         value={s.body}
         disabled={busy}
@@ -983,7 +985,7 @@ function SectionCard({
               go(ask);
             }}
           >
-            <input className="input !py-2 text-sm" placeholder="Or say what to change, e.g. mention our NHS pilot" value={ask} maxLength={300} onChange={(e) => setAsk(e.target.value)} />
+            <SpeakInput className="input !py-2 text-sm" placeholder="Or say what to change, e.g. mention our NHS pilot" value={ask} maxLength={300} onChange={(e) => setAsk(e.target.value)} />
             <button className="btn-primary !py-1.5 text-xs" type="submit">Go</button>
           </form>
         </div>

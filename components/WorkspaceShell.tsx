@@ -8,13 +8,14 @@ import { PartnerProvider } from "@/components/partner";
 import { SignIn } from "@/components/SignIn";
 import { Loading } from "@/components/ui";
 import { UpgradeModal } from "@/components/UpgradeModal";
+import { splitOutreach } from "@/lib/reach";
 import { useWorkspace, WorkspaceProvider } from "@/lib/store";
 
 /** Separate tools around one profile, not a numbered journey: no steps, no "finish line". */
 const NAV = [
   { href: "/workspace", label: "Home" },
   { href: "/workspace/plan", label: "Funding plan" },
-  { href: "/workspace/scout", label: "Who fits" },
+  { href: "/workspace/scout", label: "Funding matches" },
   { href: "/workspace/why-you", label: "Why invest in you" },
   { href: "/workspace/pitch", label: "Pitch pack" },
   { href: "/workspace/apply", label: "Apply" },
@@ -28,7 +29,7 @@ const ADMIN_NAV = { href: "/workspace/radar", label: "Radar" };
 function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const { isPro, admin, openUpgrade, ws, config, ready, auth, email, signOut } = useWorkspace();
-  const queued = ws.outreach.length;
+  const queued = splitOutreach(ws).people.filter((o) => o.status === "Draft" || o.status === "Queued").length;
 
   // Bump the outreach badge whenever something new lands in it.
   const [bump, setBump] = useState(0);
@@ -37,6 +38,14 @@ function Shell({ children }: { children: ReactNode }) {
     if (ready && queued > prevQueued.current) setBump((b) => b + 1);
     prevQueued.current = queued;
   }, [queued, ready]);
+
+  // On a phone the tabs scroll sideways: keep the current one in view.
+  const tabs = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = tabs.current;
+    const tab = bar?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (bar && tab) bar.scrollLeft = tab.offsetLeft - bar.offsetLeft - (bar.clientWidth - tab.clientWidth) / 2;
+  }, [path, auth]);
 
   // With accounts on, the workspace is behind sign-in.
   if (config.accounts && auth === "signed_out") return <SignIn />;
@@ -68,7 +77,7 @@ function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
         <nav className="mx-auto max-w-6xl px-5 sm:px-8" aria-label="Workspace">
-          <div className="-mb-px flex gap-1 overflow-x-auto">
+          <div ref={tabs} className="-mb-px flex gap-1 overflow-x-auto">
             {(admin ? [...NAV, ADMIN_NAV] : NAV).map((n) => {
               const active = n.href === "/workspace" ? path === "/workspace" : path.startsWith(n.href);
               return (

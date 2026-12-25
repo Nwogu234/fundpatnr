@@ -121,7 +121,7 @@ const PackSchema = z.object({
       ask: z.string().describe("How much, what it pays for, and the milestone it reaches"),
     })
     .describe("The one-page investor summary. Each section 30 to 70 words of plain prose"),
-  gaps: z.array(z.string()).describe("Up to 5 questions for the founder whose answers would most improve the deck and summary, most important first"),
+  gaps: z.array(z.string()).describe("Up to 5 questions for the founder whose answers would most improve the deck and summary, most important first. Each is one full question that makes sense on its own and ends with a short example answer, e.g. 'How many clinics pay you today? For example: 4 clinics at £40 a month'"),
 });
 
 const SUMMARY_TITLES: [keyof Omit<z.infer<typeof PackSchema>["summary"], "tagline">, string][] = [
@@ -272,7 +272,7 @@ const GrantSchema = z.object({
       answer: z.string().describe("The founder's answer, within the word limit"),
     }),
   ),
-  gaps: z.array(z.string()).describe("Up to 5 questions for the founder whose answers would most strengthen this application, most important first"),
+  gaps: z.array(z.string()).describe("Up to 5 questions for the founder whose answers would most strengthen this application, most important first. Each is one full question that makes sense on its own and ends with a short example answer, e.g. 'How many clinics pay you today? For example: 4 clinics at £40 a month'"),
 });
 
 export async function aiGrant(intake: Intake, facts: Partial<PitchFacts> | undefined, brief: GrantBrief): Promise<{ answers: Slide[]; gaps: string[] } | null> {

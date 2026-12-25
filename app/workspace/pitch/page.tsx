@@ -8,6 +8,7 @@ import { WhyYouStrip } from "@/components/why-you";
 import { CopyButton, EmptyState, Loading, PageHeader } from "@/components/ui";
 import { TAGLINE } from "@/components/Logo";
 import { downloadPptx, SlideView, SummaryPage } from "@/components/pitch-docs";
+import { SpeakArea, SpeakInput } from "@/components/SpeakField";
 import { FREE_EXPORT_LIMIT, useWorkspace } from "@/lib/store";
 import { buildGrantAnswers, buildPitchSlides, buildSummary, TEMPLATES, unfilled } from "@/lib/templates";
 import { cleanDesign, DEFAULT_DESIGN, DESIGN_ROUNDS, FONT_IDS, FONTS, LAYOUT_IDS, LAYOUTS, slideStyle, THEME_IDS, THEMES, withBrand } from "@/lib/deck-design";
@@ -33,7 +34,7 @@ const DOC_INFO: Record<Exclude<Tab, "story">, { what: string; when: string }> = 
   },
   vault: {
     what: "Short first emails, LinkedIn notes and follow-ups.",
-    when: "Use them to start the conversation. Outreach drafts these for each backer for you.",
+    when: "Use them to start the conversation. Outreach writes one for each investor you choose.",
   },
 };
 
@@ -41,21 +42,21 @@ const EMPTY_FACTS: PitchFacts = { problem: "", solution: "", traction: "", team:
 const EMPTY_BRIEF: GrantBrief = { programme: "", about: "", questions: "" };
 
 /** The questions Claude needs answered to write a specific pitch, in the order an investor reads one. */
-const FACT_FIELDS: { key: keyof PitchFacts; label: string; hint: string; rows?: number }[] = [
-  { key: "problem", label: "The problem", hint: "Who has it, how often, and what it costs them today. A real example helps." },
-  { key: "solution", label: "How it works", hint: "What someone does with your product, and the moment they get it." },
-  { key: "traction", label: "Proof so far", hint: "Numbers, pilots, waitlist, revenue, a customer quote. Small and real beats big and vague." },
-  { key: "team", label: "Team", hint: "Who you are, and why you're the person to fix this. Co-founders and advisers too." },
-  { key: "market", label: "Market", hint: "Who pays, roughly how many of them there are, and what they spend now." },
-  { key: "model", label: "How it makes money", hint: "Price, who pays, how often." },
-  { key: "competition", label: "Alternatives", hint: "What people use today (including spreadsheets or nothing), and your honest edge." },
-  { key: "whyNow", label: "Why now", hint: "What changed that makes this possible or urgent now." },
-  { key: "milestone", label: "12-month milestone", hint: "What will be true a year after the money lands." },
-  { key: "notes", label: "Anything else", hint: "Paste notes, an old deck's text or a past application. I'll pull out what's useful.", rows: 5 },
+const FACT_FIELDS: { key: keyof PitchFacts; label: string; hint: string; example?: string; rows?: number }[] = [
+  { key: "problem", label: "What problem does your business solve, and who has it?", hint: "Say how often it happens and what it costs them in time or money.", example: "Independent physio clinics lose about 5 appointments a week to no-shows, roughly £250." },
+  { key: "solution", label: "How does your product or service work?", hint: "Describe what a customer does, step by step.", example: "Patients book online. The app texts them the day before, and offers cancelled slots to a waiting list." },
+  { key: "traction", label: "What results does your business have so far?", hint: "Sales, users, trials, a waiting list or a customer quote. Small numbers are fine.", example: "12 clinics have tried it and 4 pay £40 a month." },
+  { key: "team", label: "Who is on your team, and what experience do they have?", hint: "Include yourself, any co-founders and any advisers.", example: "I ran a physio clinic for 6 years. My co-founder has built two booking apps." },
+  { key: "market", label: "How many possible customers are there, and what do they spend now?", hint: "A rough number is fine. Say where it comes from if you know.", example: "About 300 independent clinics in our region, most paying £30 to £60 a month for booking software." },
+  { key: "model", label: "How does your business make money?", hint: "Say who pays, how much and how often.", example: "Each clinic pays £40 a month." },
+  { key: "competition", label: "What do customers use today instead, and why is yours better?", hint: "This can be another company, a spreadsheet or doing nothing.", example: "Most use a paper diary or a general booking tool. Neither fills cancelled slots." },
+  { key: "whyNow", label: "Why is now a good time to start this business?", hint: "For example a new law, a new technology or a change in what customers do. Skip it if nothing comes to mind.", example: "Since the pandemic, most patients expect to book online." },
+  { key: "milestone", label: "What will your business have achieved one year after you get funding?", hint: "One or two results with numbers.", example: "100 paying clinics and £4,000 a month in sales." },
+  { key: "notes", label: "Is there anything else funders should know? (optional)", hint: "You can paste notes, the text of an old pitch deck or a past application. I'll use what helps.", rows: 5 },
 ];
 
-const DECK_LINES = ["Reading your story…", "Finding the strongest proof you've got…", "Writing one idea per slide…", "Checking every number came from you…"];
-const GRANT_LINES = ["Reading the application form…", "Matching your story to each question…", "Writing to the word limits…", "Checking every number came from you…"];
+const DECK_LINES = ["Reading your answers…", "Finding your best results…", "Writing one idea per slide…", "Checking every number came from you…"];
+const GRANT_LINES = ["Reading the application form…", "Matching your answers to each question…", "Writing to the word limits…", "Checking every number came from you…"];
 const QUICK_REWRITES = ["Shorter", "More specific", "Plainer words", "Stronger opening line"];
 const REDESIGN_LINES = ["Reading your feedback…", "Trying colours and layouts…", "Redesigning every slide…", "Checking every number came from you…"];
 const QUICK_FEEDBACK = ["Bolder and more colourful", "Cleaner and more minimal", "Warmer colours", "Make the numbers bigger", "Add a customer quote slide", "More visual, fewer words"];
@@ -111,8 +112,8 @@ export default function PitchPage() {
   if (!ws.briefing)
     return (
       <EmptyState
-        title="I'll write these with you"
-        body="Set up your profile first. It takes a couple of minutes. Then every email, slide and grant answer arrives with your details already in it, and only the gaps left for you."
+        title="Set up your profile to get your pitch documents"
+        body="It takes a couple of minutes. Then I can write your pitch deck, one-page summary, grant answers and emails using your details."
         action={<Link href="/workspace" className="btn-primary">Set up your profile</Link>}
       />
     );
@@ -292,14 +293,14 @@ export default function PitchPage() {
   const vaultGaps = TEMPLATES.reduce((n, tpl) => n + unfilled(tpl.render(ws.intake, ws.briefing)).length, 0);
   const note =
     vaultGaps === 0
-      ? "No gaps left in your emails or memo. Send the memo before any call: many angels read it instead of a deck."
-      : `There are ${vaultGaps} brackets across your emails and memo. Fill the numbers first. They do more persuading than any adjective.`;
+      ? "Your emails and memo are complete. Send the memo before a call with an investor."
+      : `Your emails and memo have ${vaultGaps} [brackets] where I need a detail from you. Start with the ones that ask for a number.`;
 
   return (
     <div>
-      <PageHeader eyebrow="Pitch pack" title="Write it once. Use it everywhere." note={note}>
+      <PageHeader eyebrow="Pitch pack" title="Your pitch deck, one-page summary and grant answers" note={note}>
         {ai ? (
-          <>Tell me your story once and I&apos;ll write your one-page summary, pitch deck and grant answers from it. Anything I don&apos;t know stays in a <mark className="rounded bg-mint-50 px-1 text-mint-700">[bracket]</mark> for you to fill, so nothing is made up.</>
+          <>Answer some questions about your business and I&apos;ll write all of these for you. Where I&apos;m missing a detail, I leave a <mark className="rounded bg-mint-50 px-1 text-mint-700">[bracket]</mark> for you to fill in. I never make details up.</>
         ) : (
           <>Everything below already has your details in it. Replace each <mark className="rounded bg-mint-50 px-1 text-mint-700">[bracket]</mark> with a real number or name, then copy it or save a PDF.</>
         )}
@@ -315,7 +316,7 @@ export default function PitchPage() {
       <div className="no-print mb-6 flex gap-2 overflow-x-auto border-b border-ink-100">
         {(
           [
-            ["story", "Your story"],
+            ["story", "About your business"],
             ["summary", "One-page summary"],
             ["deck", "Pitch deck"],
             ["grant", "Grant answers"],
@@ -352,19 +353,19 @@ export default function PitchPage() {
               <li><span className="font-medium text-ink">3. Later, only if they&apos;re keen:</span> a simple money plan for the next 12 to 18 months, and your company papers (who owns what). You don&apos;t need these to start.</li>
             </ol>
             <p className="mt-3 text-sm text-ink-600">Grants are different: no deck, just written answers to the funder&apos;s questions.</p>
-            <p className="mt-3 text-sm font-medium text-ink">Everything starts with your story below. I write all of it from here.</p>
+            <p className="mt-3 text-sm font-medium text-ink">I write your summary, pitch deck and grant answers from the questions below.</p>
           </div>
           <p className="mb-5 text-sm text-ink-600">
             {ai
-              ? "The more real detail you give me, the fewer brackets you'll have to fill. Skip anything you don't know yet. It saves as you type."
-              : "Write your story here so it's in one place. When you're signed in, Claude uses it to write your deck and grant answers."}
+              ? "Answer as many as you can, and skip any you don't know yet. Your answers save as you type."
+              : "Answer as many as you can. When you're signed in, Claude uses your answers to write your pitch deck and grant answers."}
           </p>
           <div className="grid gap-4">
             {FACT_FIELDS.map((f) => (
               <label key={f.key} className="block">
                 <span className="font-display text-[15px] font-semibold text-ink">{f.label}</span>
                 <span className="mt-0.5 block text-xs text-ink-400">{f.hint}</span>
-                <textarea className="input mt-2 text-sm leading-relaxed" rows={f.rows ?? 2} value={facts[f.key]} maxLength={f.key === "notes" ? 6000 : 1500} onChange={(e) => setFact(f.key, e.target.value)} />
+                <SpeakArea className="input text-sm leading-relaxed" wrap="mt-2" rows={f.rows ?? 2} placeholder={f.example && `For example: ${f.example}`} value={facts[f.key]} maxLength={f.key === "notes" ? 6000 : 1500} onChange={(e) => setFact(f.key, e.target.value)} />
               </label>
             ))}
           </div>
@@ -410,7 +411,7 @@ export default function PitchPage() {
       {activeTab === "summary" && writing !== "deck" && (
         <div className="anim-rise-sm">
           <DocActions
-            note={ai && !deckWritten ? "This is the starter version. Fill in Your story, then let me write the real thing." : "Click any section below the page to edit it."}
+            note={ai && !deckWritten ? "This is a basic version. Answer the questions in the About your business tab, then press Write it with Claude for a full one." : "Click any section below the page to edit it."}
           >
             {ai && (
               <button className="btn-mint !py-1.5 text-xs" onClick={writeDeck} disabled={!!writing}>
@@ -433,7 +434,7 @@ export default function PitchPage() {
           <h3 className="mt-8 font-display text-lg font-semibold">Edit the text</h3>
           <label className="mt-3 block">
             <span className="label">One-line description</span>
-            <input className="input mt-1.5 text-sm" value={summary.tagline} maxLength={200} onChange={(e) => editSummary({ tagline: e.target.value })} />
+            <SpeakInput className="input text-sm" wrap="mt-1.5" value={summary.tagline} maxLength={200} onChange={(e) => editSummary({ tagline: e.target.value })} />
           </label>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             {summary.sections.map((x, i) => (
@@ -453,7 +454,7 @@ export default function PitchPage() {
       {activeTab === "deck" && writing !== "deck" && writing !== "redesign" && (
         <div className="anim-rise-sm">
           <DocActions
-            note={ai && !deckWritten ? "This is the starter outline. Fill in Your story, then let me write the real thing." : design.logo ? "Click a slide to edit it. Your logo and brand colours come from your profile." : "Click a slide to edit it. Add your logo and photos after downloading."}
+            note={ai && !deckWritten ? "This is a basic outline. Answer the questions in the About your business tab, then press Write it with Claude for a full one." : design.logo ? "Click a slide to edit it. Your logo and brand colours come from your profile." : "Click a slide to edit it. Add your logo and photos after downloading."}
           >
             {ai ? (
               <button className="btn-mint !py-1.5 text-xs" onClick={writeDeck} disabled={!!writing}>
@@ -478,7 +479,7 @@ export default function PitchPage() {
                         : "That's your final design. You can still edit any slide by hand or change the style below."}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5" aria-label="Versions">
+                  <div className="flex flex-wrap items-center gap-1.5" aria-label="Versions">
                     {versions.map((v) => {
                       const current = v.slides === slides || (JSON.stringify(v.slides) === JSON.stringify(slides) && v.design.theme === design.theme && v.design.font === design.font);
                       return (
@@ -513,7 +514,7 @@ export default function PitchPage() {
                       ))}
                     </div>
                     <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                      <textarea
+                      <SpeakArea
                         className="input text-sm"
                         rows={2}
                         maxLength={600}
@@ -532,7 +533,7 @@ export default function PitchPage() {
             <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
               <div className="flex items-center gap-3">
                 <span className="label">Colours</span>
-                <div className="flex gap-1.5">
+                <div className="flex flex-wrap gap-1.5">
                   {design.brand && (
                     <button
                       onClick={() => setDesign({ useBrand: true })}
@@ -623,17 +624,17 @@ export default function PitchPage() {
                   ))}
                 </select>
               )}
-              <input className="input mt-1.5 text-sm" placeholder="e.g. Innovate UK Smart Grants" value={brief.programme} maxLength={300} onChange={(e) => setBrief({ programme: e.target.value })} />
+              <SpeakInput className="input text-sm" wrap="mt-1.5" placeholder="e.g. Innovate UK Smart Grants" value={brief.programme} maxLength={300} onChange={(e) => setBrief({ programme: e.target.value })} />
             </label>
             <label className="block">
               <span className="label">What it funds (optional)</span>
-              <textarea className="input mt-1.5 text-sm" rows={3} placeholder="Paste the programme's aims or scope" value={brief.about} maxLength={2000} onChange={(e) => setBrief({ about: e.target.value })} />
+              <SpeakArea className="input text-sm" wrap="mt-1.5" rows={3} placeholder="Paste the programme's aims or scope" value={brief.about} maxLength={2000} onChange={(e) => setBrief({ about: e.target.value })} />
             </label>
           </div>
           <label className="mt-4 block">
             <span className="label">The application questions</span>
-            <textarea
-              className="input mt-1.5 text-sm leading-relaxed"
+            <SpeakArea
+              className="input text-sm leading-relaxed" wrap="mt-1.5"
               rows={6}
               placeholder={"Paste the questions as they appear on the form, with any word limits. For example:\n1. What is the problem or opportunity? (300 words)\n2. What is innovative about your project? (400 words)"}
               value={brief.questions}
@@ -646,7 +647,7 @@ export default function PitchPage() {
               {grant.some((x) => x.by === "ai") ? "Write the answers again" : "Write my answers"}
             </button>
             {filledFacts(ws.pitchFacts) < 3 && (
-              <button className="btn-link text-ink-600" onClick={() => setTab("story")}>Add more to Your story first for stronger answers</button>
+              <button className="btn-link text-ink-600" onClick={() => setTab("story")}>Answer more questions about your business first, for better answers</button>
             )}
           </div>
         </div>
@@ -732,7 +733,7 @@ function Gaps({ gaps, onClick }: { gaps?: string[]; onClick?: () => void }) {
       </ul>
       {onClick && (
         <button className="btn-link mt-2" onClick={onClick}>
-          Add it to Your story
+          Add these answers under About your business
         </button>
       )}
     </PartnerNote>
@@ -758,7 +759,7 @@ function RewriteBox({ onGo }: { onGo: (instruction: string) => void }) {
           setAsk("");
         }}
       >
-        <input className="input !py-2 text-sm" placeholder="Or say what to change, e.g. mention our NHS pilot" value={ask} maxLength={300} onChange={(e) => setAsk(e.target.value)} />
+        <SpeakInput className="input !py-2 text-sm" placeholder="Or say what to change, e.g. mention our NHS pilot" value={ask} maxLength={300} onChange={(e) => setAsk(e.target.value)} />
         <button className="btn-primary !py-1.5 text-xs" type="submit">Go</button>
       </form>
     </div>
@@ -806,25 +807,25 @@ function SlideEditor({
         <div>
           <label className="block">
             <span className="label">Headline: the one point this slide makes</span>
-            <input className="input mt-1.5 text-sm" value={slide.headline ?? ""} disabled={busy} maxLength={200} onChange={(e) => onChange({ headline: e.target.value })} />
+            <SpeakInput className="input text-sm" wrap="mt-1.5" value={slide.headline ?? ""} disabled={busy} maxLength={200} onChange={(e) => onChange({ headline: e.target.value })} />
           </label>
           <label className="mt-3 block">
             <span className="label">{style.layout === "quote" ? "Who said it, then any detail" : style.layout === "steps" || style.layout === "cards" ? "One per line, as Name: detail" : "Points, one per line"}</span>
-            <textarea className="input mt-1.5 text-sm leading-relaxed" rows={4} value={slide.body} disabled={busy} onChange={(e) => onChange({ body: e.target.value })} />
+            <SpeakArea className="input text-sm leading-relaxed" wrap="mt-1.5" rows={4} value={slide.body} disabled={busy} onChange={(e) => onChange({ body: e.target.value })} />
           </label>
         </div>
         <div>
           <span className="label">Big number (optional)</span>
-          <input
-            className="input mt-1.5 text-sm"
+          <SpeakInput
+            className="input text-sm" wrap="mt-1.5"
             placeholder="e.g. 340"
             value={slide.stat?.value ?? ""}
             maxLength={16}
             disabled={busy}
             onChange={(e) => onChange({ stat: e.target.value ? { value: e.target.value, label: slide.stat?.label ?? "" } : undefined })}
           />
-          <input
-            className="input mt-2 text-sm"
+          <SpeakInput
+            className="input text-sm" wrap="mt-2"
             placeholder="What it measures"
             value={slide.stat?.label ?? ""}
             maxLength={60}
@@ -893,7 +894,7 @@ function PackEditor({
           </ul>
           {onGapsClick && (
             <button className="btn-link mt-2" onClick={onGapsClick}>
-              Add it to Your story
+              Add these answers under About your business
             </button>
           )}
         </PartnerNote>
@@ -945,8 +946,9 @@ function SectionCard({
         {s.by === "ai" && <span className="chip shrink-0 bg-mint-50 text-mint-700">Claude</span>}
       </div>
       {s.question && s.question !== s.title && <p className="mt-1.5 text-xs leading-relaxed text-ink-400">{s.question}</p>}
-      <textarea
-        className={`input mt-3 min-h-[130px] text-sm leading-relaxed ${busy ? "opacity-50" : ""}`}
+      <SpeakArea
+        className={`input min-h-[130px] text-sm leading-relaxed ${busy ? "opacity-50" : ""}`}
+        wrap="mt-3"
         rows={s.limit ? Math.min(14, Math.max(6, Math.round(s.limit / 30))) : undefined}
         value={s.body}
         disabled={busy}
@@ -986,7 +988,7 @@ function SectionCard({
               go(ask);
             }}
           >
-            <input className="input !py-2 text-sm" placeholder="Or say what to change, e.g. mention our NHS pilot" value={ask} maxLength={300} onChange={(e) => setAsk(e.target.value)} />
+            <SpeakInput className="input !py-2 text-sm" placeholder="Or say what to change, e.g. mention our NHS pilot" value={ask} maxLength={300} onChange={(e) => setAsk(e.target.value)} />
             <button className="btn-primary !py-1.5 text-xs" type="submit">Go</button>
           </form>
         </div>

@@ -110,7 +110,7 @@ export async function saveOffer(
       funderName: offer.funder_name ?? undefined,
       url: pageUrl,
       summary: offer.summary,
-      eligibility: offer.how_to_apply ?? undefined,
+      eligibility: offer.who_can_apply ?? offer.how_to_apply ?? undefined,
       investsIn: isoCodes(offer.countries),
       impactMarkets: isoCodes(offer.impact_markets),
       sectors: offer.sectors.map((s) => s.toLowerCase()),
@@ -123,7 +123,11 @@ export async function saveOffer(
       relocateTo: isoCodes(offer.relocate_to ?? []).filter((c) => c.length === 2),
       visaSupport: offer.visa_support ?? undefined,
       recurs: offer.recurs?.trim() || undefined,
-      status: deadline && deadline < new Date().toISOString().slice(0, 10) ? "closed" : "open",
+      // A grant only universities or councils can apply for is kept, but not shown to founders.
+      status: deadline && deadline < new Date().toISOString().slice(0, 10) ? "closed"
+        : offer.open_to_startups === false ? "unknown"
+        : offer.applications === "not_open_yet" ? "upcoming"
+        : offer.applications === "closed" && !deadline && !offer.rolling ? "closed" : "open",
     }, "web");
   } else {
     entityType = "funder";
@@ -149,8 +153,13 @@ export async function saveOffer(
     );
   }
   for (const ev of offer.evidence.slice(0, 12)) {
+    if (ev.field === "cares_about" || ev.field === "past_winners") continue; // saved below
     const value = (offer as Record<string, unknown>)[ev.field] ?? ev.quote;
     await recordFact(q, { entityType, entityId: id, field: ev.field, value, sourceId, quote: ev.quote, confidence: 0.7, extractedBy: model });
+  }
+  // What the funder cares about and who it backed before, for judging fit.
+  for (const [field, value] of [["cares_about", offer.cares_about], ["past_winners", offer.past_winners.length ? offer.past_winners.slice(0, 8) : null]] as const) {
+    if (value) await recordFact(q, { entityType, entityId: id, field, value, sourceId, quote: offer.evidence.find((e) => e.field === field)?.quote, confidence: 0.7, extractedBy: model });
   }
   for (const c of offer.contact.slice(0, 5)) {
     await q.query(

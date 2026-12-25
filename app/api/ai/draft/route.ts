@@ -3,6 +3,7 @@ import { aiDraft } from "@/lib/ai";
 import { aiGate, logAi } from "@/lib/ai-gate";
 import { requireWorkspace } from "@/lib/auth";
 import { proofBlock } from "@/lib/proof-db";
+import { isApplication } from "@/lib/reach";
 import type { Briefing, Intake, Target } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -15,8 +16,8 @@ export async function POST(req: NextRequest) {
   if (!intake || !target || typeof target.name !== "string" || JSON.stringify(body).length > 30_000) {
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }
-  if (target.kind === "grant" || target.channel === "Application Portal") {
-    return NextResponse.json({ ai: false, error: "Applications use the structured template." }, { status: 400 });
+  if (isApplication(target)) {
+    return NextResponse.json({ ai: false, error: "Applications are drafted in Apply." }, { status: 400 });
   }
   const access = await requireWorkspace();
   const blocked = await aiGate(access);

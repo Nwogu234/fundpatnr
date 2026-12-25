@@ -8,15 +8,20 @@ Built with Next.js (App Router), TypeScript, Tailwind CSS, Postgres (Neon) and A
 
 ---
 
-## The 5 modules
+## The modules
 
 | # | Module | Where | What it does |
 |---|--------|-------|--------------|
 | 1 | Ground Your Feet intake | `/workspace` | 4 plain questions → briefing on the best funding route (SEIS angels, grants, micro-VC or revenue-first), why it fits, and a "What you have vs. What you're missing" checklist. |
 | 2 | Live Investor & Grant Scout | `/workspace/scout` | Ranked angels, micro-VCs and grants with match %, cheque/grant size, thesis and timing fit, contact channel and **+ Add to Campaign**. **Scout Fresh Targets** calls `SCOUT_WEBHOOK_URL`, with instant fallback results. |
 | 3 | Template Vault & Pitch Pack | `/workspace/pitch` | Cold emails, LinkedIn openers, 1-page memo, follow-ups, grant summary; editable 10-slide pitch pack and tailored grant answers; one-click copy and print/PDF export. |
-| 4 | Outreach & Auto-Apply Queue | `/workspace/outreach` | Editable drafts, readiness checks, **Review Before Send** / **Auto-Pilot**, **Launch Campaign** → `OUTREACH_WEBHOOK_URL`, status `Draft → Queued → Sent / Applied → Reply / Meeting`. |
-| 5 | Design & monetisation gate | everywhere | Ink `#0F172A` / off-white `#F8FAFC` / emerald `#10B981` UI. Free: briefing + top 3 matches + 3 exports. Pro (via `STRIPE_CHECKOUT_URL`): full list, unlimited exports, automated dispatch. |
+| 4 | Outreach | `/workspace/outreach` | For investors only. FundPatnr drafts the message, the founder sends it from their own Gmail, Outlook or mail app (or pastes it on a website or LinkedIn), and the page groups people by whose move it is: Investors who replied / Messages to send / Sent, no reply yet / Investors who said no. |
+| 5 | Apply | `/workspace/apply` | For anything with a form: grants, accelerators, prizes, public funding. Every answer drafted, a checklist, then the founder pastes and submits on the funder's site. `lib/reach.ts` decides which page a target belongs to. |
+| 6 | Design & monetisation gate | everywhere | Ink `#0F172A` / off-white `#F8FAFC` / emerald `#10B981` UI. Free: briefing + top 3 matches + 3 exports. Pro (via `STRIPE_CHECKOUT_URL`): full list, unlimited exports, more applications. |
+
+### Speaking instead of typing
+
+Every text box written in words has a microphone button. Use `SpeakArea` and `SpeakInput` (`components/SpeakField.tsx`) in place of `<textarea>` and `<input>`; links, emails and numbers keep the plain `<input>`. It uses the browser's own speech recognition (`lib/use-dictation.ts`), so there is no key and no cost. iPhones and browsers without the feature are pointed to their own dictation.
 
 ---
 
@@ -66,6 +71,8 @@ All are optional. See `.env.example`.
 | `ANTHROPIC_API_KEY` | Claude (`claude-opus-5-5`) writes the funding plan, the "why they fit" notes for the top 6 matches, and first emails / LinkedIn notes. Only for signed-in founders, capped at 15 calls an hour on Free and 60 on Pro (`ai_runs` table). Scores, ranking and the checklist stay rule-based. | The built-in rules write everything. Any Claude error or timeout also falls back to the rules. |
 | `ADMIN_EMAILS` | Comma-separated sign-in emails that always get Pro without paying, plus much higher limits (300 Claude calls an hour, 50 live scouts an hour, 300 web searches and 10 "more like this" searches a day) so testing never gets stuck. Server-only, so no founder can make themselves an admin. | Nobody is an admin; everyone is on their paid plan. |
 | `RADAR_INBOX_TOKEN` | Turns on the social media radar's address, `radar-<token>@INBOUND_DOMAIN`. Muse emails the funding it finds on Facebook, Instagram and Threads there; each find is checked on the funder's own site before it is saved. Use a long random word and never commit it. | No social media finds come in. |
+| `RADAR_REQUESTS_TO` | The email address Muse reads for searches on request. The gardener sends it up to 5 a day of the kinds of business and countries founders searched for and the database lacks, never anything about a founder. Needs `AUTH_RESEND_KEY` and `EMAIL_FROM`. | Muse isn't asked; gaps are only noted. |
+| `RADAR_DAILY_READS` | How many of Muse's finds have their page read by Claude each day, at about $0.001 each. 480 covers everything Muse can send in a day. | 60 a day; the rest are read on the following days. |
 | `SCOUT_WEBHOOK_URL` | Live web scouting via Firecrawl / Perplexity / Make / n8n. | Built-in illustrative dataset, ranked by the matching engine. |
 | `OUTREACH_WEBHOOK_URL` | Dispatches emails and applications to Instantly / Resend / a Playwright auto-apply worker. | Dispatch is simulated and items are marked sent. |
 | `OUTREACH_WEBHOOK_SECRET` | Sent as `x-fundpatnr-secret` on dispatch; required on status callbacks. | Status callback route is disabled. |
@@ -156,6 +163,8 @@ Missing fields get sensible defaults. If you omit `match`, FundPatnr scores it. 
 
 ### Outreach: `OUTREACH_WEBHOOK_URL`
 
+> Not used by the app today. `POST /api/outreach` still accepts this, but no screen calls it: founders send from their own email.
+
 ```json
 {
   "event": "outreach.launch",
@@ -207,7 +216,8 @@ app/
     page.tsx                   1. Ground Your Feet intake + briefing
     scout/page.tsx             2. Investor & grant scout
     pitch/page.tsx             3. Template vault, pitch pack, grant answers
-    outreach/page.tsx          4. Outreach & auto-apply queue
+    outreach/page.tsx          4. Messages to investors
+    apply/page.tsx             5. Grant and programme applications
   api/
     config/                    Which integrations are live
     scout/                     Scout webhook + fallback ranking

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Logo, TAGLINE } from "@/components/Logo";
 import { CountUp, Reveal } from "@/components/motion";
 import { PartnerMark, PartnerNote } from "@/components/partner";
+import { FREE_APPLICATION_LIMIT, PRO_APPLICATIONS_A_MONTH } from "@/lib/apply";
 import { liveOpportunities, MIN_TO_SHOW, type Opportunity } from "@/lib/funding/opportunities";
 
 /** Live opportunities come from the funding database; the page is rebuilt at most once an hour. */
@@ -57,7 +58,7 @@ function BriefingPreview() {
       <div className="grid gap-0 md:grid-cols-[1.25fr_1fr]">
         <div className="p-6 sm:p-8">
           <p className="text-xs font-medium text-ink-400">Physiobook · Booking app for independent physio clinics · Leeds · Prototype · Raising £50k</p>
-          <p className="mt-5 text-[13px] font-medium text-mint-700">Your best route right now</p>
+          <p className="mt-5 text-[13px] font-medium text-mint-700">Go for this funding first</p>
           <h3 className="mt-1 font-display text-2xl font-semibold leading-tight tracking-tight sm:text-[28px]">Angels who can use SEIS</h3>
           <ul className="stagger mt-5 space-y-3 text-[14px] leading-relaxed text-ink-600">
             <li style={{ ["--i" as string]: 6 }} className="flex gap-2.5"><Tick className="mt-1 h-4 w-4 text-mint" />£50k is one angel cheque, or two to four small ones. You don&apos;t need a fund to say yes.</li>
@@ -65,26 +66,26 @@ function BriefingPreview() {
             <li style={{ ["--i" as string]: 8 }} className="flex gap-2.5"><Tick className="mt-1 h-4 w-4 text-mint" />Health software also fits innovation grants. Run one alongside.</li>
           </ul>
           <div className="mt-6 rounded-xl bg-paper p-4 text-[13px] text-ink-600">
-            <span className="font-medium text-ink">Not yet:</span> big VC funds. Their smallest cheque is bigger than your whole round.
+            <span className="font-medium text-ink">Leave for later:</span> big VC funds. Their smallest cheque is bigger than your whole round.
           </div>
         </div>
         <div className="border-t border-ink-100 bg-paper/60 p-6 sm:p-8 md:border-l md:border-t-0">
           <div className="flex items-baseline justify-between">
-            <p className="text-[13px] font-medium text-ink">Ready to raise</p>
+            <p className="text-[13px] font-medium text-ink">What funders check</p>
             <p className="font-display text-2xl font-semibold"><CountUp to={5} duration={1200} start delay={1300} /><span className="text-ink-300">/9</span></p>
           </div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink-100"><div className="grow-in h-full w-[55%] rounded-full bg-mint" /></div>
           <ul className="stagger mt-5 space-y-2.5 text-[13px]">
             {[
               ["One-line description", true],
-              ["A named customer", true],
-              ["First-spend plan", true],
+              ["Who your customer is", true],
+              ["Plan for the money", true],
               ["Registered company", true],
-              ["Cap table", true],
-              ["Proof people want it", false],
-              ["SEIS Advance Assurance", false],
+              ["List of who owns shares", true],
+              ["Proof that people want it", false],
+              ["SEIS tax relief approval", false],
               ["10-slide deck", false],
-              ["Shortlist of backers", false],
+              ["Shortlist of funders", false],
             ].map(([t, ok], k) => (
               <li key={t as string} style={{ ["--i" as string]: k + 4 }} className={`flex items-center gap-2.5 ${ok ? "text-ink-600" : "text-ink"}`}>
                 {ok ? <Tick className="h-4 w-4 text-mint" /> : <span className="h-4 w-4 shrink-0 rounded-full border-[1.5px] border-dashed border-ink-300" />}
@@ -111,8 +112,8 @@ function IntakePreview() {
         <div className="flex gap-1.5">
           {[0, 1, 2, 3].map((i) => <span key={i} className={`h-1 flex-1 rounded-full ${i < 2 ? "bg-ink" : "bg-ink-100"}`} />)}
         </div>
-        <p className="mt-6 font-display text-2xl font-semibold tracking-tight">How far along are you?</p>
-        <p className="mt-1.5 text-sm text-ink-400">Be honest. The plan is only as good as this answer.</p>
+        <p className="mt-6 font-display text-2xl font-semibold tracking-tight">How far along is your business today?</p>
+        <p className="mt-1.5 text-sm text-ink-400">Some funders only back new ideas. Others only back businesses with sales.</p>
         <Reveal group className="mt-6 grid gap-2.5 sm:grid-cols-2">
           {opts.map(([t, d], i) => (
             <div key={t} style={{ ["--i" as string]: i }} className={`rounded-xl border p-4 ${i === 1 ? "border-ink bg-ink text-white" : "border-ink-100 bg-white"}`}>
@@ -122,7 +123,7 @@ function IntakePreview() {
           ))}
         </Reveal>
         <Reveal delay={700}>
-          <PartnerNote className="mt-5" animate={false}>Good place to raise from. Angels like seeing something real, even if it&apos;s rough.</PartnerNote>
+          <PartnerNote className="mt-5" animate={false}>Good. Funders like to see something people can try, even if it isn&apos;t finished.</PartnerNote>
         </Reveal>
       </div>
     </Window>
@@ -136,7 +137,7 @@ function MatchPreview() {
     { name: "Pre-seed health fund", kind: "Small fund", cheque: "£100k–£250k", match: 72 },
   ];
   return (
-    <Window label="Who fits">
+    <Window label="Funding matches">
       <Reveal as="ul" group className="divide-y divide-ink-100">
         {rows.map((r, k) => (
           <li key={r.name} style={{ ["--i" as string]: k }} className="flex items-center gap-4 px-5 py-4">
@@ -176,15 +177,15 @@ function PackPreview() {
 
 function QueuePreview() {
   const rows = [
-    { to: "Former clinic owner", what: "Email", status: "Meeting", tone: "bg-mint text-white" },
-    { to: "Health innovation grant", what: "Application", status: "Applied", tone: "bg-mint-50 text-mint-700" },
-    { to: "Pre-seed health fund", what: "Email", status: "Sent", tone: "bg-ink-50 text-ink-600" },
-    { to: "Angel network, North", what: "LinkedIn", status: "Draft", tone: "bg-white text-ink-400 ring-1 ring-ink-100" },
+    { to: "Former clinic owner", what: "Wants a call. Suggest two times", status: "Replied", tone: "bg-mint text-white" },
+    { to: "Seed health fund", what: "No answer yet. Send one follow-up", status: "Follow up", tone: "bg-mint-50 text-mint-700" },
+    { to: "Pre-seed health fund", what: "Sent 2 days ago", status: "No reply yet", tone: "bg-ink-50 text-ink-600" },
+    { to: "Angel network, North", what: "Message written. Check it and send", status: "To send", tone: "bg-white text-ink-400 ring-1 ring-ink-100" },
   ];
   return (
     <Window label="Outreach">
-      <div className="grid grid-cols-4 border-b border-ink-100 text-center">
-        {[["Draft", 1], ["Sent", 1], ["Applied", 1], ["Meeting", 1]].map(([l, n]) => (
+      <div className="grid grid-cols-3 border-b border-ink-100 text-center">
+        {[["To send", 1], ["No reply yet", 2], ["Replied", 1]].map(([l, n]) => (
           <div key={l as string} className="px-2 py-3">
             <p className="font-display text-xl font-semibold">{n}</p>
             <p className="text-[11px] text-ink-400">{l}</p>
@@ -211,45 +212,45 @@ function QueuePreview() {
 const STEPS = [
   {
     n: "01",
-    title: "Know which money fits.",
-    body: "Point FundPatnr at your website or Companies House record and it fills in the rest. You get a route in the right order (what you can go for today, what that unlocks next) and the things backers check, with help doing each one.",
-    points: ["Grants, angels, small funds or customer revenue, in order", "Schemes you might not know about, like SEIS", "A readiness path that ticks itself off"],
+    title: "Find out which funding to go for first.",
+    body: "Add your website or Companies House record and FundPatnr fills in your profile. You get a plan that says which funding to go for now and which to leave for later, plus a checklist of what funders look at, with help on each item.",
+    points: ["Grants, angels, small funds or customer revenue, in order", "Schemes you might not know about, like SEIS", "A checklist that ticks off what you already have"],
     preview: <IntakePreview />,
   },
   {
     n: "02",
-    title: "Find who fits. Skip who doesn't.",
-    body: "FundPatnr ranks angels, small funds and grants by your stage, sector and the size of your ask. You see a short list of names worth your time, each with the reason it made the cut.",
-    points: ["First-time angels writing £10k–£50k cheques", "Grants you keep 100% of your company for", "A match score you can actually read"],
+    title: "See investors and grants that match your business.",
+    body: "FundPatnr ranks angels, small funds and grants by your stage, sector and the size of your ask. Each one comes with a match score and the reason it matches.",
+    points: ["First-time angels writing £10k–£50k cheques", "Grants you keep 100% of your company for", "A match score, with the reason behind it"],
     preview: <MatchPreview />,
   },
   {
     n: "03",
-    title: "Write it once.",
+    title: "Get your pitch documents written for you.",
     body: "Cold emails, a LinkedIn note, a one-page memo, a 10-slide deck and grant answers. All pre-filled with your details, with the gaps marked so you know exactly what to add.",
     points: ["Templates that follow what investors ask for", "Every blank you still need to fill, flagged", "Copy or export to PDF in one click"],
     preview: <PackPreview />,
   },
   {
     n: "04",
-    title: "Send it, then see who replied.",
-    body: "Every email and application sits in one queue. Check each one before it goes, or let FundPatnr send them for you. Replies and meetings are tracked in the same place.",
-    points: ["Review each one, or switch on Auto-Pilot", "Draft, sent, applied, replied, meeting", "Nothing sends until it's ready"],
+    title: "Contact investors and apply for grants.",
+    body: "For an investor, FundPatnr writes the message and you send it from your own Gmail or Outlook. For a grant, it writes the answers and you submit the form on the funder's website. It then shows you who replied and who to follow up.",
+    points: ["Nothing is sent unless you send it", "Investors in Outreach, grants in Apply", "Paste in a reply and see what to do next"],
     preview: <QueuePreview />,
   },
 ];
 
 const FACTS: { big: ReactNode; key: string; unit: string; body: string }[] = [
   { key: "q", big: <CountUp to={4} duration={700} />, unit: "questions, at most", body: "FundPatnr reads your website and company record first, so it only asks what it couldn't find." },
-  { key: "b", big: <><CountUp to={2} duration={700} />–<CountUp to={5} duration={1000} /></>, unit: "backers", body: "The size of your first shortlist. Ten good asks beat two hundred generic ones." },
+  { key: "b", big: <><CountUp to={2} duration={700} />–<CountUp to={5} duration={1000} /></>, unit: "funders", body: "How many to contact first. A few that match your business will get you more replies than a long general list." },
   { key: "s", big: <CountUp to={50} suffix="%" />, unit: "back", body: "Income tax relief a UK angel can claim on a SEIS investment. FundPatnr checks whether you can offer it." },
 ];
 
 const VOICE = [
-  { when: "When you tick something off", line: "Nice. That's one question an investor can't catch you out on." },
-  { when: "When your ask is vague", line: "Can you add a number? \u201c6 months\u201d, \u201c10 clinics\u201d, \u201c2 hires\u201d. Specifics win." },
-  { when: "When you're too early", line: "Honest answer, thank you. At the idea stage, grants and customer conversations will get you further than investors." },
-  { when: "When someone replies", line: "That's the one that matters. Answer within a day and suggest two times." },
+  { when: "When you tick something off", line: "Done. Investors often ask for this, and now you have it ready." },
+  { when: "When your spending plan is vague", line: "Can you add a number? \u201c6 months\u201d, \u201c10 clinics\u201d, \u201c2 hires\u201d. Funders look for numbers here." },
+  { when: "When you're too early", line: "At the idea stage, grants are usually easier to get than investors. Your plan will start there." },
+  { when: "When someone replies", line: "You have a reply. Answer within a day and suggest two times for a call." },
 ];
 
 const NOT = [
@@ -270,7 +271,7 @@ const FAQ = [
   },
   {
     q: "Do you send emails without asking me?",
-    a: "Only if you switch on Auto-Pilot. By default every message waits for you to read it and approve it.",
+    a: "No. FundPatnr writes the message, and you send it from your own email. Grant applications work the same way: it drafts the answers, and you submit the form.",
   },
   {
     q: "I'm not in the UK. Does it still work?",
@@ -371,14 +372,14 @@ export default async function Home() {
       <section className="wrap pb-12 pt-16 text-center sm:pt-24">
         <p className="anim-rise mx-auto inline-flex items-center gap-2 rounded-full border border-ink-100 bg-white px-3.5 py-1.5 text-[13px] text-ink-600">
           <span className="h-1.5 w-1.5 rounded-full bg-mint" />
-          For first-time founders raising up to £250k
+          For first-time founders seeking up to £250k
         </p>
         <h1 className="anim-rise mx-auto mt-7 max-w-6xl font-display text-[42px] font-semibold leading-[1.03] tracking-tightest text-ink sm:text-6xl md:text-[64px] xl:text-[76px]">
-          Find the five backers who fit.
-          <span className="anim-rise block text-ink-300" style={{ animationDelay: "380ms" }}>Skip the five hundred who don&apos;t.</span>
+          Find funding that matches your business.
+          <span className="anim-rise block text-ink-300" style={{ animationDelay: "380ms" }}>Get help applying for it.</span>
         </h1>
         <p className="anim-rise mx-auto mt-7 max-w-2xl text-lg leading-relaxed text-ink-600 sm:text-xl" style={{ animationDelay: "520ms" }}>
-          {TAGLINE}. A few minutes in, you&apos;ll know which money suits you, what to do first, who&apos;s likely to say yes, and what to send them.
+          {TAGLINE}. In a few minutes you&apos;ll see which funding to go for first, which investors and grants match your business, and what to send them.
         </p>
         <div className="anim-rise mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row" style={{ animationDelay: "640ms" }}>
           <Link href="/workspace" className="btn-primary group !px-7 !py-3.5 text-[15px] hover:shadow-lift">
@@ -397,7 +398,7 @@ export default async function Home() {
           <BriefingPreview />
           <div className="anim-float absolute -bottom-8 right-2 hidden max-w-sm sm:block md:-right-6">
             <div className="anim-rise" style={{ animationDelay: "1.6s" }}>
-              <PartnerNote animate={false}>My read: angels first, grant alongside. You&apos;re 5 of 9 there. Do the SEIS paperwork next.</PartnerNote>
+              <PartnerNote animate={false}>Contact angel investors first, and apply for a grant at the same time. You have 5 of the 9 things funders check. Next, apply for SEIS approval.</PartnerNote>
             </div>
           </div>
         </div>
@@ -426,7 +427,7 @@ export default async function Home() {
         <Reveal className="max-w-2xl">
           <p className="text-[13px] font-medium text-mint-700">How it works</p>
           <h2 className="mt-3 font-display text-4xl font-semibold leading-[1.05] tracking-tighter2 sm:text-5xl">
-            From &ldquo;where do I start?&rdquo; to a meeting in your calendar.
+            How FundPatnr helps you get funding, in four steps.
           </h2>
         </Reveal>
 
@@ -454,10 +455,10 @@ export default async function Home() {
         <div className="wrap grid gap-12 py-24 sm:py-28 lg:grid-cols-[0.9fr_1.1fr] lg:gap-20">
           <Reveal>
             <PartnerMark size={44} state="live" />
-            <p className="mt-6 text-[13px] font-medium text-mint-700">Your partner</p>
-            <h2 className="mt-3 font-display text-4xl font-semibold leading-[1.05] tracking-tighter2 sm:text-5xl">Straight talk, at every step.</h2>
+            <p className="mt-6 text-[13px] font-medium text-mint-700">How it talks to you</p>
+            <h2 className="mt-3 font-display text-4xl font-semibold leading-[1.05] tracking-tighter2 sm:text-5xl">Plain advice at every step.</h2>
             <p className="mt-6 max-w-md text-[17px] leading-relaxed text-ink-600">
-              FundPatnr talks to you like a founder friend who&apos;s raised before: short, candid and on your side. It notices what you do and tells you what it means.
+              FundPatnr tells you what to do next and why, in plain English. Here are some of the messages you&apos;ll see.
             </p>
           </Reveal>
           <Reveal group className="space-y-5 self-center">
@@ -495,32 +496,34 @@ export default async function Home() {
       {/* Pricing */}
       <section id="pricing" className="wrap scroll-mt-20 py-24 sm:py-32">
         <div className="mx-auto max-w-2xl text-center">
-          <h2 className="font-display text-4xl font-semibold leading-[1.05] tracking-tighter2 sm:text-5xl">Start free. Pay when you&apos;re ready to send.</h2>
-          <p className="mt-5 text-[17px] text-ink-600">The plan and your top three matches cost nothing. Upgrade when you want the full list and the outreach done for you.</p>
+          <h2 className="font-display text-4xl font-semibold leading-[1.05] tracking-tighter2 sm:text-5xl">Start free. Pay when you want more.</h2>
+          <p className="mt-5 text-[17px] text-ink-600">The plan, your top three matches, messages to them and your first grant application cost nothing. Upgrade for every match and more applications.</p>
         </div>
         <Reveal group className="mx-auto mt-14 grid max-w-4xl gap-5 md:grid-cols-2">
           <div className="card lift flex flex-col p-8" style={{ ["--i" as string]: 0 }}>
             <p className="font-display text-xl font-semibold">Free</p>
-            <p className="mt-1 text-sm text-ink-400">Know where you stand.</p>
+            <p className="mt-1 text-sm text-ink-400">Your funding plan and your top 3 matches.</p>
             <p className="mt-6 font-display text-5xl font-semibold tracking-tightest">£0</p>
             <ul className="mt-8 flex-1 space-y-3.5 text-[15px] text-ink-600">
-              <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Your funding plan and readiness check</li>
-              <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Your top 3 matched backers</li>
+              <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Your funding plan, and a checklist of what funders look at</li>
+              <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Your top 3 matching funders</li>
               <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Every template, with 3 copies or exports</li>
-              <li className="flex gap-3 text-ink-400"><Cross />Sending from FundPatnr</li>
+              <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Messages to send from your own email</li>
+              <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />{FREE_APPLICATION_LIMIT} grant application, every answer drafted</li>
+              <li className="flex gap-3 text-ink-400"><Cross />Every match beyond your top 3</li>
             </ul>
             <Link href="/workspace" className="btn-ghost mt-8 !py-3">Get my funding plan</Link>
           </div>
           <div className="lift relative flex flex-col overflow-hidden rounded-2xl bg-ink p-8 text-white shadow-lift" style={{ ["--i" as string]: 1 }}>
             <span className="absolute right-6 top-6 rounded-full bg-mint/15 px-2.5 py-1 text-xs font-medium text-mint">Most useful</span>
             <p className="font-display text-xl font-semibold">Pro</p>
-            <p className="mt-1 text-sm text-ink-300">Get in front of them.</p>
+            <p className="mt-1 text-sm text-ink-300">Every match, and more help applying.</p>
             <p className="mt-6 flex h-12 items-end font-display text-3xl font-semibold tracking-tighter2">Everything, unlocked</p>
             <ul className="mt-8 flex-1 space-y-3.5 text-[15px] text-ink-200">
               <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Every matched angel, fund and grant</li>
               <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Unlimited copies and PDF exports</li>
-              <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Send emails and applications from one queue</li>
-              <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Review each one, or switch on Auto-Pilot</li>
+              <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Up to {PRO_APPLICATIONS_A_MONTH} grant applications a month, every answer drafted</li>
+              <li className="flex gap-3"><Tick className="mt-0.5 h-5 w-5 text-mint" />Find more like any grant you love, and alerts before it closes</li>
             </ul>
             <Link href="/workspace" className="btn mt-8 bg-white !py-3 text-ink hover:bg-ink-50">Start free, upgrade inside</Link>
           </div>
@@ -530,7 +533,7 @@ export default async function Home() {
       {/* FAQ */}
       <section id="faq" className="scroll-mt-20 border-t border-ink-100 bg-white">
         <div className="wrap grid gap-12 py-24 sm:py-28 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
-          <h2 className="font-display text-4xl font-semibold leading-[1.05] tracking-tighter2 sm:text-5xl">Fair questions.</h2>
+          <h2 className="font-display text-4xl font-semibold leading-[1.05] tracking-tighter2 sm:text-5xl">Common questions</h2>
           <Reveal as="dl" group className="divide-y divide-ink-100 border-y border-ink-100">
             {FAQ.map((f, k) => (
               <div key={f.q} className="py-7" style={{ ["--i" as string]: k }}>
@@ -546,9 +549,9 @@ export default async function Home() {
       <Reveal as="section" className="wrap py-28 text-center sm:py-36">
         <div className="anim-float mx-auto mb-8 w-fit"><PartnerMark size={52} state="live" /></div>
         <h2 className="mx-auto max-w-3xl font-display text-5xl font-semibold leading-[1.02] tracking-tightest sm:text-6xl">
-          Your route to funding starts with your website.
+          Get your free funding plan
         </h2>
-        <p className="mx-auto mt-5 max-w-md text-[17px] text-ink-600">Or with nothing at all. I&apos;ll read what you have, ask what I can&apos;t find, and we&apos;ll take it from there.</p>
+        <p className="mx-auto mt-5 max-w-md text-[17px] text-ink-600">Add your website, or answer four short questions if you don&apos;t have one. I&apos;ll show you which funding to go for first.</p>
         <div className="mt-10 flex justify-center">
           <Link href="/workspace" className="btn-primary group !px-7 !py-3.5 text-[15px] hover:shadow-lift">Get my funding plan <span className="transition-transform duration-300 group-hover:translate-x-1"><Arrow /></span></Link>
         </div>

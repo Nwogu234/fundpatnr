@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePartner } from "@/components/partner";
 import { CopyButton, EmptyState, HowItWorks, Loading, PageHeader } from "@/components/ui";
+import { SpeakArea, SpeakInput } from "@/components/SpeakField";
 import { contactUrl, EMAIL_RE, reachOf, splitOutreach } from "@/lib/reach";
 import { useWorkspace } from "@/lib/store";
 import { draftForTarget, TEMPLATES, unfilled } from "@/lib/templates";
@@ -361,12 +362,12 @@ function Composer({ o, target, busy, tracked, onPatch, onSend, onSent }: { o: Ou
         {!linkedinNote && (
           <label className="block text-sm">
             <span className="font-medium">Subject</span>
-            <input ref={subjectRef} className="input mt-1.5 text-sm" value={o.subject} onChange={(e) => onPatch({ subject: e.target.value })} />
+            <SpeakInput ref={subjectRef} className="input text-sm" wrap="mt-1.5" value={o.subject} onChange={(e) => onPatch({ subject: e.target.value })} />
           </label>
         )}
         <label className="block text-sm">
           <span className="font-medium">Message</span>
-          <textarea ref={bodyRef} className="input mt-1.5 min-h-[260px] text-sm leading-relaxed" value={o.body} onChange={(e) => onPatch({ body: e.target.value })} />
+          <SpeakArea ref={bodyRef} className="input min-h-[260px] text-sm leading-relaxed" wrap="mt-1.5" value={o.body} onChange={(e) => onPatch({ body: e.target.value })} />
         </label>
       </div>
       {c.gaps.length > 0 && (
@@ -453,7 +454,7 @@ function Waiting({ o, target, busy, onReply }: { o: OutreachItem; target?: Targe
         <label className="block">
           <span className="font-display text-lg font-semibold">Has {o.targetName} replied?</span>
           <span className="mt-1 block text-sm text-ink-600">Paste their reply here and I&apos;ll tell you what to do next. You can leave the box empty if you only want to mark that they replied.</span>
-          <textarea className="input mt-3 min-h-[110px] text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder="For example: Thanks for writing. Could you send your pitch deck?" />
+          <SpeakArea className="input min-h-[110px] text-sm" wrap="mt-3" value={text} onChange={(e) => setText(e.target.value)} placeholder="For example: Thanks for writing. Could you send your pitch deck?" />
         </label>
         <button className="btn-primary mt-2 !py-2 text-[13px]" disabled={busy}>{busy ? "Reading the reply…" : "Save their reply"}</button>
       </form>

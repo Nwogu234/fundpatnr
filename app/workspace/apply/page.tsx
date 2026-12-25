@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Thinking, usePartner } from "@/components/partner";
 import { CopyButton, EmptyState, HowItWorks, Loading, PageHeader } from "@/components/ui";
+import { SpeakArea, SpeakInput } from "@/components/SpeakField";
 import {
   applicationText,
   bracketsIn,
@@ -248,7 +249,7 @@ function StartCard({ targets, apps, onStart, locked, isPro, used }: { targets: T
       >
         <label className="text-sm">
           <span className="font-medium">{fresh.length ? "Or type the name of another grant" : "Grant or programme name"}</span>
-          <input className="input mt-1.5" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Start-Up Chile" maxLength={200} />
+          <SpeakInput className="input" wrap="mt-1.5" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Start-Up Chile" maxLength={200} />
         </label>
         <label className="text-sm">
           <span className="font-medium">Link to its page <span className="font-normal text-ink-400">(optional)</span></span>
@@ -514,11 +515,11 @@ function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: bool
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="text-sm">
             <span className="font-medium">Name</span>
-            <input className="input mt-1.5 text-sm" value={app.programme} maxLength={200} onChange={(e) => patch((a) => ({ ...a, programme: e.target.value }))} />
+            <SpeakInput className="input text-sm" wrap="mt-1.5" value={app.programme} maxLength={200} onChange={(e) => patch((a) => ({ ...a, programme: e.target.value }))} />
           </label>
           <label className="text-sm">
             <span className="font-medium">Who runs the grant</span>
-            <input className="input mt-1.5 text-sm" value={app.funder} maxLength={200} onChange={(e) => patch((a) => ({ ...a, funder: e.target.value }))} placeholder="e.g. CORFO" />
+            <SpeakInput className="input text-sm" wrap="mt-1.5" value={app.funder} maxLength={200} onChange={(e) => patch((a) => ({ ...a, funder: e.target.value }))} placeholder="e.g. CORFO" />
           </label>
           <label className="text-sm">
             <span className="font-medium">Link to its page</span>
@@ -552,7 +553,7 @@ function ApplicationView({ app, fresh, onBack }: { app: Application; fresh: bool
         )}
         {pasteOpen && busy !== "read" && (
           <div className="mt-4">
-            <textarea
+            <SpeakArea
               className="input min-h-[180px] text-sm"
               value={pasted}
               onChange={(e) => setPasted(e.target.value)}
@@ -771,7 +772,7 @@ function GapField({ gap, onFill }: { gap: string; onFill: (text: string) => void
   const [text, setText] = useState("");
   return (
     <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) onFill(text.trim()); }}>
-      <input className="input min-w-0 !py-2 text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder={gap.slice(1, -1)} aria-label={gap.slice(1, -1)} maxLength={600} />
+      <SpeakInput className="input min-w-0 !py-2 text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder={gap.slice(1, -1)} aria-label={gap.slice(1, -1)} maxLength={600} />
       <button className="btn-ghost shrink-0 !py-2 text-[13px]" disabled={!text.trim()}>Add to answer</button>
     </form>
   );
@@ -827,8 +828,9 @@ function QuestionCard({ q, ai, improving, onChange, onImprove }: { q: AppQuestio
         </div>
       ) : (
         <>
-          <textarea
-            className={`input mt-3 text-sm leading-relaxed ${q.kind === "short" ? "min-h-[56px]" : "min-h-[160px]"}`}
+          <SpeakArea
+            className={`input text-sm leading-relaxed ${q.kind === "short" ? "min-h-[56px]" : "min-h-[160px]"}`}
+            wrap="mt-3"
             value={q.answer}
             disabled={improving}
             onChange={(e) => onChange({ answer: e.target.value, by: "founder" })}
@@ -845,7 +847,7 @@ function QuestionCard({ q, ai, improving, onChange, onImprove }: { q: AppQuestio
           </div>
           {asking && !improving && (
             <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); onImprove(ins); setAsking(false); setIns(""); }}>
-              <input className="input !py-2 text-sm" value={ins} onChange={(e) => setIns(e.target.value)} placeholder="Say what to change. For example: make it shorter" maxLength={300} />
+              <SpeakInput className="input !py-2 text-sm" value={ins} onChange={(e) => setIns(e.target.value)} placeholder="Say what to change. For example: make it shorter" maxLength={300} />
               <button className="btn-primary shrink-0 !py-2 text-sm">Rewrite answer</button>
             </form>
           )}
@@ -896,7 +898,7 @@ function TaskList({ tasks, onToggle, onAdd, onRemove }: { tasks: AppTask[]; onTo
         ))}
       </ul>
       <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onAdd(text.trim()); setText(""); } }}>
-        <input className="input !py-2 text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder="For example: a letter of support" maxLength={160} />
+        <SpeakInput className="input !py-2 text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder="For example: a letter of support" maxLength={160} />
         <button className="btn-ghost shrink-0 !py-2 text-sm" disabled={!text.trim()}>Add to list</button>
       </form>
     </div>
@@ -929,7 +931,7 @@ function VideoHelper({ video, required, busy, ai, onWrite }: { video?: VideoScri
           </label>
           <label className="text-sm">
             <span className="font-medium">What the video must cover <span className="font-normal text-ink-400">(from the form, optional)</span></span>
-            <input className="input mt-1.5 !py-2 text-sm" value={brief} onChange={(e) => setBrief(e.target.value)} placeholder="e.g. problem, solution, team on camera, no animations" maxLength={1500} />
+            <SpeakInput className="input !py-2 text-sm" wrap="mt-1.5" value={brief} onChange={(e) => setBrief(e.target.value)} placeholder="e.g. problem, solution, team on camera, no animations" maxLength={1500} />
           </label>
           <button className="btn-mint self-end" disabled={!ai} onClick={() => onWrite(seconds, brief)} title={ai ? undefined : "Sign in to use this"}>
             {script ? "Write the script again" : "Write my video script"}

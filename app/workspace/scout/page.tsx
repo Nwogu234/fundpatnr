@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CountUp } from "@/components/motion";
 import { Thinking, usePartner } from "@/components/partner";
 import { EmptyState, Loading, LockIcon, ModeBadge, PageHeader } from "@/components/ui";
+import { SpeakInput } from "@/components/SpeakField";
 import { formatGBP } from "@/lib/briefing";
 import { FREE_MATCH_LIMIT, useWorkspace } from "@/lib/store";
 import { isApplication, reachOf, splitOutreach } from "@/lib/reach";
@@ -744,8 +745,8 @@ function MoreLikePanel({ isPro, hunts, left, hunting, note, onStart, onShow, can
         className="mt-4 flex flex-col gap-2 sm:flex-row"
         onSubmit={(e) => { e.preventDefault(); if (text.trim().length >= 3) onStart(text.trim()); }}
       >
-        <input
-          className="input flex-1"
+        <SpeakInput
+          className="input" wrap="flex-1"
           placeholder="Name or link of the grant, e.g. Start-Up Chile"
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -820,7 +821,7 @@ function MoveCard({ value, onChange }: { value: string; onChange: (v: string) =>
         <button className="btn-ghost !py-2 text-sm" onClick={() => pick("no")}>No, I want to stay where I am</button>
         <button className="btn-primary !py-2 text-sm" onClick={() => pick("anywhere")}>Yes, anywhere</button>
         <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) pick(text.trim()); }}>
-          <input className="input !w-56 !py-2 text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder="Only to… e.g. Portugal" aria-label="Where you'd move" />
+          <SpeakInput className="input !py-2 text-sm" wrap="!w-56" value={text} onChange={(e) => setText(e.target.value)} placeholder="Only to… e.g. Portugal" aria-label="Where you'd move" />
           <button className="btn-ghost !py-2 text-sm" disabled={!text.trim()}>Save</button>
         </form>
       </div>

@@ -19,6 +19,10 @@ Built with Next.js (App Router), TypeScript, Tailwind CSS, Postgres (Neon) and A
 | 5 | Apply | `/workspace/apply` | For anything with a form: grants, accelerators, prizes, public funding. Every answer drafted, a checklist, then the founder pastes and submits on the funder's site. `lib/reach.ts` decides which page a target belongs to. |
 | 6 | Design & monetisation gate | everywhere | Ink `#0F172A` / off-white `#F8FAFC` / emerald `#10B981` UI. Free: briefing + top 3 matches + 3 exports. Pro (via `STRIPE_CHECKOUT_URL`): full list, unlimited exports, more applications. |
 
+### Speaking instead of typing
+
+Every text box written in words has a microphone button. Use `SpeakArea` and `SpeakInput` (`components/SpeakField.tsx`) in place of `<textarea>` and `<input>`; links, emails and numbers keep the plain `<input>`. It uses the browser's own speech recognition (`lib/use-dictation.ts`), so there is no key and no cost. iPhones and browsers without the feature are pointed to their own dictation.
+
 ---
 
 ## Run locally

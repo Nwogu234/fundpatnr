@@ -482,6 +482,33 @@ create table if not exists funding_alerts (
   created_at      timestamptz not null default now(),
   unique (workspace_id, programme_id)
 );
+-- What a funder or programme says it stands for (vision, philosophy, way of working, beliefs, outcomes),
+-- each with the exact quote and page. Shared by every founder. An empty statements object means its pages didn't say.
+create table if not exists funder_values (
+  target_id     text primary key,                 -- 'programme-<id>' or 'funder-<id>'
+  statements    jsonb not null default '{}',      -- { vision: { says, quote, url }, ... }
+  pages         text[] not null default '{}',
+  read_at       timestamptz not null default now()
+);
+-- Which version of the reading instructions wrote a row, so better instructions read the pages again.
+alter table funder_values add column if not exists version int not null default 1;
+-- Claude's comparison of one founder's values with one funder's, so each pair is compared once.
+create table if not exists value_checks (
+  workspace_id  uuid not null references workspaces(id) on delete cascade,
+  target_id     text not null,
+  values_key    text not null,
+  dims          jsonb not null,
+  created_at    timestamptz not null default now(),
+  primary key (workspace_id, target_id)
+);
+-- Results of the matching test set (lib/funding/match-eval.ts), kept so a change can be compared with the last run.
+create table if not exists match_eval_runs (
+  id          bigserial primary key,
+  profile     text not null,
+  commit_sha  text,
+  result      jsonb,                              -- null while it's running
+  created_at  timestamptz not null default now()
+);
 
 -- "Why you": what a founder has really done. Rows with no workspace_id are about the
 -- founder and shared by all their businesses; the rest belong to one business. Uploaded

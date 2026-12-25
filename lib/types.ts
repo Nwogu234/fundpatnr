@@ -107,6 +107,33 @@ export interface Target {
   eligible?: "yes" | "after_incorporating" | "unclear";
   /** Claude has judged this one against the founder's whole profile. */
   judged?: boolean;
+  /** What the founder and this backer share beyond the practical fit, with the backer's own words. */
+  values?: ValuesMatch;
+}
+
+export type ValueId = "vision" | "philosophy" | "workStyle" | "beliefs" | "outcomes";
+
+/** The founder's own answers on what they stand for. All optional. */
+export type FounderValues = Record<ValueId, string>;
+
+export interface SharedValue {
+  id: ValueId;
+  /** unknown when either side hasn't said: never a guess. */
+  verdict: "aligned" | "partly" | "clash" | "unknown";
+  note: string;
+  /** The backer's exact words, and the page they're on. */
+  quote?: string;
+  url?: string;
+}
+
+export interface ValuesMatch {
+  /** The practical fit before values moved it. */
+  fit: number;
+  dims: SharedValue[];
+  aligned: number;
+  partly: number;
+  clash: number;
+  unknown: number;
 }
 
 export type OutreachStatus = "Draft" | "Queued" | "Sent / Applied" | "Reply / Meeting";
@@ -236,6 +263,8 @@ export interface Workspace {
   slides: Slide[] | null;
   grantAnswers: Slide[] | null;
   pitchFacts?: PitchFacts;
+  /** What the founder stands for, matched against what backers say about themselves. */
+  founderValues?: FounderValues;
   summary?: InvestorSummary | null;
   deckDesign?: DeckDesign;
   deckVersions?: DeckVersion[];

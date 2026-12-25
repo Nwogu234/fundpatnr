@@ -283,7 +283,6 @@ export interface Workspace {
 
 export interface AppConfig {
   scoutLive: boolean;
-  outreachLive: boolean;
   /** A database is connected, so workspaces live on the server behind sign-in. */
   accounts: boolean;
   /** Sign-in has everything it needs (secret + email sender). */
@@ -369,6 +368,8 @@ export interface AppQuestion {
   missing?: { what: string; how: string }[];
   by?: "ai" | "rules" | "founder";
   done: boolean;
+  /** The founder has put this answer into the funder's own form. */
+  pasted?: boolean;
 }
 
 export type TaskKind = "document" | "video" | "eligibility" | "deadline" | "account" | "other";
@@ -392,13 +393,15 @@ export interface VideoScript {
   createdAt: string;
 }
 
+export type ApplicationOutcome = "interview" | "won" | "no";
+
 export interface Application {
   id: string;
   programme: string;
   funder: string;
   /** The grant's page or application page. */
   url: string;
-  /** Who fits card it came from, if any. */
+  /** Funding matches card it came from, if any. */
   targetId?: string;
   about: string;
   /** YYYY-MM-DD, when known. */
@@ -413,6 +416,8 @@ export interface Application {
   video?: VideoScript;
   status: "started" | "drafted" | "submitted";
   submittedAt?: string;
+  /** What the funder said, once the founder hears back. */
+  outcome?: ApplicationOutcome;
   createdAt: string;
   updatedAt: string;
 }

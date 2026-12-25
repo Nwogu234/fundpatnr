@@ -16,7 +16,7 @@ type Alert = {
 };
 
 const date = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-const isOpen = (a: Alert) => a.status !== "closed" && !(a.deadline && a.deadline < new Date().toISOString().slice(0, 10));
+const isOpen = (a: Alert) => a.status !== "closed" && a.status !== "upcoming" && !(a.deadline && a.deadline < new Date().toISOString().slice(0, 10));
 
 export default function MissedPage() {
   const { isPro, openUpgrade, config, ready } = useWorkspace();
@@ -65,11 +65,11 @@ export default function MissedPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Who fits · Watchlist"
-        title="Don't miss the next round."
-        actions={<Link href="/workspace/scout" className="btn-ghost">Back to Who fits</Link>}
+        eyebrow="Funding matches · Closed grants and alerts"
+        title="Closed grants, and alerts for when they reopen"
+        actions={<Link href="/workspace/scout" className="btn-ghost">Back to Funding matches</Link>}
       >
-        Most grants and programmes run every year, some twice a year. Here are the good ones for you that have closed, so you can be ready when they open again. On Pro, I&apos;ll email you the day a round opens, and remind you 14 days and 3 days before the deadline.
+        Most grants and programmes run every year, some twice a year. This page lists the ones that match your business but have closed, so you can prepare for the next round. On Pro, I&apos;ll email you the day a round opens, and remind you 14 days and 3 days before the deadline.
       </PageHeader>
 
       {!config.accounts && (
@@ -85,7 +85,7 @@ export default function MissedPage() {
         {alerts.length === 0 ? (
           <div className="card p-5 text-sm text-ink-600">
             {isPro
-              ? <>No alerts yet. Tap <strong className="font-medium text-ink">Alert me</strong> on any grant or programme, here or in Who fits.</>
+              ? <>No alerts yet. Tap <strong className="font-medium text-ink">Alert me</strong> on any grant or programme, here or in Funding matches.</>
               : <>Pick the funding you&apos;re aiming for and I&apos;ll watch it for you: an email the day it opens, and reminders before the deadline. <button className="font-medium text-mint-700 underline-offset-2 hover:underline" onClick={() => openUpgrade("Pro watches the funding you're aiming for and emails you when it opens and before it closes.")}>See Pro</button></>}
           </div>
         ) : (
@@ -97,7 +97,7 @@ export default function MissedPage() {
                   <p className="mt-0.5 text-xs text-ink-600">
                     {isOpen(a)
                       ? <><span className="font-medium text-mint-700">Open now</span>{a.deadline ? `, closes ${date(a.deadline)}. I'll remind you 14 and 3 days before.` : ". No deadline published."}</>
-                      : <>Closed{a.recurs ? `, runs ${a.recurs}` : ""}. I check its page every few days and email you when it opens.</>}
+                      : <>{a.status === "upcoming" ? "Not open yet" : "Closed"}{a.recurs ? `, runs ${a.recurs}` : ""}. I check its page every few days and email you when it opens.</>}
                   </p>
                   {a.lastEmailAt && <p className="mt-0.5 text-[11px] text-ink-400">Last email {date(a.lastEmailAt)}: {a.lastEmail}</p>}
                 </div>
@@ -109,12 +109,12 @@ export default function MissedPage() {
       </section>
 
       <section>
-        <h2 className="mb-1 font-display text-xl font-semibold">Good ones you missed</h2>
-        <p className="mb-4 max-w-2xl text-sm text-ink-600">Grants and programmes Claude rated a good fit for you whose round has closed. That isn&apos;t the end: most come back, and the founders who get in are usually the ones ready on day one.</p>
+        <h2 className="mb-1 font-display text-xl font-semibold">Closed grants and programmes that match your business</h2>
+        <p className="mb-4 max-w-2xl text-sm text-ink-600">You can&apos;t apply to these today, but many open again. Turn on an alert and I&apos;ll email you when one does.</p>
         {missed === null ? (
           <div className="card p-5 text-sm text-ink-400">Loading…</div>
         ) : missed.length === 0 ? (
-          <div className="card p-5 text-sm text-ink-600">Nothing missed yet. When a good fit on your list closes, it moves here so you can catch the next round.</div>
+          <div className="card p-5 text-sm text-ink-600">Nothing here yet. When a grant that matches your business closes, it moves to this list.</div>
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
             {missed.map((m) => (
@@ -129,7 +129,7 @@ export default function MissedPage() {
                     {m.fit != null && (
                       <div className="shrink-0 rounded-xl bg-ink-50 px-2.5 py-1.5 text-center">
                         <div className="font-display text-xl font-semibold leading-none">{m.fit}%</div>
-                        <div className="mt-0.5 text-[10px] font-medium">fit</div>
+                        <div className="mt-0.5 text-[10px] font-medium">match</div>
                       </div>
                     )}
                   </div>
@@ -154,8 +154,8 @@ export default function MissedPage() {
                     className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/50 px-6 text-center"
                   >
                     <span className="grid h-10 w-10 place-items-center rounded-full bg-ink text-white"><LockIcon /></span>
-                    <span className="text-xs font-medium text-ink-400">{m.fit != null ? `${m.fit}% fit · ` : ""}{m.closedOn ? `closed ${date(m.closedOn)}` : "closed"}</span>
-                    <span className="text-sm font-semibold text-mint-700">See it with Pro</span>
+                    <span className="text-xs font-medium text-ink-400">{m.fit != null ? `${m.fit}% match · ` : ""}{m.closedOn ? `closed ${date(m.closedOn)}` : "closed"}</span>
+                    <span className="text-sm font-semibold text-mint-700">Upgrade to Pro to see the name</span>
                   </button>
                 )}
               </article>

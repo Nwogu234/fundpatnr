@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SpeakArea } from "@/components/SpeakField";
 import { EMPTY_VALUES, VALUES, answeredValues, questionFor } from "@/lib/values";
 import type { FounderValues, SharedValue, ValuesMatch } from "@/lib/types";
 
@@ -37,9 +38,9 @@ export function ValuesCard({ value, business, onChange, busy, note }: { value?: 
       <p className="text-xs font-medium text-ink-400">Question {step + 1} of {VALUES.length}</p>
       <label htmlFor="value-answer" className="mt-1 block font-display text-lg font-semibold">{questionFor(q.question, business)}</label>
       <p className="mt-2 max-w-2xl text-sm text-ink-600"><span className="font-medium text-ink">Why I ask: </span>{q.why}</p>
-      <p className="mt-2 max-w-2xl text-sm text-ink-600"><span className="font-medium text-ink">For example, a bakery might say: </span>{q.example}</p>
-      <textarea
-        key={q.id} id="value-answer" className="input mt-4" rows={3} maxLength={600} autoFocus
+      <p className="mt-2 max-w-2xl text-sm text-ink-600"><span className="font-medium text-ink">For example: </span>a bakery might say, &ldquo;{q.example}&rdquo;</p>
+      <SpeakArea
+        key={q.id} id="value-answer" className="input" wrap="mt-4" rows={3} maxLength={600} autoFocus
         placeholder="Type your answer here"
         value={draft[q.id]} onChange={(e) => setDraft((d) => ({ ...d, [q.id]: e.target.value }))}
       />

@@ -196,7 +196,7 @@ export function buildInsights(intake: Intake): Insight[] {
   if (region === "uk") {
     out.push({
       title: "SEIS: investors get up to half their money back",
-      body: "Under SEIS, a UK angel who invests in your company can claim back up to 50% of it as income tax relief. You can raise up to £250,000 this way. It's free to apply, and it's the strongest card a UK founder has with angels.",
+      body: "Under SEIS, a UK angel who invests in your company can claim back up to 50% of it as income tax relief. You can raise up to £250,000 this way. It's free to apply, and it makes angel investors in the UK much more likely to say yes.",
     });
     if (!canTakeEquity(intake.status))
       out.push({ title: "Sole traders can't sell shares", body: "Investors buy a slice of a company. As a sole trader there's nothing for them to buy, which is why setting up a Ltd comes before angels." });
@@ -219,13 +219,13 @@ function buildWhy(primary: BucketId, intake: Intake, sectors: string[]): string[
   const why: string[] = [];
   switch (primary) {
     case "seis_angels":
-      why.push(`You're ${stage}. That is exactly where individual angels place bets: on the founder and the problem, before the numbers exist.`);
+      why.push(`You're ${stage}. Angel investors often invest at this point, before a business has sales to show.`);
       why.push(`Your ask of ${formatGBP(intake.ask)} fits a single angel cheque or a small group of 2–4 angels, so you don't need a fund to say yes.`);
       if (intake.status === "uk_ltd") why.push("As a UK Ltd you can offer SEIS tax relief. Angels get up to 50% of their money back as income tax relief, which makes 'yes' much easier.");
       if (intake.status === "pre_inc") why.push("You'll need to register a UK Ltd before anyone can invest, so treat that as step one.");
       break;
     case "grants":
-      why.push(`Because you're ${stage}, giving away shares is expensive: you'd sell a big slice for little money. Grants let you de-risk the idea without that cost.`);
+      why.push(`Because you're ${stage}, investors would want a large share of your company for a small amount of money. With a grant you keep all your shares.`);
       if (sectors.some((s) => GRANT_SECTORS.includes(s)))
         why.push(`What you're building touches ${sectors.filter((s) => GRANT_SECTORS.includes(s)).join(" and ").replace(/_/g, " ")}, which innovation bodies actively fund.`);
       if (intake.status === "sole_trader") why.push("As a sole trader, investors can't buy shares in you. Grants (and later, a Ltd company) are the realistic route.");
@@ -236,7 +236,7 @@ function buildWhy(primary: BucketId, intake: Intake, sectors: string[]): string[
       why.push("Micro-VCs can lead a round and bring follow-on money, which matters once you need more than one or two angels.");
       break;
     case "revenue_first":
-      why.push("You're already making money. That is your strongest card: every pound from customers is funding you don't have to give equity for.");
+      why.push("You're already making money. Money from customers is funding you don't have to give away shares for.");
       why.push("Revenue-based finance and pre-sales let you grow now. Raising equity later, with better numbers, means giving away far less.");
       break;
   }
@@ -310,15 +310,22 @@ export function buildChecklist(intake: Intake, primary: BucketId): ChecklistItem
   return items;
 }
 
+/** How each type of funding reads in "Go for ... first, then ...". */
+const GO_FOR: Record<BucketId, string> = {
+  seis_angels: "angel investors",
+  grants: "grants",
+  micro_vc: "small early-stage funds",
+  revenue_first: "more sales to customers",
+};
+
 export function buildBriefing(intake: Intake): Briefing {
   const sectors = detectSectors(intake.building);
   const [primary, secondary] = pickBuckets(intake, sectors);
-  const p = BUCKETS[primary];
   const notYet =
     primary === "revenue_first"
-      ? "Don't rush to big VCs yet. Raise equity when your revenue makes the story obvious."
+      ? "Don't contact large venture capital funds yet. Selling shares later, when your sales are higher, means giving away less of your company."
       : primary === "grants"
-        ? "Don't pitch large VCs yet: at this stage they will mostly say 'come back later', and that costs you time."
+        ? "Don't contact large venture capital funds yet. Most will tell you to come back when your business is bigger."
         : primary === "micro_vc"
           ? "Skip Series A funds for now. They want much bigger numbers than you need to show today."
           : "Skip big VC funds for now. Their minimum cheques are bigger than what you need, and they want more traction.";
@@ -330,15 +337,15 @@ export function buildBriefing(intake: Intake): Briefing {
         : "When you're ready for investors, register a company that can issue shares."
       : null,
     intake.status === "uk_ltd" && primary !== "revenue_first" ? "Apply for SEIS Advance Assurance with HMRC (allow 4–8 weeks)." : null,
-    "Work through your readiness path below, starting with the first open step.",
-    `Find your 2–5 best-fit ${primary === "grants" ? "grants and angels" : "backers"} in Who fits.`,
+    "Work through the \"What funders check\" list below, starting with the first open step.",
+    `Choose 2 to 5 ${primary === "grants" ? "grants and angel investors" : "funders"} in Funding matches.`,
     "Fill in your pitch pack, then send from Outreach.",
   ].filter(Boolean) as string[];
 
   return {
     primary,
     secondary,
-    headline: `Right now, your best route is ${lcFirst(p.name)}, with ${lcFirst(BUCKETS[secondary].name)} as a strong second.`,
+    headline: `Go for ${GO_FOR[primary]} first, then ${GO_FOR[secondary]}.`,
     why: buildWhy(primary, intake, sectors),
     notYet,
     nextSteps,

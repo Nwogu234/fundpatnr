@@ -8,7 +8,6 @@ export const dynamic = "force-dynamic";
 export function GET() {
   const cfg: AppConfig = {
     scoutLive: !!env.scoutWebhook,
-    outreachLive: !!env.outreachWebhook,
     accounts: !!env.databaseUrl,
     signInReady: signInReady(),
     checkout: !!env.stripeCheckout,

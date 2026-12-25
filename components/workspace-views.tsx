@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { HeardFrom } from "@/components/heard-from";
 import { BusinessesCard } from "@/components/businesses";
-import { FoundStep, GapQuestions, LogoTile, SourcesStep, emptyProfile, fmtDate, gapsFor } from "@/components/onboarding";
+import { FoundStep, GapQuestions, LogoTile, LanguagePicker, SourcesStep, emptyProfile, fmtDate, gapsFor } from "@/components/onboarding";
 import { PartnerNote, Thinking, usePartner } from "@/components/partner";
 import { PrefsCard, RouteCheckCard } from "@/components/preferences";
 import { ReadinessPath } from "@/components/readiness";
 import { Loading, PageHeader } from "@/components/ui";
-import { BUCKETS, buildBriefing, buildInsights, buildPath, formatGBP, regionOf, routeName, STATUS_LABEL, STAGE_SHORT } from "@/lib/briefing";
+import { BUCKETS, buildBriefing, buildInsights, buildPath, regionOf, routeName, STAGE_SHORT } from "@/lib/briefing";
+import { askFull, askText, countryOf, languageName, statusLabel } from "@/lib/native";
 import { buildReadiness, nextBestStep } from "@/lib/readiness";
 import { coverage } from "@/lib/proof";
 import { splitOutreach } from "@/lib/reach";
@@ -62,7 +63,8 @@ function applyProfile(w: Workspace, p: CompanyProfile, founderName: string): Wor
       companyName: p.name.trim() || i.companyName,
       building: oneLiner || i.building,
       stage: p.stageGuess || i.stage,
-      status: registered ? "uk_ltd" : i.status,
+      status: registered ? "uk_ltd" : p.company.status || i.status,
+      spend: i.spend || (p.spend ?? "").trim(),
       location: p.location.trim() || i.location,
     },
     pitchFacts: {
@@ -102,7 +104,7 @@ export function WorkspaceHub({ view }: { view: WorkspaceView }) {
     );
 
   /** `prefsOnly`: only the kinds of funding they'd like changed, so their documents and matches stay, and the matches are put in a new order next time they open. */
-  const makePlan = async (answers: Intake, prefsOnly = false) => {
+  const makePlan = async (answers: Intake, prefsOnly = false, newLanguage = false) => {
     const first = !ws.briefing;
     setBuilding(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -114,13 +116,13 @@ export function WorkspaceHub({ view }: { view: WorkspaceView }) {
     const intake = written?.prefs && answers.prefs ? { ...answers, prefs: written.prefs } : answers;
     const briefing = written?.briefing ?? buildBriefing(intake);
     // New answers mean a new profile: clear old matches so Funding matches searches again against it.
-    if (prefsOnly) update((w) => ({ ...w, intake: { ...w.intake, prefs: intake.prefs }, briefing, scoutedAt: null }));
+    if (prefsOnly) update((w) => ({ ...w, intake: { ...w.intake, prefs: intake.prefs, speak: intake.speak }, briefing, scoutedAt: null }));
     else update((w) => ({ ...w, intake, briefing, slides: null, grantAnswers: null, targets: [], scoutedAt: null, scoutSource: null }));
     setMode("view");
     setAskAll(false);
     setBuilding(false);
     celebrate(
-      first ? "Your funding plan is ready. I'll use the same answers to find funders and write your pitch documents." : prefsOnly ? "Your funding plan is updated. Open Funding matches to see them in the new order." : "Your answers are saved, and your funding plan is updated.",
+      first ? "Your funding plan is ready. I'll use the same answers to find funders and write your pitch documents." : newLanguage ? (written ? "Your funding plan is ready in the language you chose." : "I couldn't write your plan in that language just now, so it's in English. Try again in a few minutes.") : prefsOnly ? "Your funding plan is updated. Open Funding matches to see them in the new order." : "Your answers are saved, and your funding plan is updated.",
       null,
       true,
     );
@@ -130,6 +132,8 @@ export function WorkspaceHub({ view }: { view: WorkspaceView }) {
     return (
       <SourcesStep
         initial={ws.profile ?? null}
+        speak={ws.intake.speak}
+        onSpeak={config.ai ? (speak) => update((w) => ({ ...w, intake: { ...w.intake, speak } })) : undefined}
         onFound={(p) => {
           setFound(p);
           setMode("found");
@@ -165,6 +169,7 @@ export function WorkspaceHub({ view }: { view: WorkspaceView }) {
         key={gaps.join()}
         initial={ws.intake}
         gaps={gaps}
+        canSpeak={config.ai}
         foundSomething={!askAll && !!ws.profile?.foundAt}
         onBack={() => (ws.briefing && askAll ? setMode("view") : setMode("sources"))}
         onDone={(i) => void makePlan(i)}
@@ -177,7 +182,7 @@ export function WorkspaceHub({ view }: { view: WorkspaceView }) {
     setAskAll(true);
     setMode("gaps");
   };
-  if (view === "plan") return <PlanView onEditAnswers={editAnswers} onSavePrefs={(prefs) => void makePlan({ ...ws.intake, prefs }, true)} />;
+  if (view === "plan") return <PlanView onEditAnswers={editAnswers} onSavePrefs={(prefs) => void makePlan({ ...ws.intake, prefs }, true)} onSpeak={config.ai ? (speak) => void makePlan({ ...ws.intake, speak }, true, true) : undefined} />;
   if (view === "profile") return <ProfileView onEditProfile={editProfile} onEditAnswers={editAnswers} />;
   return (
     <>
@@ -192,7 +197,7 @@ function Summary() {
   const i = ws.intake;
   return (
     <span className="text-ink-400">
-      {[STAGE_SHORT[i.stage], STATUS_LABEL[i.status], i.location || "Location not set", i.ask ? `Looking for ${formatGBP(i.ask)}` : ""].filter(Boolean).join(" · ")}
+      {[STAGE_SHORT[i.stage], statusLabel(i), i.location || "Location not set", i.ask ? `Looking for ${askText(i)}` : ""].filter(Boolean).join(" · ")}
     </span>
   );
 }
@@ -208,7 +213,7 @@ function CompanyStrip({ className = "" }: { className?: string }) {
       <div className="min-w-0 flex-1 basis-48">
         <p className="text-[15px] font-medium text-ink">{p?.oneLiner || i.building}</p>
         <p className="text-xs text-ink-400">
-          {p?.foundAt ? "From your website" + (p.company.number ? " and Companies House" : "") + ", checked by you." : "From your answers."} I use this for your plan, matches and documents.
+          {p?.foundAt ? `From ${[p.said && "what you told me", p.website && !p.said && "your website", p.company.number && "Companies House"].filter(Boolean).join(" and ") || "what you gave me"}, checked by you.` : "From your answers."} I use this for your plan, matches and documents.
         </p>
       </div>
       <Link href="/workspace/profile" className="btn-link">See or change your profile</Link>
@@ -386,7 +391,7 @@ function HomeView() {
 
 const WHEN_LABEL: Record<RouteStep["when"], string> = { now: "Do this now", next: "Do this next", later: "Do this later" };
 
-function PlanView({ onEditAnswers, onSavePrefs }: { onEditAnswers: () => void; onSavePrefs: (p: FundingPrefs) => void }) {
+function PlanView({ onEditAnswers, onSavePrefs, onSpeak }: { onEditAnswers: () => void; onSpeak?: (id: string) => void; onSavePrefs: (p: FundingPrefs) => void }) {
   const { ws } = useWorkspace();
   const b = ws.briefing!;
   const i = ws.intake;
@@ -419,9 +424,10 @@ function PlanView({ onEditAnswers, onSavePrefs }: { onEditAnswers: () => void; o
 
       <PrefsCard onSave={onSavePrefs} />
       <RouteCheckCard className="mb-6" />
+      {onSpeak && <LanguagePicker className="mb-6" value={i.speak} country={countryOf(i.location)} onChange={onSpeak} />}
 
       {/* The route, in order */}
-      <section className="card anim-rise overflow-hidden">
+      <section dir="auto" lang={b.source === "ai" ? i.speak : undefined} className="card anim-rise overflow-hidden">
         <div className="bg-ink px-6 py-7 text-white sm:px-8">
           <p className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-mint">
             Which funding to go for, in order
@@ -543,10 +549,11 @@ function ProfileView({ onEditProfile, onEditAnswers }: { onEditProfile: () => vo
             <dl className="mt-2 text-sm">
               {[
                 ["Stage", STAGE_SHORT[i.stage]],
-                ["Registered as", STATUS_LABEL[i.status]],
+                ["Registered as", statusLabel(i)],
                 ["Based in", i.location],
-                ["Funding needed", i.ask ? formatGBP(i.ask) : ""],
+                ["Funding needed", i.ask ? askFull(i) : ""],
                 ["Would move country for funding", !i.moveTo ? "" : i.moveTo === "no" ? "No" : i.moveTo === "anywhere" ? "Yes, anywhere" : `Yes: ${i.moveTo}`],
+                ["Advice language", languageName(i.speak) || "English"],
               ].map(([k, v]) => (
                 <div key={k} className="flex justify-between gap-3 border-t border-ink-100 py-2 first:border-0">
                   <dt className="text-ink-400">{k}</dt>

@@ -5,13 +5,20 @@
  */
 import { tavily, type TavilyClient } from "@tavily/core";
 import { getJSON } from "../readers/types";
+import { PREFER_OFFICIAL } from "./exa";
 import type { SearchHit, SearchProvider } from "./types";
 
 type Organic = { title?: string; link?: string; url?: string; snippet?: string; content?: string; date?: string; published_date?: string };
 
+/** Since December 2026 some Google results come back as google.com/goto redirects, which nobody outside Google can open. */
+const WRAPPED = /^https?:\/\/(www\.)?google\.[a-z.]+\/(goto|url)\?/i;
+
+/** Google matches the words themselves, so the instruction written for Exa would only blur the search. */
+const forGoogle = (query: string) => query.replace(PREFER_OFFICIAL, "").trim();
+
 const toHits = (rows: Organic[] | undefined, provider: string): SearchHit[] =>
   (rows ?? [])
-    .filter((r) => r.link || r.url)
+    .filter((r) => (r.link || r.url) && !WRAPPED.test((r.link ?? r.url)!))
     .map((r) => ({
       url: (r.link ?? r.url)!,
       title: r.title ?? (r.link ?? r.url)!,
@@ -45,9 +52,12 @@ export const serperSearch: SearchProvider = {
     const res = await getJSON<{ organic?: Organic[] }>("https://google.serper.dev/search", {
       method: "POST",
       headers: { "X-API-KEY": process.env.SERPER_API_KEY ?? "", "Content-Type": "application/json" },
-      body: JSON.stringify({ q: query }),
+      body: JSON.stringify({ q: forGoogle(query) }),
     });
-    return toHits(res.organic, "serper");
+    const hits = toHits(res.organic, "serper");
+    // Let the router try the next provider when none of the links can be opened.
+    if (res.organic?.length && !hits.length) throw new Error("no result had a link that can be opened");
+    return hits;
   },
 };
 
@@ -55,7 +65,7 @@ export const serpapiSearch: SearchProvider = {
   name: "serpapi",
   ready: () => !!process.env.SERPAPI_API_KEY,
   async search({ query }) {
-    const url = `https://serpapi.com/search.json?engine=google&q=${encodeURIComponent(query)}&api_key=${encodeURIComponent(process.env.SERPAPI_API_KEY ?? "")}`;
+    const url = `https://serpapi.com/search.json?engine=google&q=${encodeURIComponent(forGoogle(query))}&api_key=${encodeURIComponent(process.env.SERPAPI_API_KEY ?? "")}`;
     const res = await getJSON<{ organic_results?: Organic[] }>(url);
     return toHits(res.organic_results, "serpapi");
   },

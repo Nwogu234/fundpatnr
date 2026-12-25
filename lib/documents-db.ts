@@ -66,7 +66,7 @@ export async function stopShare(a: Access, doc: string) {
 export type SharedDocument =
   | { type: "file"; name: string; mime: string | null; size: number }
   | { type: "deck"; company: string; slides: Slide[]; design: DeckDesign; founderLine: string }
-  | { type: "summary"; company: string; summary: InvestorSummary; design: DeckDesign; contact: string; intake: Pick<Intake, "founderName" | "stage" | "status" | "location" | "ask"> }
+  | { type: "summary"; company: string; summary: InvestorSummary; design: DeckDesign; contact: string; intake: Pick<Intake, "founderName" | "stage" | "status" | "location" | "ask" | "askLocal"> }
   | { type: "grant"; company: string; answers: { title: string; question?: string; body: string }[] };
 
 interface ShareRow {
@@ -119,7 +119,7 @@ function madeShared(id: MadeId, ws: Partial<Workspace>, token: string): SharedDo
           summary: ws.summary,
           design,
           contact: ws.profile?.website?.replace(/^https?:\/\//, "").replace(/\/$/, "") ?? "",
-          intake: { founderName: intake?.founderName ?? "", stage: intake?.stage ?? "", status: intake?.status ?? "", location: intake?.location ?? "", ask: intake?.ask ?? 0 },
+          intake: { founderName: intake?.founderName ?? "", stage: intake?.stage ?? "", status: intake?.status ?? "", location: intake?.location ?? "", ask: intake?.ask ?? 0, askLocal: intake?.askLocal },
         }
       : null;
   return ws.grantAnswers?.length ? { type: "grant", company, answers: ws.grantAnswers.map((x) => ({ title: x.title, question: x.question, body: x.body })) } : null;

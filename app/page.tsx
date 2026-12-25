@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Logo, TAGLINE } from "@/components/Logo";
 import { CountUp, Reveal } from "@/components/motion";
+import { PlanExamples } from "@/components/landing-examples";
 import { PartnerMark, PartnerNote } from "@/components/partner";
 import { RESEARCH_LIMITS } from "@/lib/research";
 import { FREE_APPLICATION_LIMIT, PRO_APPLICATIONS_A_MONTH } from "@/lib/apply";
@@ -53,59 +54,12 @@ function Window({ children, label }: { children: ReactNode; label: string }) {
 
 /* ---------- the four product moments, shown as real UI ---------- */
 
-function BriefingPreview() {
-  return (
-    <Window label="Your funding plan · Physiobook">
-      <div className="grid gap-0 md:grid-cols-[1.25fr_1fr]">
-        <div className="p-6 sm:p-8">
-          <p className="text-xs font-medium text-ink-400">Physiobook · Booking app for independent physio clinics · Leeds · Prototype · Raising £50k</p>
-          <p className="mt-5 text-[13px] font-medium text-mint-700">Go for this funding first</p>
-          <h3 className="mt-1 font-display text-2xl font-semibold leading-tight tracking-tight sm:text-[28px]">Angels who can use SEIS</h3>
-          <ul className="stagger mt-5 space-y-3 text-[14px] leading-relaxed text-ink-600">
-            <li style={{ ["--i" as string]: 6 }} className="flex gap-2.5"><Tick className="mt-1 h-4 w-4 text-mint" />£50k is one angel cheque, or two to four small ones. You don&apos;t need a fund to say yes.</li>
-            <li style={{ ["--i" as string]: 7 }} className="flex gap-2.5"><Tick className="mt-1 h-4 w-4 text-mint" />As a UK Ltd you can offer SEIS, so each angel can claim back up to half of what they put in.</li>
-            <li style={{ ["--i" as string]: 8 }} className="flex gap-2.5"><Tick className="mt-1 h-4 w-4 text-mint" />Health software also fits innovation grants. Run one alongside.</li>
-          </ul>
-          <div className="mt-6 rounded-xl bg-paper p-4 text-[13px] text-ink-600">
-            <span className="font-medium text-ink">Leave for later:</span> big VC funds. Their smallest cheque is bigger than your whole round.
-          </div>
-        </div>
-        <div className="border-t border-ink-100 bg-paper/60 p-6 sm:p-8 md:border-l md:border-t-0">
-          <div className="flex items-baseline justify-between">
-            <p className="text-[13px] font-medium text-ink">What funders check</p>
-            <p className="font-display text-2xl font-semibold"><CountUp to={5} duration={1200} start delay={1300} /><span className="text-ink-300">/9</span></p>
-          </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink-100"><div className="grow-in h-full w-[55%] rounded-full bg-mint" /></div>
-          <ul className="stagger mt-5 space-y-2.5 text-[13px]">
-            {[
-              ["One-line description", true],
-              ["Who your customer is", true],
-              ["Plan for the money", true],
-              ["Registered company", true],
-              ["List of who owns shares", true],
-              ["Proof that people want it", false],
-              ["SEIS tax relief approval", false],
-              ["10-slide deck", false],
-              ["Shortlist of funders", false],
-            ].map(([t, ok], k) => (
-              <li key={t as string} style={{ ["--i" as string]: k + 4 }} className={`flex items-center gap-2.5 ${ok ? "text-ink-600" : "text-ink"}`}>
-                {ok ? <Tick className="h-4 w-4 text-mint" /> : <span className="h-4 w-4 shrink-0 rounded-full border-[1.5px] border-dashed border-ink-300" />}
-                <span className={ok ? "" : "font-medium"}>{t as string}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-    </Window>
-  );
-}
-
 function IntakePreview() {
   const opts = [
-    ["Just an idea", "Nothing built yet"],
-    ["Prototype", "Something people can try"],
-    ["Live with users", "People use it, few or none pay"],
-    ["Making money", "Customers pay you today"],
+    ["Just an idea", "You haven't started yet"],
+    ["Testing it", "You have samples or a first version"],
+    ["Just opened", "People come to you, but few pay yet"],
+    ["Selling", "Customers pay you today"],
   ];
   return (
     <Window label="Question 2 of 4">
@@ -117,14 +71,14 @@ function IntakePreview() {
         <p className="mt-1.5 text-sm text-ink-400">Some funders only back new ideas. Others only back businesses with sales.</p>
         <Reveal group className="mt-6 grid gap-2.5 sm:grid-cols-2">
           {opts.map(([t, d], i) => (
-            <div key={t} style={{ ["--i" as string]: i }} className={`rounded-xl border p-4 ${i === 1 ? "border-ink bg-ink text-white" : "border-ink-100 bg-white"}`}>
+            <div key={t} style={{ ["--i" as string]: i }} className={`rounded-xl border p-4 ${i === 3 ? "border-ink bg-ink text-white" : "border-ink-100 bg-white"}`}>
               <p className="text-[14px] font-medium">{t}</p>
-              <p className={`mt-0.5 text-xs ${i === 1 ? "text-ink-300" : "text-ink-400"}`}>{d}</p>
+              <p className={`mt-0.5 text-xs ${i === 3 ? "text-ink-300" : "text-ink-400"}`}>{d}</p>
             </div>
           ))}
         </Reveal>
         <Reveal delay={700}>
-          <PartnerNote className="mt-5" animate={false}>Good. Funders like to see something people can try, even if it isn&apos;t finished.</PartnerNote>
+          <PartnerNote className="mt-5" animate={false}>Good. Sales are the strongest proof you can show a funder, so I&apos;ll put yours first.</PartnerNote>
         </Reveal>
       </div>
     </Window>
@@ -133,9 +87,9 @@ function IntakePreview() {
 
 function MatchPreview() {
   const rows = [
-    { name: "A former clinic owner turned angel", kind: "Angel · SEIS", cheque: "£10k–£40k", match: 91 },
-    { name: "Health innovation grant", kind: "Grant · No equity", cheque: "£25k–£100k", match: 86 },
-    { name: "Pre-seed health fund", kind: "Small fund", cheque: "£100k–£250k", match: 72 },
+    { name: "Small business grant for Africa", kind: "Grant · You don't pay it back", cheque: "₦5m–₦10m", match: 91 },
+    { name: "Fund for women who own a business", kind: "Grant · You don't pay it back", cheque: "₦2m–₦8m", match: 84 },
+    { name: "Fashion business training programme", kind: "Accelerator · Training and money", cheque: "₦1m–₦3m", match: 70 },
   ];
   return (
     <Window label="Funding matches">
@@ -151,7 +105,7 @@ function MatchPreview() {
           </li>
         ))}
       </Reveal>
-      <p className="border-t border-ink-100 bg-paper px-5 py-3 text-xs text-ink-400">Ranked by stage, sector, cheque size and timing. Each one says why.</p>
+      <p className="border-t border-ink-100 bg-paper px-5 py-3 text-xs text-ink-400">Ranked by how well each one fits your business. Each one says why.</p>
     </Window>
   );
 }
@@ -160,12 +114,12 @@ function PackPreview() {
   return (
     <Window label="Pitch pack · Cold email">
       <div className="p-5 font-mono text-[12.5px] leading-relaxed text-ink-600 sm:p-6">
-        <p><span className="text-ink-400">Subject:</span> Physiobook: online booking for independent physio clinics</p>
-        <p className="mt-3">Hi Sam,</p>
-        <p className="mt-3">Your angel investing in health software lines up closely with what we&apos;re building.</p>
-        <p className="mt-3">Physiobook is a booking app for independent physio clinics. We&apos;re at the prototype stage: <span className="rounded bg-mint-50 px-1 text-mint-700">[12 clinics have tried it]</span>.</p>
-        <p className="mt-3">We&apos;re raising £50k to hire a part-time developer and run a 3-month pilot.</p>
-        <p className="mt-3">Open to a 20-minute call next week?</p>
+        <p><span className="text-ink-400">Subject:</span> Amaka Styles: work clothes for women in Lagos</p>
+        <p className="mt-3">Hi Ngozi,</p>
+        <p className="mt-3">I saw that your programme supports women who own small businesses in Nigeria.</p>
+        <p className="mt-3">I make and sell ready-to-wear clothes for working women. We sell <span className="rounded bg-mint-50 px-1 text-mint-700">[60 orders a month]</span>, and half are from people who bought before.</p>
+        <p className="mt-3">I&apos;m looking for ₦5m to buy 3 industrial sewing machines and fabric for 500 pieces.</p>
+        <p className="mt-3">Could I ask you two questions about applying?</p>
       </div>
       <div className="flex flex-wrap gap-2 border-t border-ink-100 bg-paper px-5 py-3 text-xs">
         {["Cold email", "LinkedIn note", "1-page memo", "10-slide deck", "Grant answers"].map((t, i) => (
@@ -178,10 +132,10 @@ function PackPreview() {
 
 function QueuePreview() {
   const rows = [
-    { to: "Former clinic owner", what: "Wants a call. Suggest two times", status: "Replied", tone: "bg-mint text-white" },
-    { to: "Seed health fund", what: "No answer yet. Send one follow-up", status: "Follow up", tone: "bg-mint-50 text-mint-700" },
-    { to: "Pre-seed health fund", what: "Sent 2 days ago", status: "No reply yet", tone: "bg-ink-50 text-ink-600" },
-    { to: "Angel network, North", what: "Message written. Check it and send", status: "To send", tone: "bg-white text-ink-400 ring-1 ring-ink-100" },
+    { to: "Women in business fund", what: "Wants a call. Suggest two times", status: "Replied", tone: "bg-mint text-white" },
+    { to: "Fashion training programme", what: "No answer yet. Send one follow-up", status: "Follow up", tone: "bg-mint-50 text-mint-700" },
+    { to: "Small business network", what: "Sent 2 days ago", status: "No reply yet", tone: "bg-ink-50 text-ink-600" },
+    { to: "Local investor in clothing brands", what: "Message written. Check it and send", status: "To send", tone: "bg-white text-ink-400 ring-1 ring-ink-100" },
   ];
   return (
     <Window label="Outreach">
@@ -214,21 +168,21 @@ const STEPS = [
   {
     n: "01",
     title: "Find out which funding to go for first.",
-    body: "Add your website or Companies House record and FundPatnr fills in your profile. You get a plan that says which funding to go for now and which to leave for later, plus a checklist of what funders look at, with help on each item.",
-    points: ["Grants, angels, small funds or customer revenue, in order", "Schemes you might not know about, like SEIS", "A checklist that ticks off what you already have"],
+    body: "Tell FundPatnr about your business in your own words, by typing or speaking, and it fills in your profile. You get a plan that says which funding to go for now and which to leave for later, plus a checklist of what funders look at, with help on each item.",
+    points: ["Grants, loans, investors or your own sales, in the right order", "Help you might not know about, wherever you are", "A checklist that ticks off what you already have"],
     preview: <IntakePreview />,
   },
   {
     n: "02",
     title: "See investors and grants that match your business.",
-    body: "FundPatnr ranks angels, small funds and grants by your stage, sector and the size of your ask. Each one comes with a match score and the reason it matches.",
-    points: ["First-time angels writing £10k–£50k cheques", "Grants you keep 100% of your company for", "A match score, with the reason behind it"],
+    body: "FundPatnr ranks grants, investors and programmes by what your business does, where you are and how much you need. Each one comes with a match score and the reason it matches.",
+    points: ["Grants, which you don't pay back", "Investors, if your business suits them", "A match score, with the reason behind it"],
     preview: <MatchPreview />,
   },
   {
     n: "03",
     title: "Get your pitch documents written for you.",
-    body: "Cold emails, a LinkedIn note, a one-page memo, a 10-slide deck and grant answers. All pre-filled with your details, with the gaps marked so you know exactly what to add.",
+    body: "Cold emails, a LinkedIn note, a one-page memo, a 10-slide deck and grant answers. All filled in with your details, with the gaps marked so you know exactly what to add. You can talk to it however you like, and what funders read comes out in clear, professional English.",
     points: ["Templates that follow what investors ask for", "Every blank you still need to fill, flagged", "Copy or export to PDF in one click"],
     preview: <PackPreview />,
   },
@@ -242,15 +196,15 @@ const STEPS = [
 ];
 
 const FACTS: { big: ReactNode; key: string; unit: string; body: string }[] = [
-  { key: "q", big: <CountUp to={4} duration={700} />, unit: "questions, at most", body: "FundPatnr reads your website and company record first, so it only asks what it couldn't find." },
+  { key: "q", big: <CountUp to={4} duration={700} />, unit: "questions, at most", body: "FundPatnr reads what you tell it first, so it only asks about what's missing." },
   { key: "b", big: <><CountUp to={2} duration={700} />–<CountUp to={5} duration={1000} /></>, unit: "funders", body: "How many to contact first. A few that match your business will get you more replies than a long general list." },
-  { key: "s", big: <CountUp to={50} suffix="%" />, unit: "back", body: "Income tax relief a UK angel can claim on a SEIS investment. FundPatnr checks whether you can offer it." },
+  { key: "s", big: "£0", unit: "to apply", body: "A real grant never asks you to pay first. If someone asks for a fee to release a grant, it's a scam." },
 ];
 
 const VOICE = [
-  { when: "When you tick something off", line: "Done. Investors often ask for this, and now you have it ready." },
-  { when: "When your spending plan is vague", line: "Can you add a number? \u201c6 months\u201d, \u201c10 clinics\u201d, \u201c2 hires\u201d. Funders look for numbers here." },
-  { when: "When you're too early", line: "At the idea stage, grants are usually easier to get than investors. Your plan will start there." },
+  { when: "When you tick something off", line: "Done. Funders often ask for this, and now you have it ready." },
+  { when: "When your spending plan is vague", line: "Can you add a number? For example, \u201c3 sewing machines\u201d or \u201c2 hires\u201d. Funders look for numbers here." },
+  { when: "When you haven't registered a company", line: "You can apply for many grants with only a business name. I'll tell you if one needs a company." },
   { when: "When someone replies", line: "You have a reply. Answer within a day and suggest two times for a call." },
 ];
 
@@ -264,7 +218,11 @@ const NOT = [
 const FAQ = [
   {
     q: "I've never raised money. Is this for me?",
-    a: "Yes. It's built for first-time founders. Every term is explained the first time it appears, and the plan tells you what to do first, not just what exists.",
+    a: "Yes. It's built for people doing this for the first time. Every term is explained the first time it appears, and the plan tells you what to do first, not just what exists.",
+  },
+  {
+    q: "My business isn't a tech company. Is this for me?",
+    a: "Yes. It's for any business: clothes, food, farming, hair, a shop, a trade or an app. The questions, the examples and the funding plan change to suit yours. Some trades and countries have fewer funders listed than others, and FundPatnr tells you when the matches are weak.",
   },
   {
     q: "Are the investors and grants real?",
@@ -276,7 +234,7 @@ const FAQ = [
   },
   {
     q: "I'm not in the UK. Does it still work?",
-    a: "Yes, though some advice, like SEIS tax relief, is UK-only. The plan tells you when something doesn't apply to you.",
+    a: "Yes. It uses your country's money and its ways of registering a business. You can speak or type in your own language, and get your funding plan in languages such as Pidgin, Yorùbá, Igbo, Hausa, Swahili, French or Arabic. The buttons are in English.",
   },
 ];
 
@@ -372,8 +330,8 @@ export default async function Home() {
       {/* Hero */}
       <section className="wrap pb-12 pt-16 text-center sm:pt-24">
         <p className="anim-rise mx-auto inline-flex items-center gap-2 rounded-full border border-ink-100 bg-white px-3.5 py-1.5 text-[13px] text-ink-600">
-          <span className="h-1.5 w-1.5 rounded-full bg-mint" />
-          For first-time founders seeking up to £250k
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-mint" />
+          For any business, anywhere: shops, farms, kitchens, salons and apps
         </p>
         <h1 className="anim-rise mx-auto mt-7 max-w-6xl font-display text-[42px] font-semibold leading-[1.03] tracking-tightest text-ink sm:text-6xl md:text-[64px] xl:text-[76px]">
           Find funding that matches your business.
@@ -396,12 +354,7 @@ export default async function Home() {
           <path d="M0 580 C 200 570, 300 520, 420 470 S 620 430, 760 320 S 1000 90, 1200 30" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" className="draw-in" style={{ ["--len" as string]: 1600, animationDelay: "900ms", animationDuration: "2.6s" }} />
         </svg>
         <div className="anim-rise relative mx-auto max-w-5xl" style={{ animationDelay: "800ms" }}>
-          <BriefingPreview />
-          <div className="anim-float absolute -bottom-8 right-2 hidden max-w-sm sm:block md:-right-6">
-            <div className="anim-rise" style={{ animationDelay: "1.6s" }}>
-              <PartnerNote animate={false}>Contact angel investors first, and apply for a grant at the same time. You have 5 of the 9 things funders check. Next, apply for SEIS approval.</PartnerNote>
-            </div>
-          </div>
+          <PlanExamples />
         </div>
       </section>
 
@@ -553,7 +506,7 @@ export default async function Home() {
         <h2 className="mx-auto max-w-3xl font-display text-5xl font-semibold leading-[1.02] tracking-tightest sm:text-6xl">
           Get your free funding plan
         </h2>
-        <p className="mx-auto mt-5 max-w-md text-[17px] text-ink-600">Add your website, or answer four short questions if you don&apos;t have one. I&apos;ll show you which funding to go for first.</p>
+        <p className="mx-auto mt-5 max-w-md text-[17px] text-ink-600">Tell me about your business in your own words, or answer a few short questions. I&apos;ll show you which funding to go for first.</p>
         <div className="mt-10 flex justify-center">
           <Link href="/workspace" className="btn-primary group !px-7 !py-3.5 text-[15px] hover:shadow-lift">Get my funding plan <span className="transition-transform duration-300 group-hover:translate-x-1"><Arrow /></span></Link>
         </div>

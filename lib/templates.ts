@@ -1,12 +1,6 @@
-import { BUCKETS, formatGBP, lcFirst, STATUS_LABEL } from "./briefing";
+import { BUCKETS, lcFirst, stageWords } from "./briefing";
+import { askText, isEveryday, statusLabel } from "./native";
 import type { Briefing, Intake, InvestorSummary, Slide, Target } from "./types";
-
-const STAGE_PHRASE: Record<string, string> = {
-  idea: "at the idea stage",
-  prototype: "at the prototype stage",
-  live: "live with users",
-  revenue: "already making money",
-};
 
 /** Lower-case a leading article/verb so a sentence can be embedded mid-sentence ("A booking app" → "a booking app"). */
 function inline(text: string, articlesOnly = false) {
@@ -19,16 +13,17 @@ function ctx(intake: Intake) {
   const firstName = founder.split(" ")[0];
   const building = inline(intake.building.trim().replace(/\.$/, ""), true) || "[what you're building, and who pays]";
   const spend = inline(intake.spend.trim().replace(/\.$/, "")) || "[what the first money pays for]";
-  const ask = formatGBP(intake.ask || 50000);
-  const stage = STAGE_PHRASE[intake.stage] ?? "early";
-  const location = intake.location.trim() || "the UK";
+  const ask = askText({ ...intake, ask: intake.ask || 50000 });
+  const everyday = isEveryday(intake);
+  const stage = intake.stage ? stageWords(intake) : "early";
+  const location = intake.location.trim() || "[your town and country]";
   const traction =
     intake.stage === "revenue"
-      ? "[£X monthly revenue, growing Y% month on month]"
+      ? everyday ? "[sales in a normal month, and how many customers come back]" : "[£X monthly revenue, growing Y% month on month]"
       : intake.stage === "live"
-        ? "[N active users / N on the waitlist, and one line on what they say]"
+        ? everyday ? "[number of customers so far, and one line on what they say]" : "[N active users / N on the waitlist, and one line on what they say]"
         : intake.stage === "prototype"
-          ? "[How many people have tried the prototype, and the best thing one of them said]"
+          ? `[How many people have tried ${everyday ? "it" : "the prototype"}, and the best thing one of them said]`
           : "[N customer conversations; the most common pain you heard]";
   // A one-liner pulled from a website often starts with the name already ("SkyHire lets crews…").
   const named = company !== "[Company name]" && building.toLowerCase().startsWith(company.toLowerCase());
@@ -139,7 +134,7 @@ THE PROBLEM
 
 WHERE WE ARE
 Stage: ${c.stage.replace(/^at the /, "").replace(/ stage$/, "")}. ${c.traction}.
-Company: ${STATUS_LABEL[i.status] ?? "[status]"}, based in ${c.location}.
+Company: ${statusLabel(i) || "[status]"}, based in ${c.location}.
 
 WHY NOW
 [What changed in the world that makes this possible or urgent now.]
@@ -237,7 +232,7 @@ export function buildGrantAnswers(intake: Intake): Slide[] {
     { title: "Need or challenge", body: `[Describe the problem in numbers.] Today, [who] struggles with [pain]. ${c.company} addresses this: ${c.building}.` },
     { title: "Approach and innovation", body: `Our approach is new because [what is genuinely different, technically or commercially]. We are ${c.stage}; this project takes us to [next technical milestone].` },
     { title: "Team and resources", body: `${c.founder} leads the project, bringing [relevant experience]. We will [hire / subcontract] [roles] to deliver [work packages].` },
-    { title: "Market awareness", body: "Our first customers are [specific segment], of which there are [number] in the UK. They currently spend [amount] on [alternative]. We will reach them through [channel]." },
+    { title: "Market awareness", body: `Our first customers are [specific segment], of which there are [number] in ${/^\[/.test(c.location) ? "[your country]" : c.location}. They currently spend [amount] on [alternative]. We will reach them through [channel].` },
     { title: "Outcomes and impact", body: "By the end of the project we will have [outputs]. This creates [jobs / revenue / emissions saved / patients helped] within [timeframe]." },
     { title: "Project plan and risks", body: "Work package 1 (months 1–3): […]\nWork package 2 (months 4–8): […]\nWork package 3 (months 9–12): […]\nTop risk: [risk] → mitigation: [plan]." },
     { title: "Costs and value for money", body: `We are requesting ${c.ask}. The money goes on: ${c.spend}. Without the grant, this would [take X longer / not happen], because [reason].` },

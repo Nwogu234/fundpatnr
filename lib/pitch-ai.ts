@@ -1,7 +1,8 @@
 import "server-only";
 import { z } from "zod";
 import { ask, founderBlock } from "./ai";
-import { BUCKETS, formatGBP } from "./briefing";
+import { BUCKETS } from "./briefing";
+import { askText } from "./native";
 import { cleanDesign, FONTS, LAYOUT_IDS, LAYOUTS, THEME_IDS, THEMES, TONES } from "./deck-design";
 import { STORY_RULES } from "./research";
 import type { Briefing, DeckDesign, GrantBrief, Intake, InvestorSummary, PitchFacts, Slide, SlideLayout, SlideTone } from "./types";
@@ -169,7 +170,7 @@ The story should run: a painful problem for a specific group, our answer, why no
 
 ${DESIGN_GUIDE}
 
-The ask is ${intake.ask ? formatGBP(intake.ask) : "[amount]"}: say what the first money pays for and the milestone it reaches.${intake.status === "uk_ltd" ? " Mention that the company can offer SEIS (UK tax relief for its investors) if they haven't said otherwise." : ""}
+The ask is ${intake.ask ? askText(intake) : "[amount]"}: say what the first money pays for and the milestone it reaches.${intake.status === "uk_ltd" ? " Mention that the company can offer SEIS (UK tax relief for its investors) if they haven't said otherwise." : ""}
 
 ${RULES}`,
     "medium",

@@ -1,7 +1,8 @@
 import "server-only";
 import { z } from "zod";
 import { ask, founderBlock } from "../ai";
-import { BUCKETS, formatGBP } from "../briefing";
+import { BUCKETS } from "../briefing";
+import { askText, isEveryday } from "../native";
 import type { HelpTask } from "../readiness";
 import type { Briefing, CompanyProfile, HelpDraft, Intake } from "../types";
 
@@ -43,7 +44,7 @@ const BRIEFS: Record<HelpTask, { title: string; brief: string }> = {
   },
   demand_proof: {
     title: "Getting proof people want it",
-    brief: `Write two short messages the founder can send this week to likely customers: (1) a message asking them to join a waitlist or pre-order, (2) a request for a one-paragraph letter of intent, with a fill-in template for the letter. Under 220 words total. Plain text with headings.`,
+    brief: `Write two short messages the founder can send this week to likely customers: (1) a message that gets a commitment that suits this trade: an order or a pre-order for a shop, farm, kitchen or salon, or a waitlist for an app, (2) a request for something in writing: a short review from a happy customer, or a one-paragraph letter from a business that plans to buy, with a fill-in template. Under 220 words total. Plain text with headings.`,
   },
   cap_table: {
     title: "A starter cap table",
@@ -51,7 +52,7 @@ const BRIEFS: Record<HelpTask, { title: string; brief: string }> = {
   },
   team_story: {
     title: "Why your team",
-    brief: `Write a "why us" paragraph for the team (under 90 words), using only facts in the profile and founder block, with [placeholders] for anything missing, such as [years in the drone industry] or [what you built before]. Then one line naming the biggest gap a backer will ask about and how to answer it.`,
+    brief: `Write a "why us" paragraph for the team (under 90 words), using only facts in the profile and founder block, with [placeholders] for anything missing, such as [years in this trade] or [what you did before]. Then one line naming the biggest gap a backer will ask about and how to answer it.`,
   },
 };
 
@@ -79,7 +80,8 @@ Return "options" as an empty list unless asked for options. Never invent numbers
 export function rulesHelp(task: HelpTask, intake: Intake, profile: CompanyProfile | null): HelpDraft {
   const name = profile?.name || intake.companyName || "[Company]";
   const what = profile?.oneLiner || intake.building || "[what you're building]";
-  const ask = formatGBP(intake.ask);
+  const ask = askText(intake);
+  const everyday = isEveryday(intake);
   const team = profile?.team || intake.founderName || "[Founder 1]";
   const texts: Record<HelpTask, { text: string; options?: string[] }> = {
     one_liner: {
@@ -91,7 +93,7 @@ export function rulesHelp(task: HelpTask, intake: Intake, profile: CompanyProfil
       ],
     },
     use_of_funds: {
-      text: `Raising ${ask}:\n• [40%] Product: [what you'll build] → [result, e.g. launch to 100 users]\n• [40%] Growth: [channel] → [number of customers]\n• [20%] Running costs for [6] months → [runway to next milestone]\nTotal: ${ask}`,
+      text: `${everyday ? `How I will spend ${ask}:\n• [50%] Equipment or stock: [what you'll buy] → [result, e.g. 30 more orders a week]\n• [30%] People: [who you'll hire, and for how long] → [what they'll get done]\n• [20%] Finding customers: [how] → [number of new customers]\nTotal: ${ask}` : `Raising ${ask}:\n• [40%] Product: [what you'll build] → [result, e.g. launch to 100 users]\n• [40%] Growth: [channel] → [number of customers]\n• [20%] Running costs for [6] months → [runway to next milestone]\nTotal: ${ask}`}`,
     },
     project_plan: {
       text: `Month 1–3: [Build / test what] → result: [what you can show]. Cost: [£]\nMonth 4–6: [Pilot with whom] → result: [number of users or customers]. Cost: [£]\nMonth 7–12: [Launch / scale what] → result: [revenue or users]. Cost: [£]\nTotal: ${ask}\nMain risk: [what could go wrong] — handled by [how].`,

@@ -212,7 +212,7 @@ function AddBusiness({ onClose }: { onClose: () => void }) {
         <p className="mt-2 text-[15px] leading-relaxed text-ink-600">Your new business gets its own funding plan and funding matches. The business you have open is saved and doesn&apos;t change.</p>
         <label className="mt-5 block text-sm font-medium text-ink-600">
           What is the business or project called?
-          <SpeakInput autoFocus wrap="mt-1.5" className="input" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="For example: Physiobook" />
+          <SpeakInput autoFocus wrap="mt-1.5" className="input" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="For example: Amaka Styles" />
         </label>
         {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
         <div className="mt-6 flex gap-2">

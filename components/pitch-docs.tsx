@@ -1,7 +1,8 @@
 "use client";
 
 import { Fragment, useState, type ReactNode } from "react";
-import { formatGBP, stageLabel, STATUS_LABEL } from "@/lib/briefing";
+import { STAGE_SHORT } from "@/lib/briefing";
+import { askText, statusLabel } from "@/lib/native";
 import { DEFAULT_DESIGN, FONTS, palette, slideStyle, themeOf } from "@/lib/deck-design";
 import type { DeckDesign, Intake, InvestorSummary, Slide } from "@/lib/types";
 
@@ -276,16 +277,16 @@ export function SlideView({
 }
 
 /** The few answers the one-page summary prints, so a shared page never carries the rest. */
-export type SummaryIntake = Pick<Intake, "founderName" | "stage" | "status" | "location" | "ask">;
+export type SummaryIntake = Pick<Intake, "founderName" | "stage" | "status" | "location" | "ask" | "askLocal" | "askLocal">;
 
 export function SummaryPage({ company, summary, intake, design = DEFAULT_DESIGN, contact }: { company: string; summary: InvestorSummary; intake: SummaryIntake; design?: DeckDesign; contact?: string }) {
   const T = themeOf(design);
   const accent = design.brand && design.useBrand !== false ? T.accentInk : MINT;
   const facts: [string, string][] = [
-    ["Raising", intake.ask ? formatGBP(intake.ask) : "[amount]"],
-    ["Stage", stageLabel(intake.stage) || "[stage]"],
+    ["Raising", intake.ask ? askText(intake) : "[amount]"],
+    ["Stage", STAGE_SHORT[intake.stage] || "[stage]"],
     ["Based in", intake.location.trim() || "[city]"],
-    ["Company", intake.status === "uk_ltd" ? "UK Ltd · SEIS eligible" : (STATUS_LABEL[intake.status] ?? "[status]")],
+    ["Company", intake.status === "uk_ltd" ? "UK Ltd · SEIS eligible" : (statusLabel(intake) || "[status]")],
   ];
   const ask = summary.sections.find((s) => /ask/i.test(s.title));
   const rest = summary.sections.filter((s) => s !== ask);

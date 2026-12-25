@@ -2,7 +2,7 @@ import { canTakeEquity, regionOf } from "./briefing";
 import type { Workspace } from "./types";
 
 /**
- * The readiness path: the known things that raise a founder's odds, grouped like an audit.
+ * The "What funders check" list: the known things that raise a founder's odds, grouped like an audit.
  * Nothing here guarantees money, the same way SEO can't guarantee the top spot, but each
  * step is something backers check. Steps tick themselves from what FundPatnr already knows.
  */
@@ -17,10 +17,10 @@ export type StepAction =
 export type GroupId = "story" | "proof" | "basics" | "reach";
 
 export const GROUPS: Record<GroupId, { name: string; blurb: string }> = {
-  story: { name: "Your story", blurb: "Can a stranger get what you do, for whom, and what the money is for?" },
-  proof: { name: "Proof", blurb: "Evidence that people want it and that you're the team to build it." },
-  basics: { name: "Company basics", blurb: "The paperwork investors and grant bodies check before they can say yes." },
-  reach: { name: "Getting seen", blurb: "Being findable, and asking the right people in the right order." },
+  story: { name: "Explaining your business", blurb: "What your business does, who it's for, and what you'd spend the funding on." },
+  proof: { name: "Evidence", blurb: "Signs that people want your product, and that your team can deliver it." },
+  basics: { name: "Company paperwork", blurb: "The documents investors and grant bodies need to see before they can say yes." },
+  reach: { name: "Being easy to find", blurb: "A website and LinkedIn page for funders to look at, and a shortlist of funders to contact." },
 };
 
 export interface ReadinessStep {
@@ -56,12 +56,12 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
   const steps: (Omit<ReadinessStep, "basis" | "done"> & { auto: boolean })[] = [];
   const add = (s: Omit<ReadinessStep, "basis" | "done">, auto: boolean) => steps.push({ ...s, auto });
 
-  /* Your story */
+  /* Explaining your business */
   add(
     {
       id: "one_liner",
       group: "story",
-      label: "A one-sentence description a stranger understands",
+      label: "A one-sentence description of your business",
       why: "Backers decide in seconds whether to keep reading. This sentence opens every email, form and deck.",
       how: ["Say what it is, who it's for, and what changes for them.", "Read it to someone outside your industry. If they ask \"so what is it?\", simplify."],
       time: "5 minutes",
@@ -74,12 +74,12 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
     {
       id: "customer",
       group: "story",
-      label: "A named customer",
-      why: "\"Everyone\" is not a customer. Backers want to picture exactly who pays.",
+      label: "A clear description of your customer",
+      why: "Funders want to know exactly who pays you. \"Everyone\" is too vague.",
       how: ["Name the person or business who pays, not just who uses it.", "Add one detail that makes them real: their size, where they are, what they use today."],
       time: "5 minutes",
       when: "now",
-      actions: [{ kind: "help", task: "one_liner", label: "Help me name them" }],
+      actions: [{ kind: "help", task: "one_liner", label: "Help me describe them" }],
     },
     !!p?.customer.trim() || / (for|who|pays|users|customers|businesses|teams|people|parents|students|owners|operators|clinics|companies) /i.test(` ${i.building} `),
   );
@@ -87,12 +87,12 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
     {
       id: "use_of_funds",
       group: "story",
-      label: "A clear plan for the money",
-      why: "Shows you'll turn cash into progress, not burn it. Grant forms score this directly.",
-      how: ["Split the amount into 2 to 4 buckets with rough figures.", "Say what each bucket achieves, with a number: \"2 hires for 6 months\", \"pilot with 10 operators\"."],
+      label: "A clear plan for spending the funding",
+      why: "Funders want to know what their money will pay for. Grant forms give marks for this answer.",
+      how: ["Split the amount into 2 to 4 things you'd spend it on, with rough figures.", "Say what each one achieves, with a number: \"2 hires for 6 months\", \"pilot with 10 operators\"."],
       time: "10 minutes",
       when: "now",
-      actions: [{ kind: "help", task: "use_of_funds", label: "Draft my plan" }],
+      actions: [{ kind: "help", task: "use_of_funds", label: "Draft my spending plan" }],
     },
     i.spend.trim().length > 15 && /\d/.test(i.spend),
   );
@@ -101,7 +101,7 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
       id: "deck",
       group: "story",
       label: "A short pitch deck and one-page summary",
-      why: "The standard things backers ask for after \"yes, tell me more\".",
+      why: "Most investors ask for these as soon as they're interested.",
       how: ["Answer a few questions in Pitch pack.", "FundPatnr writes the deck and the one-pager from your profile. You check them."],
       time: "20 minutes",
       when: "now",
@@ -115,8 +115,8 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
     {
       id: "evidence",
       group: "proof",
-      label: "Proof people want it",
-      why: "Evidence beats opinion in every pitch. Even a waitlist or three letters of support changes the conversation.",
+      label: "Proof that people want your product",
+      why: "Funders trust evidence more than claims. A waiting list or three letters of support is enough to start.",
       how: [
         "Pick the cheapest proof you can get in two weeks: a waitlist, pre-orders, or letters of intent from future customers.",
         "Ask 10 likely customers directly. Write down what they say, word for word.",
@@ -124,7 +124,7 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
       ],
       time: "1 to 2 weeks",
       when: "now",
-      actions: [{ kind: "help", task: "demand_proof", label: "Write the ask for me" }],
+      actions: [{ kind: "help", task: "demand_proof", label: "Write the messages for me" }],
     },
     i.stage === "live" || i.stage === "revenue" || !!p?.traction.trim() || !!f?.traction.trim(),
   );
@@ -132,8 +132,8 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
     {
       id: "team",
       group: "proof",
-      label: "Why you're the team to build it",
-      why: "Early backers mostly bet on people. They want to know why you, specifically, will win.",
+      label: "A short explanation of why your team can do this",
+      why: "At an early stage, funders decide mostly on the people. They want to know what experience makes you able to do this.",
       how: ["One line per founder: the most relevant thing you've done before.", "Name any gap (for example no technical co-founder) and how you're covering it."],
       time: "10 minutes",
       when: "now",
@@ -147,7 +147,7 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
         id: "revenue",
         group: "proof",
         label: "Paying customers or revenue",
-        why: "Revenue is the strongest signal at any stage. It answers \"will anyone pay?\" for good.",
+        why: "Sales show funders that people will pay for your product.",
         how: ["Charge your earliest users, even a small amount.", "Track monthly revenue and how many customers come back."],
         time: "Ongoing",
         when: "now",
@@ -219,8 +219,8 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
       {
         id: "cap_table",
         group: "basics",
-        label: "A simple cap table (who owns what)",
-        why: "Backers need to see the ownership is clean and that founders still own most of it.",
+        label: "A simple cap table (a list of who owns which shares)",
+        why: "Investors check who owns shares already, and that the founders still own most of the company.",
         how: ["List everyone who owns shares, how many, and what percentage.", "Include any promises of shares (advisers, early staff) even if not issued yet."],
         time: "20 minutes",
         when: company ? "now" : "later",
@@ -250,7 +250,7 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
       id: "website",
       group: "reach",
       label: "A simple website",
-      why: "The first thing a backer does is look you up. A clear page makes you look real.",
+      why: "Funders look you up online before they reply. A clear page shows them you're a real business.",
       how: ["One page is enough: your one-liner, who it's for, a way to sign up or get in touch.", "Free builders like Carrd or Framer take an afternoon."],
       time: "An afternoon",
       when: "now",
@@ -275,8 +275,8 @@ export function buildReadiness(ws: Workspace): ReadinessStep[] {
     {
       id: "target_list",
       group: "reach",
-      label: "A shortlist of right-fit backers",
-      why: "Ten targeted asks beat two hundred generic ones. Fit matters more than volume.",
+      label: "A shortlist of funders that match your business",
+      why: "You'll get more replies from a few funders that match your business than from a long general list.",
       how: ["Open Funding matches and pick the 3 to 5 best matches.", "For an investor, tap Write to them. For a grant or programme, tap Apply with me."],
       time: "15 minutes",
       when: "now",

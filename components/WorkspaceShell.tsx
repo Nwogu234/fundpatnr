@@ -8,6 +8,7 @@ import { Logo } from "@/components/Logo";
 import { PartnerProvider } from "@/components/partner";
 import { SignIn } from "@/components/SignIn";
 import { Loading } from "@/components/ui";
+import { InstallBar } from "@/components/InstallApp";
 import { UpgradeModal } from "@/components/UpgradeModal";
 import { splitOutreach } from "@/lib/reach";
 import { useWorkspace, WorkspaceProvider } from "@/lib/store";
@@ -23,6 +24,7 @@ const NAV = [
   { href: "/workspace/apply", label: "Apply" },
   { href: "/workspace/outreach", label: "Outreach" },
   { href: "/workspace/profile", label: "Profile" },
+  { href: "/workspace/talk", label: "Talk" },
 ];
 
 /** Only the FundPatnr team sees this one. */
@@ -56,6 +58,15 @@ function Shell({ children }: { children: ReactNode }) {
       <div className="mx-auto max-w-6xl px-5 py-24 sm:px-8">
         <Loading />
       </div>
+    );
+
+  // Talk is one screen built for a phone in one hand: no tabs, no footer.
+  if (path === "/workspace/talk")
+    return (
+      <>
+        {children}
+        <UpgradeModal />
+      </>
     );
 
   return (
@@ -102,6 +113,7 @@ function Shell({ children }: { children: ReactNode }) {
           </div>
         </nav>
       </header>
+      {path === "/workspace" && <InstallBar />}
       <main key={path} className="anim-rise-sm mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16">{children}</main>
       <footer className="no-print mx-auto max-w-6xl px-5 pb-24 text-xs text-ink-400 sm:px-8">
         Practical guidance, not regulated financial or tax advice. Check every name, amount and deadline on the funder&apos;s own site before you rely on it.{ws.targets.some((t) => t.illustrative) ? " Profiles marked as examples are illustrative." : ""}{" "}

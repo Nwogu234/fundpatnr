@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * keyboard's or computer's own dictation.
  */
 
-interface Recognition {
+export interface Recognition {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
@@ -23,9 +23,9 @@ interface Recognition {
   abort: () => void;
 }
 
-const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+export const isIOS = () => typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
 
-function recognition(): (new () => Recognition) | null {
+export function recognition(): (new () => Recognition) | null {
   if (typeof window === "undefined" || isIOS()) return null;
   const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;

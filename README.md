@@ -25,6 +25,10 @@ Built with Next.js (App Router), TypeScript, Tailwind CSS, Postgres (Neon) and A
 
 Every text box written in words has a microphone button. Use `SpeakArea` and `SpeakInput` (`components/SpeakField.tsx`) in place of `<textarea>` and `<input>`; links, emails and numbers keep the plain `<input>`. It uses the browser's own speech recognition (`lib/use-dictation.ts`), so there is no key and no cost. iPhones and browsers without the feature are pointed to their own dictation.
 
+### On a phone
+
+`/workspace/talk` is a one-screen, voice-first version that installs to the home screen (`app/manifest.ts`, `public/sw.js`). Android uses the browser's speech recognition; iPhones use the keyboard's microphone, because Safari's version is unreliable in installed apps. Simple requests are answered in the browser (`lib/voice.ts`), the rest by Claude Haiku (`lib/voice-ai.ts`), capped a month by `VOICE_LIMITS`. Every spoken change is shown before it is saved, and can be undone. A document's web link only goes on after the founder agrees. The sign-in email carries a code as well as a link, because an installed iPhone app can't use a link that opens in Safari.
+
 ---
 
 ## Run locally

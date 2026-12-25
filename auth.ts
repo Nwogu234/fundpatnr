@@ -1,6 +1,7 @@
 import PostgresAdapter from "@auth/pg-adapter";
 import NextAuth from "next-auth";
 import Resend from "next-auth/providers/resend";
+import { newSignInCode, sendSignInEmail } from "@/lib/sign-in-email";
 import { db, env } from "@/lib/server";
 
 /**
@@ -12,7 +13,17 @@ export const { handlers, auth, signOut } = NextAuth(() => {
   const pool = db();
   return {
     adapter: pool ? PostgresAdapter(pool) : undefined,
-    providers: pool ? [Resend({ apiKey: env.resendKey, from: env.emailFrom })] : [],
+    providers: pool
+      ? [
+          Resend({
+            apiKey: env.resendKey,
+            from: env.emailFrom,
+            maxAge: 60 * 60, // one hour: the token is short enough to type, so it doesn't live for long
+            generateVerificationToken: newSignInCode,
+            sendVerificationRequest: ({ identifier, token, url }) => sendSignInEmail({ to: identifier, code: token, url }),
+          }),
+        ]
+      : [],
     secret: env.authSecret || undefined,
     session: { strategy: "database", maxAge: 30 * 24 * 60 * 60 },
     trustHost: true,

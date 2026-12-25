@@ -24,8 +24,8 @@ const TOPIC: { id: FindingTopic; label: string }[] = [
 
 const RUNNING: Record<Exclude<ResearchStatus, "ready" | "failed">, { step: number; lines: string[] }> = {
   searching: { step: 1, lines: ["Finding their own pages first…", "Looking for who they've funded…", "Reading what past winners say…", "Checking how to meet them…"] },
-  reading: { step: 2, lines: ["Reading every page properly…", "Looking for the pattern in who gets picked…", "Copying their exact words…", "Throwing out anything I can't prove…"] },
-  planning: { step: 3, lines: ["Putting their pattern next to your story…", "Finding where the two really meet…", "Working out what to lead with…", "Thinking of what they'll ask you…"] },
+  reading: { step: 2, lines: ["Reading every page properly…", "Checking who they usually pick…", "Copying their exact words…", "Throwing out anything I can't prove…"] },
+  planning: { step: 3, lines: ["Comparing who they fund with your business…", "Finding what you have in common…", "Working out what to say first…", "Listing the questions they may ask you…"] },
 };
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -70,16 +70,16 @@ function Shortlist({ onOpen }: { onOpen: (key: string) => void }) {
   return (
     <div>
       <Link href="/workspace/scout" className="btn-link mb-4 text-ink-600">← Who fits</Link>
-      <PageHeader eyebrow="Research" title="Go deep on your best few">
-        Who fits finds plenty. This is where you pick the handful that matter and get to know them properly: their history, who they really fund, how they decide, how to meet them, and how to tell them your story. Grants come first.
+      <PageHeader eyebrow="Research" title="Research a funder before you apply">
+        These are your best matches from Who fits, with grants first. Pick one and I&apos;ll read about that funder online, then tell you who they&apos;ve funded, how they choose, how to contact them, and what to put in your application or pitch deck.
         <span className="mt-2 block text-sm text-ink-400">
-          {isPro ? (loaded ? `${left} of ${cap} left this month.` : "") : `Part of Pro: up to ${RESEARCH_LIMITS.pro} funders a month.`}
+          {isPro ? (loaded ? `You have ${left} of ${cap} funder researches left this month.` : "") : `Part of Pro: up to ${RESEARCH_LIMITS.pro} funders a month.`}
         </span>
       </PageHeader>
       {rows.length === 0 ? (
         <EmptyState
-          title="Nobody strong enough yet"
-          body="Research only pays off on a good match, and I haven't found one at 50% or more. Search again in Who fits, or start an application for a grant you already know about and research it from there."
+          title="No strong matches to research yet"
+          body="I only suggest researching funders that fit your business at 50% or more, and I haven't found one yet. Search again in Who fits, or start an application for a grant you already know about and research it from there."
           action={<Link href="/workspace/scout" className="btn-primary">Back to Who fits</Link>}
         />
       ) : (
@@ -96,9 +96,9 @@ function Shortlist({ onOpen }: { onOpen: (key: string) => void }) {
                 {done?.chance && <ChanceChip chance={done.chance} />}
                 <button
                   className={`${done ? "btn-ghost" : "btn-primary"} shrink-0 !py-2 text-[13px]`}
-                  onClick={() => (isPro || !config.accounts ? onOpen(r.key) : openUpgrade(`Pro researches ${r.name} for you in depth, and up to ${RESEARCH_LIMITS.pro} funders a month.`))}
+                  onClick={() => (isPro || !config.accounts ? onOpen(r.key) : openUpgrade(`With Pro, I can research ${r.name} for you, and up to ${RESEARCH_LIMITS.pro} funders a month.`))}
                 >
-                  {done?.status === "ready" ? "Open" : running ? "Carry on" : "Research them"}
+                  {done?.status === "ready" ? "Open" : running ? "Carry on" : "Research this funder"}
                 </button>
               </li>
             );
@@ -171,7 +171,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
         cur = next;
         if (alive.current) setR(next);
       }
-      if (alive.current && cur.status === "ready" && !cur.error) celebrate(<>I know {cur.name} properly now. Start with where your story meets theirs.</>);
+      if (alive.current && cur.status === "ready" && !cur.error) celebrate(<>I&apos;ve finished researching {cur.name}. Your plan is ready to read.</>);
     } finally {
       looping.current = false;
     }
@@ -188,7 +188,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
 
   async function begin(action: "start" | "rework") {
     if (!config.accounts) { setError("Research needs an account, so I can save what I find for you."); return; }
-    if (!isPro) { openUpgrade(`Pro researches ${name} for you in depth, and up to ${RESEARCH_LIMITS.pro} funders a month.`); return; }
+    if (!isPro) { openUpgrade(`With Pro, I can research ${name} for you, and up to ${RESEARCH_LIMITS.pro} funders a month.`); return; }
     setError(null);
     setStarting(true);
     const res = await post(action === "start" ? { action, name: app?.programme, by: app?.funder, url: app?.url, about: app?.about } : { action });
@@ -206,7 +206,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
     <div>
       <button className="btn-link mb-4 text-ink-600" onClick={onBack}>← All research</button>
       <PageHeader eyebrow="Research" title={name}>
-        {r?.status === "ready" && r.dossier ? r.dossier.summary : "Before you write a word to them, let's find out who they are, who they really fund and what they need to hear from you."}
+        {r?.status === "ready" && r.dossier ? r.dossier.summary : "I'll read this funder's website and what others have written about them, then write you a plan for applying to them. It takes a few minutes."}
       </PageHeader>
       {(error || (r?.error && !running)) && <p className="mb-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">{error ?? r?.error}</p>}
 
@@ -222,20 +222,20 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
       ) : (
         <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
           <div className="card p-5 sm:p-6">
-            <h2 className="font-display text-xl font-semibold">First, your side of it</h2>
+            <h2 className="font-display text-xl font-semibold">1. Tell me why you do this</h2>
             <p className="mb-5 mt-1 text-sm text-ink-600">
-              {hasStory(ws.pitchFacts) ? "This is what you've told me. Add anything you've left out." : "People back people. Facts get you on the list, and a true story is what they remember. Three questions, all optional, and you only answer them once."}
+              {hasStory(ws.pitchFacts) ? "These are the answers you've already given me. Add to them if you like, then press Research this funder." : "I use your answers in your messages, applications and pitch deck, so funders hear your real reasons. All three are optional, and you only answer them once."}
             </p>
             <StoryFields />
           </div>
           <div className="card h-fit p-5 sm:p-6 lg:sticky lg:top-32">
-            <h2 className="font-display text-xl font-semibold">Then I&apos;ll find out</h2>
+            <h2 className="font-display text-xl font-semibold">2. I&apos;ll research the funder</h2>
             <ul className="mt-3 space-y-2 text-sm text-ink-600">
-              {["Why they exist, and who they've really funded", "How they decide, and what gets turned down", "Where your story meets what they care about", "How to approach and meet them, step by step", "How to arrange your application or pitch deck for them", "The hard questions they'll ask you"].map((x) => (
+              {["Who they've funded before", "How they choose, and why they turn people down", "Which parts of your story matter to them", "How to contact or meet them, step by step", "What to put in your application or pitch deck, and in what order", "Hard questions they may ask you"].map((x) => (
                 <li key={x} className="flex gap-2"><span className="text-mint">→</span>{x}</li>
               ))}
             </ul>
-            <button className="btn-mint mt-5 w-full" onClick={() => begin("start")} disabled={starting}>{starting ? "Starting…" : r?.status === "failed" ? "Try again" : "Research them"}</button>
+            <button className="btn-mint mt-5 w-full" onClick={() => begin("start")} disabled={starting}>{starting ? "Starting…" : r?.status === "failed" ? "Try again" : "Research this funder"}</button>
             <p className="mt-3 text-xs text-ink-400">Every fact links to the page it came from. If I can&apos;t prove it, I leave it out.</p>
           </div>
         </div>
@@ -274,7 +274,7 @@ function Ready({ r, plan, onRework, busy, appId }: { r: Research; plan: FunderPl
   const target = ws.targets.find((t) => t.id === r.key);
   const written = ws.outreach.some((o) => o.targetId === r.key);
   const newer = factsVersion(ws.pitchFacts) !== plan.factsVersion && r.reworks < MAX_REWORKS;
-  const deck = <Link href={`/workspace/pitch?for=${encodeURIComponent(r.key)}`} className={r.form ? "btn-ghost" : "btn-primary"}>Arrange my deck for them</Link>;
+  const deck = <Link href={`/workspace/pitch?for=${encodeURIComponent(r.key)}`} className={r.form ? "btn-ghost" : "btn-primary"}>Arrange my pitch deck for this funder</Link>;
 
   return (
     <div>
@@ -283,17 +283,17 @@ function Ready({ r, plan, onRework, busy, appId }: { r: Research; plan: FunderPl
         <p className="mt-3 max-w-3xl font-display text-xl font-medium leading-snug tracking-tight sm:text-2xl">{plan.verdict}</p>
         {plan.blockers.length > 0 && (
           <div className="mt-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
-            <p className="font-semibold">Sort these out first</p>
+            <p className="font-semibold">Fix these before you apply</p>
             <ul className="mt-2 space-y-2">{plan.blockers.map((b) => <li key={b.text}><span className="font-medium">{b.text}</span> {b.fix}</li>)}</ul>
           </div>
         )}
         <div className="mt-6 flex flex-wrap gap-2">
           {r.form ? (
-            <Link href={appId ? `/workspace/apply?id=${appId}` : `/workspace/apply?target=${encodeURIComponent(r.key)}`} className="btn-primary">Write my application with this</Link>
+            <Link href={appId ? `/workspace/apply?id=${appId}` : `/workspace/apply?target=${encodeURIComponent(r.key)}`} className="btn-primary">Write my application using this research</Link>
           ) : written ? (
             <Link href="/workspace/outreach" className="btn-ghost">Open my message</Link>
           ) : target ? (
-            <button className="btn-ghost" onClick={(e) => writeTo(target, e.currentTarget)}>Write to them with this</button>
+            <button className="btn-ghost" onClick={(e) => writeTo(target, e.currentTarget)}>Write a message using this research</button>
           ) : null}
           {(!r.form || plan.pitch.format === "deck") && deck}
         </div>
@@ -301,12 +301,12 @@ function Ready({ r, plan, onRework, busy, appId }: { r: Research; plan: FunderPl
 
       {newer && (
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-mint-50 px-4 py-3 text-sm text-mint-700">
-          <span>You&apos;ve told me more since I wrote this. Want me to rework the plan with it?</span>
-          <button className="btn-mint !py-2 text-[13px]" disabled={busy || !config.ai} onClick={onRework}>{busy ? "Starting…" : "Rework it"}</button>
+          <span>You&apos;ve added to your story since I wrote this plan. Shall I update the plan with it?</span>
+          <button className="btn-mint !py-2 text-[13px]" disabled={busy || !config.ai} onClick={onRework}>{busy ? "Starting…" : "Update the plan"}</button>
         </div>
       )}
 
-      <Section title="Where your story meets theirs" hint="Your words on the left, what they've shown they care about on the right.">
+      <Section title="What you have in common with this funder" hint="Something you told me, next to something this funder cares about, and a sentence you can use that joins the two.">
         {plan.meets.length ? (
           <ul className="space-y-4">
             {plan.meets.map((m) => (
@@ -317,26 +317,26 @@ function Ready({ r, plan, onRework, busy, appId }: { r: Research; plan: FunderPl
                     <p className="mt-1.5 text-[15px] leading-relaxed text-ink">&ldquo;{m.yours}&rdquo;</p>
                   </div>
                   <div className="border-t border-ink-100 p-5 sm:border-l sm:border-t-0">
-                    <p className="text-xs font-medium text-ink-400">They care about</p>
+                    <p className="text-xs font-medium text-ink-400">This funder cares about</p>
                     <p className="mt-1.5 text-[15px] leading-relaxed text-ink-600">{m.theirs}</p>
                     <Refs ids={m.refs} all={d.findings} />
                   </div>
                 </div>
                 <div className="bg-ink px-5 py-4 text-white">
-                  <p className="text-xs font-medium text-mint">Say it like this</p>
+                  <p className="text-xs font-medium text-mint">A sentence you can use</p>
                   <p className="mt-1.5 text-[15px] leading-relaxed">{m.line}</p>
                 </div>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="card p-5 text-sm text-ink-600">I couldn&apos;t find an honest link yet, and I won&apos;t force one. Tell me more below and I&apos;ll look again.</p>
+          <p className="card p-5 text-sm text-ink-600">I couldn&apos;t find anything you and this funder clearly have in common yet. Answer the questions below and I&apos;ll look again.</p>
         )}
         {(plan.storyGaps.length > 0 || !hasStory(ws.pitchFacts)) && <StoryGaps gaps={plan.storyGaps} />}
       </Section>
 
       {plan.steps.length > 0 && (
-        <Section title="How to approach them" hint="In this order. One at a time is fine.">
+        <Section title="Your steps, from today to applying" hint="Do them in this order, one at a time.">
           <ol className="space-y-5">
             {plan.steps.map((s, i) => (
               <li key={s.do} className="flex gap-4">
@@ -353,7 +353,7 @@ function Ready({ r, plan, onRework, busy, appId }: { r: Research; plan: FunderPl
       )}
 
       {plan.meeting.length > 0 && (
-        <Section title="How to meet them">
+        <Section title="Where you can meet or contact them">
           <ul className="grid gap-4 sm:grid-cols-2">
             {plan.meeting.map((m) => (
               <li key={m.where} className="card p-5">
@@ -366,7 +366,7 @@ function Ready({ r, plan, onRework, busy, appId }: { r: Research; plan: FunderPl
         </Section>
       )}
 
-      <Section title={plan.pitch.format === "deck" ? "How to arrange your deck" : "How to arrange your application"} hint={plan.pitch.lead}>
+      <Section title={plan.pitch.format === "deck" ? "What to put in your pitch deck, in order" : "What to put in your application, in order"} hint={plan.pitch.lead}>
         <ol className="card divide-y divide-ink-100">
           {plan.pitch.order.map((o, i) => (
             <li key={`${o.part}-${i}`} className="grid gap-1 p-4 sm:grid-cols-[180px_1fr] sm:gap-5 sm:p-5">
@@ -387,7 +387,7 @@ function Ready({ r, plan, onRework, busy, appId }: { r: Research; plan: FunderPl
       </Section>
 
       {plan.questions.length > 0 && (
-        <Section title="What they'll ask you" hint="Say your answers out loud once before you talk to them.">
+        <Section title="Hard questions this funder may ask you" hint="Tap a question to see how to prepare for it.">
           <div className="space-y-3">
             {plan.questions.map((x) => (
               <details key={x.q} className="card group p-4 sm:p-5">
@@ -402,7 +402,7 @@ function Ready({ r, plan, onRework, busy, appId }: { r: Research; plan: FunderPl
         </Section>
       )}
 
-      <Section title="What I know about them" hint={`From ${d.pages.length} pages, read ${new Date(d.readAt).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}. Every line has their exact words behind it. Check dates and amounts before you rely on them.`}>
+      <Section title="Everything I found about this funder" hint={`From ${d.pages.length} pages, read ${new Date(d.readAt).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}. Open 'Their words' under any line to see the exact quote. Check dates and amounts before you rely on them.`}>
         <div className="grid gap-x-10 gap-y-8 md:grid-cols-2">
           {TOPIC.map((t) => {
             const items = d.findings.filter((f) => f.topic === t.id);
@@ -428,9 +428,9 @@ function Ready({ r, plan, onRework, busy, appId }: { r: Research; plan: FunderPl
         </div>
         {d.missing.length > 0 && (
           <div className="mt-8 rounded-xl bg-ink-50 p-4 text-sm text-ink-600">
-            <p className="font-medium text-ink">What I looked for and couldn&apos;t find</p>
+            <p className="font-medium text-ink">What I couldn&apos;t find out</p>
             <ul className="mt-1.5 space-y-1">{d.missing.map((m) => <li key={m}>{m}</li>)}</ul>
-            <p className="mt-2">These make good questions to ask them.</p>
+            <p className="mt-2">You could ask the funder about these.</p>
           </div>
         )}
       </Section>
@@ -456,14 +456,15 @@ function StoryGaps({ gaps }: { gaps: FunderPlan["storyGaps"] }) {
   };
   return (
     <div className="mt-5 rounded-2xl border border-mint/40 bg-mint-50/50 p-5 sm:p-6">
-      <h3 className="font-display text-lg font-semibold">Only you can answer {gaps.length === 1 ? "this" : "these"}</h3>
-      <p className="mt-1 text-sm text-ink-600">Answer what you can, in your own words. The plan gets better with each one.</p>
+      <h3 className="font-display text-lg font-semibold">{gaps.length === 1 ? "One question" : "Questions"} for you, to make this plan stronger</h3>
+      <p className="mt-1 text-sm text-ink-600">I couldn&apos;t find {gaps.length === 1 ? "this" : "these"} in what you&apos;ve told me. Answer in your own words, then press Update the plan at the top and I&apos;ll update the plan.</p>
       <div className="mt-4 space-y-5">
         {gaps.map((g, i) => (
           <div key={g.ask}>
             <label className="block">
               <span className="font-medium text-ink">{g.ask}</span>
-              <span className="mt-0.5 block text-sm text-ink-400">{g.why}</span>
+              <span className="mt-0.5 block text-sm text-ink-600">{g.why}</span>
+              {g.example && <span className="mt-1 block text-sm text-ink-400">Example: &ldquo;{g.example}&rdquo;</span>}
               <textarea className="input mt-2 text-sm leading-relaxed" rows={3} maxLength={1500} disabled={saved.includes(i)} value={answers[i] ?? ""} onChange={(e) => setAnswers((a) => ({ ...a, [i]: e.target.value }))} />
             </label>
             <button className="btn-ghost mt-2 !px-3 !py-1.5 text-xs" disabled={saved.includes(i) || !(answers[i] ?? "").trim()} onClick={() => save(i)}>{saved.includes(i) ? "Saved" : "Save"}</button>

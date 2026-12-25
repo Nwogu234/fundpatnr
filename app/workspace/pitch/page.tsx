@@ -366,8 +366,8 @@ export default function PitchPage() {
               : "Write your story here so it's in one place. When you're signed in, Claude uses it to write your deck and grant answers."}
           </p>
           <div className="card mb-8 p-5 sm:p-6">
-            <h3 className="font-display text-lg font-semibold">The part only you can tell</h3>
-            <p className="mb-5 mt-1 text-sm text-ink-600">Numbers get you considered. A true story is what they remember. I use it once, where it counts, and I never make any of it up.</p>
+            <h3 className="font-display text-lg font-semibold">Why you do this</h3>
+            <p className="mb-5 mt-1 text-sm text-ink-600">I use these answers in your pitch deck, messages and applications so funders hear your real reasons. They&apos;re optional, and I never add anything you didn&apos;t say.</p>
             <StoryFields />
           </div>
           <div className="grid gap-4">
@@ -480,10 +480,10 @@ export default function PitchPage() {
           {ai && forFunder && (
             <div className="mb-6 flex flex-col items-start justify-between gap-4 rounded-2xl bg-ink p-5 text-white sm:flex-row sm:items-center">
               <div>
-                <p className="font-display text-lg font-semibold">Working on your deck for {forFunder.name}</p>
+                <p className="font-display text-lg font-semibold">Your pitch deck for {forFunder.name}</p>
                 <p className="mt-1 max-w-xl text-sm text-ink-200">
                   {!deckWritten
-                    ? "I'll write it from your story, in the order they need to hear it."
+                    ? "I'll write it from your story, and put first what this funder looks for."
                     : roundsLeft > 0
                       ? "I'll reorder and reword it for them. Your current version is kept, so you can go back. This uses one redesign."
                       : "You've used this deck's redesigns. Follow the order in the research by hand, or write a fresh deck."}{" "}
@@ -492,7 +492,7 @@ export default function PitchPage() {
               </div>
               {(!deckWritten || roundsLeft > 0) && (
                 <button className="btn shrink-0 bg-white text-ink hover:bg-ink-50" disabled={!!writing} onClick={() => (deckWritten ? redesign(`Arrange this deck for ${forFunder.name}, following the research.`) : writeDeck())}>
-                  {deckWritten ? "Arrange it for them" : "Write it for them"}
+                  {deckWritten ? "Rearrange my deck" : "Write my deck"}
                 </button>
               )}
             </div>

@@ -17,7 +17,7 @@ import { ask, founderBlock } from "../ai";
 import { profileBlock } from "../apply-ai";
 import { factsBlock } from "../pitch-ai";
 import { EMAIL_RE } from "../reach";
-import { factsVersion, MAX_REWORKS, RESEARCH_FRESH_DAYS, type Dossier, type Finding, type FindingTopic, type FunderPlan, type Research, type ResearchStatus, type ResearchSummary } from "../research";
+import { PLAIN_QUESTIONS, factsVersion, MAX_REWORKS, RESEARCH_FRESH_DAYS, type Dossier, type Finding, type FindingTopic, type FunderPlan, type Research, type ResearchStatus, type ResearchSummary } from "../research";
 import type { CompanyProfile, Intake, PitchFacts } from "../types";
 import { isSuppressed, takeProviderCall, type Queryable } from "./db";
 import { CACHE_DAYS, cachedSearch, searchKey } from "./live-scout";
@@ -282,8 +282,9 @@ const PlanSchema = z.object({
     prepare: z.string().describe("How to be ready for it, using what the founder has, in one or two sentences"),
   })).describe("4 to 6 questions, hardest first"),
   story_gaps: z.array(z.object({
-    ask: z.string().describe("A warm, simple question to the founder about their real life or work, one thing at a time"),
-    why: z.string().describe("Why the answer would matter to this funder, under 20 words"),
+    ask: z.string().describe("One question to the founder about something that really happened or exists in their work, under 25 words, clear to someone who reads nothing else on the page"),
+    why: z.string().describe("Why you ask: what this funder would do with the answer, starting with the funder's name or 'This funder', under 20 words"),
+    example: z.string().describe("A short example answer from an invented founder in a different kind of business, so it can't be mistaken for this founder's facts, under 25 words"),
   })).describe("Up to 3 questions whose true answers would most strengthen this. Empty if their story already covers it"),
 });
 
@@ -323,6 +324,7 @@ Get this founder into the strongest honest position to win this money.
 - Put finding ids only in refs, never in a sentence.
 - Never invent anything about the founder, and never stretch what they said. Their words are the limit: don't add what someone felt, saw or knew, what caused it, who built what, or a promise to do something (moving abroad, hiring) they haven't made. Put a [bracket] where only they know.
 - Don't convert currencies or estimate a number yourself. Give the amount as the finding does and tell them to check today's rate.
+- ${PLAIN_QUESTIONS}
 - No flattery of the funder, and nothing that misleads them.`,
     "medium",
     14_000,
@@ -353,7 +355,7 @@ Get this founder into the strongest honest position to win this money.
       leaveOut: out.pitch.leave_out.map((x) => t(x, 300)).filter(Boolean).slice(0, 3),
     },
     questions: out.questions.slice(0, 6).map((x) => ({ q: t(x.q, 300), prepare: t(x.prepare) })).filter((x) => x.q),
-    storyGaps: out.story_gaps.slice(0, 3).map((x) => ({ ask: t(x.ask, 300), why: t(x.why, 240) })).filter((x) => x.ask),
+    storyGaps: out.story_gaps.slice(0, 3).map((x) => ({ ask: t(x.ask, 300), why: t(x.why, 240), example: t(x.example, 240).replace(/^["“]|["”]$/g, "") })).filter((x) => x.ask),
     factsVersion: factsVersion(f.facts),
     createdAt: new Date().toISOString(),
   };

@@ -33,10 +33,10 @@ export function ResearchStrip({ researchKey, form }: { researchKey: string; form
     <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-100 bg-white px-4 py-3">
       <p className="min-w-0 flex-1 text-sm text-ink-600">
         {done
-          ? <><strong className="font-medium text-ink">I&apos;ve researched them.</strong> {form ? "Your answers use it: who they fund, how they decide and where your story fits." : "Your message uses it."}</>
-          : <><strong className="font-medium text-ink">Know them before you write.</strong> I&apos;ll find who they really fund, how they decide and how to approach them, then write with it.</>}
+          ? <><strong className="font-medium text-ink">I&apos;ve researched this funder.</strong> {form ? "When I draft your answers, I use what I found about who they fund and how they choose." : "When I write your message, I use what I found."}</>
+          : <><strong className="font-medium text-ink">Research this funder before you write.</strong> I&apos;ll find out who they&apos;ve funded, how they choose and how to contact them, then use it in {form ? "your answers" : "your message"}.</>}
       </p>
-      <Link href={researchHref(researchKey)} className="btn-ghost shrink-0 !px-3 !py-1.5 text-xs">{done ? "Open research" : r && r.status !== "failed" ? "Carry on" : isPro ? "Research them" : "Research them · Pro"}</Link>
+      <Link href={researchHref(researchKey)} className="btn-ghost shrink-0 !px-3 !py-1.5 text-xs">{done ? "Open research" : r && r.status !== "failed" ? "Carry on" : isPro ? "Research this funder" : "Research this funder · Pro"}</Link>
     </div>
   );
 }
@@ -51,11 +51,12 @@ export function StoryFields() {
       {STORY_FIELDS.map((f) => (
         <label key={f.key} className="block">
           <span className="font-display text-[15px] font-semibold text-ink">{f.label}</span>
-          <span className="mt-0.5 block text-sm text-ink-400">{f.hint}</span>
+          <span className="mt-0.5 block text-sm text-ink-600">{f.hint}</span>
+          <span className="mt-1 block text-sm text-ink-400">Example: &ldquo;{f.example}&rdquo;</span>
           <textarea className="input mt-2 text-sm leading-relaxed" rows={3} maxLength={1500} value={facts[f.key]} onChange={(e) => set(f.key, e.target.value)} />
         </label>
       ))}
-      <p className="text-xs text-ink-400">Write it badly, I&apos;ll keep the good bits. Only share what you&apos;re happy for a funder to read. It&apos;s never used in web searches.</p>
+      <p className="text-xs text-ink-400">Rough notes are fine. Only write what you&apos;re happy for a funder to read. I never put these answers into web searches.</p>
     </div>
   );
 }

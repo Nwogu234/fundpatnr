@@ -15,9 +15,9 @@ import type { Briefing, DeckDesign, GrantBrief, Intake, InvestorSummary, PitchFa
 const WRITE_TIMEOUT = 110_000; // Opus on a full deck or form can take a while; routes allow 120s.
 
 export const FACT_LABELS: Record<keyof PitchFacts, string> = {
-  origin: "The moment this became personal",
-  person: "One real person it's for",
-  drive: "What changes if this works, and why they won't give up",
+  origin: "Why they started this business",
+  person: "A real person they've met who has the problem",
+  drive: "What gets better for customers if the business succeeds, and why it matters to the founder",
   problem: "The problem",
   solution: "How it works",
   traction: "Proof so far",

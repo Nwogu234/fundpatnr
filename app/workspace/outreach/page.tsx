@@ -365,11 +365,11 @@ function Composer({ o, target, busy, tracked, onPatch, onSend, onSent }: { o: Ou
         <p className="mt-3 text-sm text-ink-600">
           {research ? (
             <>
-              I&apos;ve researched them. <Link href={researchHref(o.targetId)} className="font-medium text-mint-700 underline-offset-2 hover:underline">See what I found</Link> or{" "}
-              <button className="font-medium text-mint-700 underline-offset-2 hover:underline" disabled={drafting} onClick={() => void rewriteWithResearch()}>{drafting ? "rewriting…" : "rewrite this with it"}</button>.
+              I&apos;ve researched this investor. <Link href={researchHref(o.targetId)} className="font-medium text-mint-700 underline-offset-2 hover:underline">See what I found</Link> or{" "}
+              <button className="font-medium text-mint-700 underline-offset-2 hover:underline" disabled={drafting} onClick={() => void rewriteWithResearch()}>{drafting ? "rewriting…" : "rewrite this message using it"}</button>.
             </>
           ) : (
-            <>Want this to land better? <Link href={researchHref(o.targetId)} className="font-medium text-mint-700 underline-offset-2 hover:underline">Research them first</Link>{!isPro && " (Pro)"}, and I&apos;ll write it around what they really care about.</>
+            <>Want a more personal message? <Link href={researchHref(o.targetId)} className="font-medium text-mint-700 underline-offset-2 hover:underline">Research this investor first</Link>{!isPro && " (Pro)"}, and I&apos;ll rewrite the message around what they look for.</>
           )}
         </p>
       )}

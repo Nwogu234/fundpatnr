@@ -375,8 +375,8 @@ export default function ScoutPage() {
           {bestToResearch(ranked).length > 0 && (
             <div className="card mb-6 flex flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center">
               <div>
-                <p className="font-display text-lg font-semibold">Now go deep on your best few</p>
-                <p className="mt-1 max-w-2xl text-sm text-ink-600">Pick one and I&apos;ll study it: who they really fund, how they decide, how to meet them, and where your story meets theirs.</p>
+                <p className="font-display text-lg font-semibold">Research your best matches before you apply</p>
+                <p className="mt-1 max-w-2xl text-sm text-ink-600">Pick a funder and I&apos;ll find out who they&apos;ve funded, how they choose, how to contact them, and what to say in your application.</p>
               </div>
               <Link href="/workspace/scout/research" className="btn-primary shrink-0">Research my best matches{!isPro && " · Pro"}</Link>
             </div>
@@ -598,7 +598,7 @@ function TargetCard({ t, index, locked, added, applying, onAdd, onUnlock, onMore
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
         <Link href={researchHref(t.id)} className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-600 hover:text-ink" title="Who they fund, how they decide, how to approach them, and what to say">
           <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 text-mint" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M10 5.5C8.5 4 6 3.5 3 3.5v11c3 0 5.5.5 7 2 1.5-1.5 4-2 7-2v-11c-3 0-5.5.5-7 2Zm0 0v11" /></svg>
-          Research them
+          Research this funder
           {!isPro && <span className="chip bg-ink-50 !py-0 text-[10px] text-ink-400">Pro</span>}
         </Link>
         <button

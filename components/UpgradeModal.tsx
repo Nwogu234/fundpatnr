@@ -8,7 +8,7 @@ import { useWorkspace } from "@/lib/store";
 
 const PRO_FEATURES = [
   "Every matched angel, fund and grant, not just your top 3",
-  `Deep research on up to ${RESEARCH_LIMITS.pro} funders a month: who they really fund, how to meet them, and how to tell them your story`,
+  `Deep research on up to ${RESEARCH_LIMITS.pro} funders a month: who they've funded, how to contact them, and what to put in your application`,
   "Find more like any grant or programme you love: a search just for that kind, once a day",
   `Apply with me on up to ${PRO_APPLICATIONS_A_MONTH} grants a month: each answer drafted, a checklist and your pitch video script`,
   "Alerts on the funding you're aiming for: an email when it opens, and before it closes",

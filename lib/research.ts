@@ -25,10 +25,10 @@ export const EMPTY_FACTS: PitchFacts = {
 
 /** The part of the founder's story only they can tell. Used only in what's written for them. */
 export const STORY_FIELDS = [
-  { key: "origin", label: "When did this become personal?", hint: "The moment you saw the problem up close. What happened, where were you? A few honest lines, as you'd tell a friend." },
-  { key: "person", label: "Who is one real person it's for?", hint: "Someone you've met who has this problem. What did they say or do? A first name or a job is enough." },
-  { key: "drive", label: "What changes if this works?", hint: "For them, for you, for where you come from. And why you won't let it go." },
-] as const satisfies readonly { key: keyof PitchFacts; label: string; hint: string }[];
+  { key: "origin", label: "Why did you start this business?", hint: "Tell me what happened that made you want to fix this problem. I use it to explain to funders why you're the one doing this.", example: "My gran's care home rang my mum at 6am because two carers hadn't turned up. Mum did the shift herself." },
+  { key: "person", label: "Who have you met that has the problem your business solves?", hint: "Describe one real person and what you saw or what they told you. It shows funders the problem is real. A first name or job title is enough.", example: "Denise manages a care home. She keeps the staff rota on the back of a door in marker pen." },
+  { key: "drive", label: "If your business succeeds, what gets better for your customers?", hint: "Say what would be different in their day, and why that matters to you. I use it to show funders what their money would do.", example: "Managers would fill a missing shift in minutes, not hours on the phone. I was a carer for six years, so I know what those mornings are like." },
+] as const satisfies readonly { key: keyof PitchFacts; label: string; hint: string; example: string }[];
 export type StoryKey = (typeof STORY_FIELDS)[number]["key"];
 export const STORY_KEYS = STORY_FIELDS.map((f) => f.key) as readonly StoryKey[];
 
@@ -41,6 +41,9 @@ export function factsVersion(f?: Partial<PitchFacts>): string {
   for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
   return h.toString(36);
 }
+
+/** For any question Claude writes for a founder to answer. */
+export const PLAIN_QUESTIONS = `Every question must make sense to someone who reads only that question. Name the thing you're asking about (the business, the customer, the funder, the product) instead of "it" or "this". Ask for one concrete thing: something that happened, a number, a name. No open-ended or abstract questions such as "what looks different in 10 years?". Everyday words, no slogans.`;
 
 /** How feeling gets into anything Claude writes for a founder. */
 export const STORY_RULES = `Feeling and purpose:
@@ -75,7 +78,7 @@ export interface FunderPlan {
   meeting: { where: string; how: string; refs: string[] }[];
   pitch: { format: "form" | "deck"; lead: string; order: { part: string; say: string; why: string; refs: string[] }[]; leaveOut: string[] };
   questions: { q: string; prepare: string }[];
-  storyGaps: { ask: string; why: string }[];
+  storyGaps: { ask: string; why: string; example?: string }[];
   factsVersion: string;
   createdAt: string;
 }

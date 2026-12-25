@@ -1,0 +1,116 @@
+/**
+ * Decides, without a paid search, whether a link from a social post really is the funder's own
+ * site. Four free checks, and any one is enough:
+ *   1. The address belongs to a government or university, which nobody else can register.
+ *   2. FundPatnr already confirmed this site for the same funder in an earlier find.
+ *   3. Wikidata lists it as the official website of an organisation with exactly that name.
+ *   4. The site's own home page says it is that funder, and the address was registered at least
+ *      two years ago. Fake grant sites are usually days or weeks old. This doesn't count when
+ *      Wikidata lists a different official website for that name, which points to a lookalike.
+ * Anything else is "unsure", and the radar then has to find the site in a web search.
+ */
+import type { Queryable } from "./db";
+import { slugify } from "./ingest";
+import { allowedByRobots } from "./reader";
+import { USER_AGENT } from "./readers/types";
+
+const MIN_AGE_YEARS = 2;
+
+const GOVERNMENT = /(^|\.)(gov|mil|edu|int|europa\.eu|gc\.ca|admin\.ch|gov\.(scot|wales)|(gov|gob|gouv|govt|gub|mil|edu)\.[a-z]{2}|go\.(ke|jp|kr|id|th|tz|ug|cr)|ac\.(uk|za|nz|jp|in|il|ke|kr|tz|ug|rw|th|id))$/i;
+/** Joined onto the country in addresses such as example.co.uk. */
+const SECOND_LEVEL = /^(co|com|org|net|gov|gob|gouv|go|ac|edu|or|ne|ltd|plc|web|info|biz|nom)$/i;
+const LEGAL = new Set(["the", "of", "and", "for", "in", "de", "la", "inc", "ltd", "llc", "plc", "limited", "gmbh", "corp"]);
+const GENERIC = new Set(["foundation", "fund", "funds", "trust", "city", "county", "state", "council", "department", "ministry", "agency", "office", "group", "network", "global", "international", "national", "business", "businesses", "small", "startup", "startups", "grant", "grants", "ventures", "capital", "accelerator", "economic", "development", "community", "association", "company", "bank", "university", "college"]);
+
+export const hostOf = (url: string) => new URL(url).hostname.replace(/^www\./, "").toLowerCase();
+
+/** apply.fund.org and fund.org are the same organisation's site. */
+export function sameSite(a: string, b: string): boolean {
+  const [x, y] = [hostOf(a), hostOf(b)];
+  return x === y || x.endsWith(`.${y}`) || y.endsWith(`.${x}`);
+}
+
+export const isGovernment = (url: string) => GOVERNMENT.test(hostOf(url));
+
+/** The part of an address someone registered: apply.fund.org.uk gives fund.org.uk. */
+export function registeredName(host: string): string {
+  const parts = host.split(".");
+  const n = parts.length > 2 && parts[parts.length - 1].length === 2 && SECOND_LEVEL.test(parts[parts.length - 2]) ? 3 : 2;
+  return parts.slice(-n).join(".");
+}
+
+export const wordsOf = (text: string) => [...new Set(text.toLowerCase().normalize("NFKD").replace(/\p{M}+/gu, "").replace(/[^\p{L}\p{N} ]+/gu, " ").split(/\s+/))].filter(Boolean);
+
+/** True when a home page's title names the funder. One telling word alone isn't enough: then the whole name must be there. */
+export function saysItIs(title: string, funder: string): boolean {
+  const there = new Set(wordsOf(title));
+  const name = wordsOf(funder).filter((w) => !LEGAL.has(w));
+  const telling = name.filter((w) => w.length > 1 && !GENERIC.has(w));
+  if (telling.length < 2) return telling.length === 1 && name.every((w) => there.has(w));
+  return telling.filter((w) => there.has(w)).length / telling.length >= 0.75;
+}
+
+async function getJson<T>(url: string): Promise<T | null> {
+  try {
+    const res = await fetch(url, { headers: { "User-Agent": USER_AGENT, Accept: "application/json, application/rdap+json" }, signal: AbortSignal.timeout(8000) });
+    return res.ok ? ((await res.json()) as T) : null;
+  } catch { return null; }
+}
+
+type Entity = {
+  labels?: Record<string, { value: string }>; aliases?: Record<string, { value: string }[]>;
+  claims?: { P856?: { rank?: string; mainsnak?: { datavalue?: { value?: unknown } } }[] };
+};
+/** Official websites Wikidata lists for organisations with exactly this name. */
+export async function wikidataSites(name: string): Promise<string[]> {
+  const api = "https://www.wikidata.org/w/api.php?format=json&";
+  const found = await getJson<{ search?: { id: string }[] }>(`${api}action=wbsearchentities&language=en&uselang=en&limit=5&search=${encodeURIComponent(name)}`);
+  const ids = (found?.search ?? []).map((s) => s.id).join("|");
+  if (!ids) return [];
+  const got = await getJson<{ entities?: Record<string, Entity> }>(`${api}action=wbgetentities&props=labels|aliases|claims&ids=${encodeURIComponent(ids)}`);
+  const wanted = slugify(name);
+  return Object.values(got?.entities ?? {}).flatMap((e) => {
+    const names = [...Object.values(e.labels ?? {}), ...Object.values(e.aliases ?? {}).flat()];
+    if (!names.some((n) => slugify(n.value) === wanted)) return [];
+    return (e.claims?.P856 ?? []).filter((c) => c.rank !== "deprecated").map((c) => c.mainsnak?.datavalue?.value)
+      .filter((v): v is string => typeof v === "string" && URL.canParse(v));
+  });
+}
+
+/** Years since the address was registered, from the public domain register. Null when it doesn't say. */
+export async function yearsRegistered(host: string): Promise<number | null> {
+  const r = await getJson<{ events?: { eventAction?: string; eventDate?: string }[] }>(`https://rdap.org/domain/${registeredName(host)}`);
+  const at = Date.parse(r?.events?.find((e) => e.eventAction === "registration")?.eventDate ?? "");
+  return Number.isNaN(at) ? null : (Date.now() - at) / (365.25 * 24 * 3600 * 1000);
+}
+
+/** The title and site name on a site's home page. Null if it sends us to a different site. */
+async function homeTitle(url: string): Promise<string | null> {
+  try {
+    const home = new URL("/", url);
+    if (!(await allowedByRobots(home))) return null;
+    const res = await fetch(home, { headers: { "User-Agent": USER_AGENT, Accept: "text/html" }, signal: AbortSignal.timeout(10000) });
+    if (!res.ok || !sameSite(res.url, url)) return null;
+    const html = (await res.text()).slice(0, 300_000);
+    const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "";
+    const tag = html.match(/<meta[^>]+property=["']og:site_name["'][^>]*>/i)?.[0].match(/content=["']([^"']*)/i)?.[1] ?? "";
+    return `${title} ${tag}`.trim() || null;
+  } catch { return null; }
+}
+
+/** Why the site can be trusted as the funder's own, or null when these checks can't tell. */
+export async function whyTrusted(q: Queryable, url: string, funder: string | null): Promise<string | null> {
+  if (isGovernment(url)) return "government or university address";
+  if (!funder) return null;
+
+  const known = await q.query<{ official_url: string }>(
+    `select official_url from social_leads where status in ('added', 'known') and official_url is not null and lower(funder) = lower($1)`, [funder]);
+  if (known.rows.some((r) => sameSite(r.official_url, url))) return "confirmed in an earlier find";
+
+  const [listed, title, years] = await Promise.all([wikidataSites(funder), homeTitle(url), yearsRegistered(hostOf(url))]);
+  if (listed.some((s) => sameSite(s, url))) return "listed on Wikidata as this funder's official site";
+  if (!listed.length && title && saysItIs(title, funder) && years !== null && years >= MIN_AGE_YEARS) {
+    return `its home page names the funder and the address is ${Math.floor(years)} years old`;
+  }
+  return null;
+}

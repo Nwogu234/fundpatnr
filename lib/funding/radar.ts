@@ -28,10 +28,10 @@ export const RADAR_JOB = "social_lead";
 
 /**
  * Page reads a day for the radar's own finds. Counted apart from the rest of the database's reads,
- * so neither can use up the other's. This many are paid for by caching the fixed part of every
- * page read (extract.ts). RADAR_DAILY_READS=480 checks everything Muse can send in a day.
+ * so neither can use up the other's. 60 is CLEMENCE's choice, and caching the fixed part of every
+ * page read (extract.ts) saves more than it costs. RADAR_DAILY_READS in Vercel changes it.
  */
-export const RADAR_DAILY_READS = 110;
+export const RADAR_DAILY_READS = 60;
 const READS = { provider: "claude_radar", get cap() { return Number(process.env.RADAR_DAILY_READS) || RADAR_DAILY_READS; } };
 
 /** Today's searches or page reads are used up. The find waits for tomorrow instead of failing. */

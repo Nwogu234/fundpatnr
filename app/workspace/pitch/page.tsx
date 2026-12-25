@@ -33,7 +33,7 @@ const DOC_INFO: Record<Exclude<Tab, "story">, { what: string; when: string }> = 
   },
   vault: {
     what: "Short first emails, LinkedIn notes and follow-ups.",
-    when: "Use them to start the conversation. Outreach drafts these for each backer for you.",
+    when: "Use them to start the conversation. Outreach writes one for each investor you choose.",
   },
 };
 

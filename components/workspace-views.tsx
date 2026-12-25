@@ -8,6 +8,7 @@ import { ReadinessPath } from "@/components/readiness";
 import { Loading, PageHeader } from "@/components/ui";
 import { BUCKETS, buildBriefing, buildInsights, buildPath, formatGBP, regionOf, routeName, STATUS_LABEL, STAGE_SHORT } from "@/lib/briefing";
 import { buildReadiness, nextBestStep } from "@/lib/readiness";
+import { splitOutreach } from "@/lib/reach";
 import { useWorkspace } from "@/lib/store";
 import type { Briefing, CompanyProfile, Intake, PitchFacts, RouteStep, Workspace } from "@/lib/types";
 
@@ -255,14 +256,16 @@ function HomeView() {
   const inPlace = steps.filter((s) => s.done).length;
   const next = nextBestStep(buildReadiness(ws));
 
-  const drafts = ws.outreach.filter((o) => o.status === "Draft" || o.status === "Queued").length;
-  const sent = ws.outreach.filter((o) => o.status === "Sent / Applied").length;
-  const replies = ws.outreach.filter((o) => o.status === "Reply / Meeting" || !!o.reply).length;
+  const { people, forms } = splitOutreach(ws);
+  const drafts = people.filter((o) => o.status === "Draft" || o.status === "Queued").length;
+  const sent = people.filter((o) => o.status === "Sent / Applied").length;
+  const replies = people.filter((o) => o.status === "Reply / Meeting").length;
   const deck = !!ws.slides?.length;
   const summary = !!ws.summary;
   const grant = !!ws.grantAnswers?.length;
   const funders = ws.targets.length;
   const apps = ws.applications ?? [];
+  const savedForms = forms.filter((o) => !apps.some((a) => a.targetId === o.targetId)).length;
 
   return (
     <div>
@@ -299,7 +302,7 @@ function HomeView() {
           {funders ? (
             <div className="flex gap-8">
               <Stat n={funders} label="found for you" />
-              <Stat n={ws.outreach.length} label="on your shortlist" />
+              <Stat n={people.length + apps.length + savedForms} label="on your shortlist" />
             </div>
           ) : (
             <p className="text-sm text-ink-600">Not searched yet. It takes about a minute and uses your profile.</p>
@@ -316,8 +319,8 @@ function HomeView() {
         </ToolCard>
 
         <ToolCard
-          title="Apply with me"
-          gives="Pick a grant and I'll draft every answer on its form, list what to have ready, and write your pitch video script."
+          title="Apply"
+          gives="For grants and programmes with a form. I draft every answer, you submit it on their site."
           href="/workspace/apply"
           cta={apps.length ? "Open applications" : "Start an application"}
         >
@@ -327,19 +330,19 @@ function HomeView() {
               <Stat n={apps.filter((a) => a.status === "submitted").length} label="submitted" />
             </div>
           ) : (
-            <p className="text-sm text-ink-600">No applications yet. Start from any grant in Funding matches, or type in a grant&apos;s name.</p>
+            <p className="text-sm text-ink-600">{savedForms ? `${savedForms} grant${savedForms === 1 ? "" : "s"} saved. You haven't started an application yet.` : "No applications yet. Start from any grant in Funding matches, or type in a grant's name."}</p>
           )}
         </ToolCard>
 
-        <ToolCard title="Outreach" gives="Your emails and applications to each funder, and what came back." href="/workspace/outreach" cta="Open outreach" className="md:col-span-2">
-          {ws.outreach.length ? (
+        <ToolCard title="Outreach" gives="For investors. I write the message, you send it from your own email, and I track who replied." href="/workspace/outreach" cta="Open outreach" className="md:col-span-2">
+          {people.length ? (
             <div className="flex gap-8">
               <Stat n={drafts} label="to send" />
-              <Stat n={sent} label="sent" />
+              <Stat n={sent} label="waiting" />
               <Stat n={replies} label={replies === 1 ? "reply" : "replies"} />
             </div>
           ) : (
-            <p className="text-sm text-ink-600">Nothing here yet. Choose a funder in Funding matches and I&apos;ll write the first message.</p>
+            <p className="text-sm text-ink-600">Nothing here yet. Choose an investor in Funding matches and I&apos;ll write the first message.</p>
           )}
         </ToolCard>
       </div>

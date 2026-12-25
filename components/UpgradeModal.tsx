@@ -11,7 +11,6 @@ const PRO_FEATURES = [
   `Apply with me on up to ${PRO_APPLICATIONS_A_MONTH} grants a month: each answer drafted, a checklist and your pitch video script`,
   "Email alerts when a grant you choose opens, and before it closes",
   "Unlimited copies and PDF exports of your pitch pack and grant answers",
-  "Send emails and applications from one queue. Check each one, or let Auto-Pilot send them",
 ];
 
 export function UpgradeModal() {
@@ -46,7 +45,7 @@ export function UpgradeModal() {
       // Demo mode: no STRIPE_CHECKOUT_URL configured.
       update((w) => ({ ...w, plan: "pro" }));
       closeUpgrade();
-      celebrate("Pro is on (demo). Every match, unlimited exports, and sending from here.", null, true);
+      celebrate("Pro is on (demo). Every match, more applications, and unlimited exports.", null, true);
     } finally {
       setLoading(false);
     }

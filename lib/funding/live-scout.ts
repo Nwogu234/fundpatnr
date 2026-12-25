@@ -125,6 +125,7 @@ Write each search as a person would type it. For pages that should be an officia
 /** Claude's plan for this founder, or rule-based searches if Claude isn't available. */
 export async function planHunt(intake: Intake, story: string, avoid: string[] = []): Promise<{ niche: string | null; tags: string[]; searches: PlannedSearch[] }> {
   const prompt = `${PLAN_GUIDE}
+Today is ${new Date().toISOString().slice(0, 10)}: look for rounds open now or opening in the coming months, and never put a past year in a search for something to apply to. Searches run exactly as written, so never use placeholders in square brackets.
 
 <founder>
 Building: ${intake.building}

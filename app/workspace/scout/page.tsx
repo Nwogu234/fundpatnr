@@ -470,7 +470,7 @@ export default function ScoutPage() {
           {!isPro && ranked.length > FREE_MATCH_LIMIT && (
             <div className="card mt-8 flex flex-col items-start justify-between gap-4 bg-ink p-6 text-white sm:flex-row sm:items-center">
               <div>
-                <p className="font-display text-xl font-semibold">{ranked.length - FREE_MATCH_LIMIT} more backers fit you</p>
+                <p className="font-display text-xl font-semibold">{ranked.length - FREE_MATCH_LIMIT === 1 ? "1 more backer fits you" : `${ranked.length - FREE_MATCH_LIMIT} more backers fit you`}</p>
                 <p className="mt-1 text-sm text-ink-200">Free shows your top {FREE_MATCH_LIMIT}. Pro shows every angel, fund and grant that matched.</p>
               </div>
               <button className="btn bg-white text-ink hover:bg-ink-50" onClick={() => openUpgrade(`See all ${ranked.length} matches.`)}>See the full list</button>

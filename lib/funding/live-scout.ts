@@ -286,7 +286,8 @@ export const searchKey = (query: string) => query.trim().toLowerCase().replace(/
 export async function cachedSearch(q: Queryable, req: { query: string; objective: string }, share = 1): Promise<{ hits: SearchHit[]; error?: string; cached?: boolean }> {
   const key = searchKey(req.query);
   const hit = await q.query<{ hits: SearchHit[] }>(
-    `select hits from search_cache where query = $1 and created_at > now() - make_interval(days => $2)`,
+    `select hits from search_cache where query = $1 and created_at > now() - make_interval(days => $2)
+       and hits::text not like '%google.com/goto?%'`,
     [key, CACHE_DAYS],
   );
   if (hit.rows[0]) return { hits: hit.rows[0].hits, cached: true };

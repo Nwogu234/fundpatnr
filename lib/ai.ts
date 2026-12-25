@@ -4,7 +4,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { runClaude, SpendingPausedError, type ClaudeWork } from "./claude-usage";
 import { BUCKETS, buildBriefing, buildChecklist, buildInsights, buildPath, canTakeEquity, detectSectors, formatGBP, likedBuckets, regionOf, stageLabel, STATUS_LABEL } from "./briefing";
-import { askFull, askText, isEveryday, speakLine, statusLabel } from "./native";
+import { askFull, askText, isEveryday, languageName, speakLine, statusLabel } from "./native";
 import { cleanPrefs, mergePrefs, prefsBlock, BUCKET_FOR } from "./prefs";
 import { STORY_RULES } from "./research";
 import type { Briefing, BucketId, FundingPrefs, Intake, Target } from "./types";
@@ -147,7 +147,10 @@ Fields:
 - nextSteps: 3 to 5 concrete actions in order, each under 25 words. The last steps should point them to "Funding matches" (finding funders) and then "Outreach" (sending messages).
 - path: 2 to 4 stages in order, each { when: "now" | "next" | "later", title (under 8 words), detail (one or two plain sentences) }. Example for a UK sole trader: now = grants; next = register a Ltd and apply for SEIS advance assurance; later = angels.
 - insights: 2 to 4 things a first-time founder in their country probably doesn't know that improve their odds, such as a tax relief for their investors or a grant scheme. Each { title (under 9 words), body (under 45 words) }. Only well-established facts; no invented programmes or numbers.${speakLine(intake, "headline, why, notYet, nextSteps, path and insights")}`,
-    "medium",
+    // Some languages take Claude several times longer to write than English.
+    languageName(intake.speak) ? "low" : "medium",
+    languageName(intake.speak) ? 16_000 : undefined,
+    languageName(intake.speak) ? 120_000 : undefined,
   );
   if (!out || out.primary === out.secondary) return null;
   // Never tell a founder without a company to start with investors who can't legally buy in.

@@ -6,7 +6,7 @@ import type { CompanyProfile, Intake } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 250;
 
 export async function POST(req: NextRequest) {
   const { intake, profile } = (await req.json().catch(() => ({}))) as { intake?: Intake; profile?: CompanyProfile | null };

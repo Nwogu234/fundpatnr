@@ -501,4 +501,12 @@ create table if not exists value_checks (
   created_at    timestamptz not null default now(),
   primary key (workspace_id, target_id)
 );
+-- Results of the matching test set (lib/funding/match-eval.ts), kept so a change can be compared with the last run.
+create table if not exists match_eval_runs (
+  id          bigserial primary key,
+  profile     text not null,
+  commit_sha  text,
+  result      jsonb,                              -- null while it's running
+  created_at  timestamptz not null default now()
+);
 `;

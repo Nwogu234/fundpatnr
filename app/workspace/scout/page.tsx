@@ -390,7 +390,7 @@ export default function ScoutPage() {
           </>
         }
       >
-        Angels, pre-seed funds and grants, scored on four things: your stage, your sector, the size of your ask, and whether now is a good time for them.
+        Angels, pre-seed funds and grants, scored on how well they fit your business, then on what you both stand for.
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {ws.scoutSource === "live" && ranked.length > 0 && <ModeBadge live liveLabel="Real funders, with sources" />}
           {ws.scoutedAt && ws.scoutSource === "live" && <span className="text-xs text-ink-400">Updated {new Date(ws.scoutedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</span>}

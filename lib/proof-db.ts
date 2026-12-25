@@ -52,29 +52,31 @@ export async function addProof(a: Auth, d: ProofDraft): Promise<void> {
 }
 
 export async function updateProof(a: Auth, id: string, d: ProofDraft): Promise<boolean> {
-  const { rowCount } = await a.db.query(
-    `update founder_proof set workspace_id = $4, kind = $5, body = $6, who = $7, link = $8, updated_at = now()
-      where id = $1 and user_id = $2 and (workspace_id is null or workspace_id = $3)`,
+  const { rows } = await a.db.query<{ shared: boolean }>(
+    `update founder_proof p set workspace_id = $4, kind = $5, body = $6, who = $7, link = $8, updated_at = now()
+       from (select id, workspace_id from founder_proof where id = $1 for update) old
+      where p.id = old.id and p.user_id = $2 and (p.workspace_id is null or p.workspace_id = $3)
+      returning old.workspace_id is null as shared`,
     [id, a.userId, a.workspaceId, d.scope === "project" ? a.workspaceId : null, d.kind, d.text, d.who ?? null, d.link ?? null],
   );
-  if (rowCount) await markStale(a);
-  return !!rowCount;
+  if (rows[0]) await markStale(a, rows[0].shared);
+  return !!rows[0];
 }
 
 export async function deleteProof(a: Auth, id: string): Promise<boolean> {
-  const { rowCount } = await a.db.query(
-    `delete from founder_proof where id = $1 and user_id = $2 and (workspace_id is null or workspace_id = $3)`,
+  const { rows } = await a.db.query<{ shared: boolean }>(
+    `delete from founder_proof where id = $1 and user_id = $2 and (workspace_id is null or workspace_id = $3) returning workspace_id is null as shared`,
     [id, a.userId, a.workspaceId],
   );
-  if (rowCount) await markStale(a);
-  return !!rowCount;
+  if (rows[0]) await markStale(a, rows[0].shared);
+  return !!rows[0];
 }
 
-/** Proof changed, so what was written from it may no longer be true. Covers all the founder's businesses, since proof can be shared. */
-async function markStale(a: Auth) {
+/** Proof changed, so what was written from it may no longer be true. Proof about the founder is behind the answer of every business they have. */
+async function markStale(a: Auth, shared: boolean) {
   await a.db.query(
-    `update why_back_you set data = data || '{"stale": true}'::jsonb where user_id = $1`,
-    [a.userId],
+    `update why_back_you set data = data || '{"stale": true}'::jsonb where user_id = $1 and ($2 or workspace_id = $3)`,
+    [a.userId, shared, a.workspaceId],
   );
 }
 

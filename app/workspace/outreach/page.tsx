@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePartner } from "@/components/partner";
 import { CopyButton, EmptyState, Loading, LockIcon, ModeBadge, PageHeader } from "@/components/ui";
+import { SpeakArea, SpeakInput } from "@/components/SpeakField";
 import { useWorkspace } from "@/lib/store";
 import { unfilled } from "@/lib/templates";
 import type { OutreachItem, OutreachReply, OutreachStatus, ReplyLabel } from "@/lib/types";
@@ -316,11 +317,11 @@ export default function OutreachPage() {
                 <div className="anim-rise-sm border-t border-ink-100 bg-paper/60 p-4 sm:p-5">
                   <label className="block">
                     <span className="text-xs font-semibold text-ink-400">{isApp ? "Application title" : "Subject"}</span>
-                    <input className="input mt-1" value={o.subject} onChange={(e) => patch(o.id, { subject: e.target.value, approved: false })} disabled={o.status !== "Draft"} />
+                    <SpeakInput className="input" wrap="mt-1" value={o.subject} onChange={(e) => patch(o.id, { subject: e.target.value, approved: false })} disabled={o.status !== "Draft"} />
                   </label>
                   <label className="mt-3 block">
                     <span className="text-xs font-semibold text-ink-400">{isApp ? "Application answers" : "Message"} · to {o.contact}</span>
-                    <textarea className="input mt-1 min-h-[220px] text-sm leading-relaxed" value={o.body} onChange={(e) => patch(o.id, { body: e.target.value, approved: false })} disabled={o.status !== "Draft"} />
+                    <SpeakArea className="input min-h-[220px] text-sm leading-relaxed" wrap="mt-1" value={o.body} onChange={(e) => patch(o.id, { body: e.target.value, approved: false })} disabled={o.status !== "Draft"} />
                   </label>
                   {r.problems.length > 0 && (
                     <p className="mt-2 text-xs text-ink-600">
@@ -380,7 +381,7 @@ export default function OutreachPage() {
                     <div className="anim-rise-sm mt-3 rounded-xl border border-ink-100 bg-white p-3">
                       <label className="block">
                         <span className="text-xs font-semibold text-ink-400">Paste their reply (optional) and I&apos;ll sort it</span>
-                        <textarea className="input mt-1 min-h-[120px] text-sm" value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="Thanks for reaching out…" />
+                        <SpeakArea className="input min-h-[120px] text-sm" wrap="mt-1" value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="Thanks for reaching out…" />
                       </label>
                       <div className="mt-2 flex gap-2">
                         <button className="btn-primary !px-3 !py-1.5 text-xs" disabled={busyId === o.id} onClick={() => logReply(o, "reply", replyText)}>

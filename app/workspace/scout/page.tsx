@@ -8,6 +8,7 @@ import { EmptyState, Loading, LockIcon, ModeBadge, PageHeader } from "@/componen
 import { SpeakInput } from "@/components/SpeakField";
 import { formatGBP } from "@/lib/briefing";
 import { FREE_MATCH_LIMIT, useWorkspace } from "@/lib/store";
+import { isApplication, reachOf, splitOutreach } from "@/lib/reach";
 import { draftForTarget } from "@/lib/templates";
 import type { OutreachItem, Target, TargetKind } from "@/lib/types";
 
@@ -270,13 +271,16 @@ export default function ScoutPage() {
   const askedCount = ranked.filter((t) => askedFor(t)).length;
   const visible = filter === "all" ? ranked : filter === "asked" ? ranked.filter((t) => askedFor(t)) : ranked.filter((t) => t.kind === filter);
   const unlockedIds = new Set(ranked.slice(0, FREE_MATCH_LIMIT).map((t) => t.id));
-  const inCampaign = new Set(ws.outreach.map((o) => o.targetId));
+  const people = splitOutreach(ws).people;
+  const inCampaign = new Set(people.map((o) => o.targetId));
+  const applying = new Set((ws.applications ?? []).map((a) => a.targetId));
+  const started = inCampaign.size + (ws.applications?.length ?? 0);
 
   function addToCampaign(t: Target, el?: Element | null) {
     if (inCampaign.has(t.id)) return;
     const first = name(t);
-    const what = t.kind === "grant" || t.channel === "Application Portal" ? "an application" : t.channel === "Warm Intro / LinkedIn" ? "a LinkedIn note" : "an email";
-    if (ws.outreach.length === 0) celebrate(<>First one in. I&apos;ve drafted {what} to {first}. It&apos;s waiting in Outreach.</>, el);
+    const what = t.channel === "Warm Intro / LinkedIn" ? "a LinkedIn note" : "a first message";
+    if (people.length === 0) celebrate(<>First one in. I&apos;ve drafted {what} to {first}. It&apos;s waiting in Outreach.</>, el);
     else say(<>Drafted {what} to {first}. It&apos;s in Outreach.</>);
     const { subject, body } = draftForTarget(ws.intake, ws.briefing, t);
     const now = new Date().toISOString();
@@ -297,8 +301,7 @@ export default function ScoutPage() {
       updatedAt: now,
     };
     update((w) => ({ ...w, outreach: [...w.outreach, item] }));
-    // Claude rewrites emails and LinkedIn notes; applications keep the structured template.
-    if (config.ai && t.kind !== "grant" && t.channel !== "Application Portal") void aiRewrite(item, t);
+    if (config.ai) void aiRewrite(item, t);
   }
 
   async function aiRewrite(item: OutreachItem, t: Target) {
@@ -329,9 +332,9 @@ export default function ScoutPage() {
     ? null
     : ranked.length === 0
       ? null
-      : inCampaign.size === 0
-        ? <>I found {ranked.length} funder{ranked.length === 1 ? "" : "s"} that match{ranked.length === 1 ? "es" : ""} your business. Start with the one{topNames === 1 ? "" : "s"} at the top, which match best. Tap <strong className="font-medium text-ink">Add to outreach</strong> and I&apos;ll write the first message to them.</>
-        : <>You&apos;ve added {inCampaign.size} funder{inCampaign.size === 1 ? "" : "s"} to Outreach so far. Aim to contact five to ten.</>;
+      : started === 0
+        ? <>I found {ranked.length} funder{ranked.length === 1 ? "" : "s"} that match{ranked.length === 1 ? "es" : ""} your business. Start with the one{topNames === 1 ? "" : "s"} at the top, which match best. For an investor, tap <strong className="font-medium text-ink">Write to them</strong> and I&apos;ll write the first message. For a grant, tap <strong className="font-medium text-ink">Apply with me</strong> and I&apos;ll write the answers on the form.</>
+        : <>You&apos;ve started {started} message{started === 1 ? "" : "s"} or application{started === 1 ? "" : "s"} so far. Aim to contact five to ten funders.</>;
 
   return (
     <div>
@@ -455,6 +458,7 @@ export default function ScoutPage() {
                   t={t}
                   locked={locked}
                   added={inCampaign.has(t.id)}
+                  applying={applying.has(t.id)}
                   onAdd={(el) => addToCampaign(t, el)}
                   onMoreLike={() => moreLike({ targetId: t.id }, t.name)}
                   huntingThis={hunting === t.name}
@@ -590,11 +594,11 @@ function sizeLabel(t: Target): string {
   return "Cheque size";
 }
 
-/** Grants, programmes and anything applied to through a form get "Apply with me". */
-const canApply = (t: Target) => t.kind === "grant" || t.channel === "Application Portal" || ["grant", "accelerator", "prize", "public_finance"].includes(t.category ?? "");
+const REACH_LABEL = { email: "By email", linkedin: "On LinkedIn", website: "Through their website", none: "No contact listed" } as const;
 
-function TargetCard({ t, index, locked, added, onAdd, onUnlock, onMoreLike, huntingThis, isPro, watching, onAlert }: { t: Target; index: number; locked: boolean; added: boolean; onAdd: (el: Element) => void; onUnlock: () => void; onMoreLike: () => void; huntingThis: boolean; isPro: boolean; watching: boolean; onAlert?: () => void }) {
+function TargetCard({ t, index, locked, added, applying, onAdd, onUnlock, onMoreLike, huntingThis, isPro, watching, onAlert }: { t: Target; index: number; locked: boolean; added: boolean; applying: boolean; onAdd: (el: Element) => void; onUnlock: () => void; onMoreLike: () => void; huntingThis: boolean; isPro: boolean; watching: boolean; onAlert?: () => void }) {
   const match = t.match ?? 0;
+  const form = isApplication(t);
   const tone = match >= 80 ? "text-mint-700 bg-mint-50" : match >= 65 ? "text-ink bg-ink-50" : "text-ink-600 bg-ink-50";
   return (
     <article className={`card relative flex flex-col overflow-hidden ${locked ? "" : "lift"}`} style={{ ["--i" as string]: index }}>
@@ -618,7 +622,7 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock, onMoreLike, hunt
           </div>
           <div>
             <dt className="text-xs text-ink-400">How to reach</dt>
-            <dd className="font-semibold">{t.channel}</dd>
+            <dd className="font-semibold">{form ? "Application form" : REACH_LABEL[reachOf(t)]}</dd>
           </div>
         </dl>
         {t.relocateTo?.length ? (
@@ -671,12 +675,6 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock, onMoreLike, hunt
           {huntingThis ? "Finding more like this…" : "Find more like this"}
           {!isPro && <span className="chip bg-ink-50 !py-0 text-[10px] text-ink-400">Pro</span>}
         </button>
-        {canApply(t) && (
-          <Link href={`/workspace/apply?target=${encodeURIComponent(t.id)}`} className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-600 hover:text-ink" title="I'll draft every answer on the application form with you">
-            <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 text-mint" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 3.5h7l3 3v10H5z" /><path d="M8 10h4M8 13h4" /></svg>
-            Apply with me
-          </Link>
-        )}
         {onAlert && (
           <button
             className={`inline-flex items-center gap-1.5 text-xs font-medium ${watching ? "text-mint-700" : "text-ink-600 hover:text-ink"}`}
@@ -699,16 +697,20 @@ function TargetCard({ t, index, locked, added, onAdd, onUnlock, onMoreLike, hunt
           ) : (
             <span className="chip bg-mint-50 text-mint-700">Real funder</span>
           )}
-          <button className={added ? "btn-ghost !py-2 text-xs !opacity-100" : "btn-primary !py-2 text-xs"} onClick={(e) => onAdd(e.currentTarget)} disabled={added}>
-            {added ? (
+          {form ? (
+            <Link href={`/workspace/apply?target=${encodeURIComponent(t.id)}`} className={`${applying ? "btn-ghost" : "btn-primary"} shrink-0 !py-2 text-xs`} title="I'll draft every answer on the application form with you">
+              {applying ? "Open application" : "Apply with me"}
+            </Link>
+          ) : added ? (
+            <Link href="/workspace/outreach" className="btn-ghost shrink-0 !py-2 text-xs" title="Your message is waiting in Outreach">
               <span className="anim-pop inline-flex items-center gap-1 text-mint-700">
                 <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m4.5 10.5 3.5 3.5 7.5-8" /></svg>
-                In outreach
+                Open message
               </span>
-            ) : (
-              "Add to outreach"
-            )}
-          </button>
+            </Link>
+          ) : (
+            <button className="btn-primary shrink-0 !py-2 text-xs" onClick={(e) => onAdd(e.currentTarget)}>Write to them</button>
+          )}
         </div>
       </div>
       {locked && (

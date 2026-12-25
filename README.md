@@ -8,15 +8,16 @@ Built with Next.js (App Router), TypeScript, Tailwind CSS, Postgres (Neon) and A
 
 ---
 
-## The 5 modules
+## The modules
 
 | # | Module | Where | What it does |
 |---|--------|-------|--------------|
 | 1 | Ground Your Feet intake | `/workspace` | 4 plain questions → briefing on the best funding route (SEIS angels, grants, micro-VC or revenue-first), why it fits, and a "What you have vs. What you're missing" checklist. |
 | 2 | Live Investor & Grant Scout | `/workspace/scout` | Ranked angels, micro-VCs and grants with match %, cheque/grant size, thesis and timing fit, contact channel and **+ Add to Campaign**. **Scout Fresh Targets** calls `SCOUT_WEBHOOK_URL`, with instant fallback results. |
 | 3 | Template Vault & Pitch Pack | `/workspace/pitch` | Cold emails, LinkedIn openers, 1-page memo, follow-ups, grant summary; editable 10-slide pitch pack and tailored grant answers; one-click copy and print/PDF export. |
-| 4 | Outreach & Auto-Apply Queue | `/workspace/outreach` | Editable drafts, readiness checks, **Review Before Send** / **Auto-Pilot**, **Launch Campaign** → `OUTREACH_WEBHOOK_URL`, status `Draft → Queued → Sent / Applied → Reply / Meeting`. |
-| 5 | Design & monetisation gate | everywhere | Ink `#0F172A` / off-white `#F8FAFC` / emerald `#10B981` UI. Free: briefing + top 3 matches + 3 exports. Pro (via `STRIPE_CHECKOUT_URL`): full list, unlimited exports, automated dispatch. |
+| 4 | Outreach | `/workspace/outreach` | For investors only. FundPatnr drafts the message, the founder sends it from their own Gmail, Outlook or mail app (or pastes it on a website or LinkedIn), and the page groups people by whose move it is: Investors who replied / Messages to send / Sent, no reply yet / Investors who said no. |
+| 5 | Apply | `/workspace/apply` | For anything with a form: grants, accelerators, prizes, public funding. Every answer drafted, a checklist, then the founder pastes and submits on the funder's site. `lib/reach.ts` decides which page a target belongs to. |
+| 6 | Design & monetisation gate | everywhere | Ink `#0F172A` / off-white `#F8FAFC` / emerald `#10B981` UI. Free: briefing + top 3 matches + 3 exports. Pro (via `STRIPE_CHECKOUT_URL`): full list, unlimited exports, more applications. |
 
 ### Speaking instead of typing
 
@@ -157,6 +158,8 @@ Missing fields get sensible defaults. If you omit `match`, FundPatnr scores it. 
 
 ### Outreach: `OUTREACH_WEBHOOK_URL`
 
+> Not used by the app today. `POST /api/outreach` still accepts this, but no screen calls it: founders send from their own email.
+
 ```json
 {
   "event": "outreach.launch",
@@ -208,7 +211,8 @@ app/
     page.tsx                   1. Ground Your Feet intake + briefing
     scout/page.tsx             2. Investor & grant scout
     pitch/page.tsx             3. Template vault, pitch pack, grant answers
-    outreach/page.tsx          4. Outreach & auto-apply queue
+    outreach/page.tsx          4. Messages to investors
+    apply/page.tsx             5. Grant and programme applications
   api/
     config/                    Which integrations are live
     scout/                     Scout webhook + fallback ranking

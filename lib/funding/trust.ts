@@ -7,6 +7,8 @@
  *   4. The site's own home page says it is that funder, and the address was registered at least
  *      two years ago. Fake grant sites are usually days or weeks old. This doesn't count when
  *      Wikidata lists a different official website for that name, which points to a lookalike.
+ *      Some home pages can't be opened by a program; then the address itself must carry the
+ *      funder's name and be at least ten years old.
  * Anything else is "unsure", and the radar then has to find the site in a web search.
  */
 import type { Queryable } from "./db";
@@ -15,6 +17,7 @@ import { allowedByRobots } from "./reader";
 import { USER_AGENT } from "./readers/types";
 
 const MIN_AGE_YEARS = 2;
+const LONG_STANDING_YEARS = 10;
 
 const GOVERNMENT = /(^|\.)(gov|mil|edu|int|europa\.eu|gc\.ca|admin\.ch|gov\.(scot|wales)|(gov|gob|gouv|govt|gub|mil|edu)\.[a-z]{2}|go\.(ke|jp|kr|id|th|tz|ug|cr)|ac\.(uk|za|nz|jp|in|il|ke|kr|tz|ug|rw|th|id))$/i;
 /** Joined onto the country in addresses such as example.co.uk. */
@@ -50,6 +53,10 @@ export function saysItIs(title: string, funder: string): boolean {
   return telling.filter((w) => there.has(w)).length / telling.length >= 0.75;
 }
 
+/** decaturga.com carries the name of the City of Decatur. */
+export const addressNames = (url: string, funder: string) =>
+  wordsOf(funder).some((w) => w.length >= 6 && !LEGAL.has(w) && !GENERIC.has(w) && registeredName(hostOf(url)).includes(w));
+
 async function getJson<T>(url: string): Promise<T | null> {
   try {
     const res = await fetch(url, { headers: { "User-Agent": USER_AGENT, Accept: "application/json, application/rdap+json" }, signal: AbortSignal.timeout(8000) });
@@ -77,9 +84,16 @@ export async function wikidataSites(name: string): Promise<string[]> {
   });
 }
 
+/** The biggest registers are asked directly, because rdap.org limits how often it answers. */
+const REGISTERS: Record<string, string> = {
+  com: "https://rdap.verisign.com/com/v1", net: "https://rdap.verisign.com/net/v1",
+  org: "https://rdap.publicinterestregistry.org/rdap", uk: "https://rdap.nominet.uk/uk",
+};
 /** Years since the address was registered, from the public domain register. Null when it doesn't say. */
 export async function yearsRegistered(host: string): Promise<number | null> {
-  const r = await getJson<{ events?: { eventAction?: string; eventDate?: string }[] }>(`https://rdap.org/domain/${registeredName(host)}`);
+  const name = registeredName(host);
+  const register = REGISTERS[name.split(".").pop()!] ?? "https://rdap.org";
+  const r = await getJson<{ events?: { eventAction?: string; eventDate?: string }[] }>(`${register}/domain/${name}`);
   const at = Date.parse(r?.events?.find((e) => e.eventAction === "registration")?.eventDate ?? "");
   return Number.isNaN(at) ? null : (Date.now() - at) / (365.25 * 24 * 3600 * 1000);
 }
@@ -109,8 +123,8 @@ export async function whyTrusted(q: Queryable, url: string, funder: string | nul
 
   const [listed, title, years] = await Promise.all([wikidataSites(funder), homeTitle(url), yearsRegistered(hostOf(url))]);
   if (listed.some((s) => sameSite(s, url))) return "listed on Wikidata as this funder's official site";
-  if (!listed.length && title && saysItIs(title, funder) && years !== null && years >= MIN_AGE_YEARS) {
-    return `its home page names the funder and the address is ${Math.floor(years)} years old`;
-  }
+  if (listed.length || years === null) return null;
+  if (title && saysItIs(title, funder) && years >= MIN_AGE_YEARS) return `its home page names the funder and the address is ${Math.floor(years)} years old`;
+  if (years >= LONG_STANDING_YEARS && addressNames(url, funder)) return `the address carries the funder's name and is ${Math.floor(years)} years old`;
   return null;
 }

@@ -204,6 +204,9 @@ export interface InvestorSummary {
 
 /** What the founder tells Claude beyond the four plan answers, so the pitch can be specific. */
 export interface PitchFacts {
+  origin: string; // the moment this became personal
+  person: string; // one real person it's for
+  drive: string; // what changes if it works, and why they won't give up
   problem: string; // who has the problem, how often, what it costs them
   solution: string; // how it works, the "oh nice" moment
   traction: string; // numbers, pilots, quotes

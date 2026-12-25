@@ -10,6 +10,7 @@ import { loadCandidates } from "@/lib/funding/candidates";
 import { ENOUGH_IN_DATABASE, ensurePlan, linkFromDatabase, loadScout, profileKey, runRound, searchAllowance, stateOf } from "@/lib/funding/live-scout";
 import { judgeAndRank } from "@/lib/funding/judge";
 import { backfillAmounts, refreshFx } from "@/lib/funding/fx";
+import { STORY_KEYS } from "@/lib/research";
 import type { BucketId, Channel, Intake, Stage, Target } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -227,12 +228,12 @@ type ScoutSummary = {
   fromDatabase: number; limited: boolean; allowance: { used: number; cap: number; proCap: number; plan: "free" | "pro" };
 };
 
-/** The founder's own words from the pitch pack, to help Claude plan their search. */
+/** The founder's own words from the pitch pack, to help Claude plan their search. Their personal story stays out: it's for what they write, not for search engines. */
 async function storyOf(pool: NonNullable<ReturnType<typeof db>>, workspaceId: string): Promise<string> {
   try {
     const { rows } = await pool.query<{ facts: Record<string, string> | null }>(`select data->'pitchFacts' as facts from workspaces where id = $1`, [workspaceId]);
     const f = rows[0]?.facts ?? {};
-    return Object.entries(f).filter(([, v]) => typeof v === "string" && v.trim()).map(([k, v]) => `${k}: ${v.trim()}`).join("\n");
+    return Object.entries(f).filter(([k, v]) => typeof v === "string" && v.trim() && !(STORY_KEYS as readonly string[]).includes(k)).map(([k, v]) => `${k}: ${v.trim()}`).join("\n");
   } catch {
     return "";
   }

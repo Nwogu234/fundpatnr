@@ -27,6 +27,7 @@ export const ADMIN_LIMITS = {
   liveScoutsPerHour: 50,
   moreLikePerDay: 10,
   searchesPerDay: 300,
+  researchPerMonth: 40,
 } as const;
 
 const deny = (error: string, status: number): WorkspaceAccess => ({ mode: "denied", res: NextResponse.json({ error }, { status }) });

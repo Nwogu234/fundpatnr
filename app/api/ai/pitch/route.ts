@@ -3,6 +3,7 @@ import { aiGate, logAi } from "@/lib/ai-gate";
 import { requireWorkspace } from "@/lib/auth";
 import { cleanDesign, DESIGN_ROUNDS } from "@/lib/deck-design";
 import { aiGrant, aiPack, aiRedesign, aiRewrite, aiRewriteSlide, FACT_LABELS } from "@/lib/pitch-ai";
+import { researchBlock } from "@/lib/funding/deep";
 import type { Briefing, GrantBrief, Intake, PitchFacts, Slide } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -59,6 +60,7 @@ export async function POST(req: NextRequest) {
     design?: unknown;
     slides?: unknown;
     feedback?: unknown;
+    researchKey?: unknown;
     section?: Slide;
     instruction?: unknown;
   } | null;
@@ -73,9 +75,10 @@ export async function POST(req: NextRequest) {
 
   const facts = readFacts(body.facts);
   const intake = body.intake;
+  const research = body.kind === "deck" || body.kind === "redesign" ? await researchBlock(access.db, access.workspaceId, str(body.researchKey, 120)) : "";
 
   if (body.kind === "deck") {
-    const out = await aiPack(intake, body.briefing ?? null, facts);
+    const out = await aiPack(intake, body.briefing ?? null, facts, research);
     await logAi(access, "pitch_deck", !!out);
     if (!out) return NextResponse.json({ ai: false, error: "Claude couldn't write the deck this time. Try again in a minute." }, { status: 502 });
     return NextResponse.json({ ai: true, slides: out.slides, design: out.design, summary: out.summary, gaps: out.gaps, roundsLeft: DESIGN_ROUNDS[access.plan] - 1 });
@@ -100,7 +103,7 @@ export async function POST(req: NextRequest) {
         { status: 429 },
       );
     }
-    const out = await aiRedesign(intake, facts, cleanDesign(body.design), slides, feedback);
+    const out = await aiRedesign(intake, facts, cleanDesign(body.design), slides, feedback, research);
     await logAi(access, "pitch_redesign", !!out);
     if (!out) return NextResponse.json({ ai: false, error: "Claude couldn't redesign the deck this time. Your current version is untouched." }, { status: 502 });
     return NextResponse.json({ ai: true, slides: out.slides, design: out.design, note: out.note, roundsLeft: limit - used - 1 });

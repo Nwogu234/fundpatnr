@@ -10,6 +10,7 @@ import { downloadPptx, SlideView, SummaryPage } from "@/components/pitch-docs";
 import { FREE_EXPORT_LIMIT, useWorkspace } from "@/lib/store";
 import { buildGrantAnswers, buildPitchSlides, buildSummary, TEMPLATES, unfilled } from "@/lib/templates";
 import { cleanDesign, DEFAULT_DESIGN, DESIGN_ROUNDS, FONT_IDS, FONTS, LAYOUT_IDS, LAYOUTS, slideStyle, THEME_IDS, THEMES, withBrand } from "@/lib/deck-design";
+import { EMPTY_FACTS, STORY_FIELDS } from "@/lib/research";
 import type { DeckDesign, DeckVersion, GrantBrief, InvestorSummary, PitchFacts, Slide, SlideLayout, SlideTone } from "@/lib/types";
 
 type Tab = "story" | "summary" | "deck" | "grant" | "vault";
@@ -36,7 +37,6 @@ const DOC_INFO: Record<Exclude<Tab, "story">, { what: string; when: string }> = 
   },
 };
 
-const EMPTY_FACTS: PitchFacts = { problem: "", solution: "", traction: "", team: "", market: "", model: "", competition: "", whyNow: "", milestone: "", notes: "" };
 const EMPTY_BRIEF: GrantBrief = { programme: "", about: "", questions: "" };
 
 /** The questions Claude needs answered to write a specific pitch, in the order an investor reads one. */
@@ -117,7 +117,7 @@ export default function PitchPage() {
     );
 
   const ai = config.ai;
-  const facts = ws.pitchFacts ?? EMPTY_FACTS;
+  const facts = { ...EMPTY_FACTS, ...ws.pitchFacts };
   const brief = ws.grantBrief ?? EMPTY_BRIEF;
   // Until Claude has written a deck, a founder starts on their story.
   const activeTab: Tab = tab ?? (ai && !ws.slides?.some((x) => x.by === "ai") ? "story" : "summary");

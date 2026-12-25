@@ -481,7 +481,7 @@ create table if not exists funding_alerts (
   created_at      timestamptz not null default now(),
   unique (workspace_id, programme_id)
 );
--- The social media radar: funding posts Muse found on Facebook, Instagram and Threads, sent by email or pasted in by an admin.
+-- The social media radar: funding posts Muse found on Facebook, Instagram and Threads, sent by email.
 -- Each is only a lead until the funder's own page confirms it. No names of people who posted are kept.
 create table if not exists social_leads (
   id              bigserial primary key,
@@ -492,10 +492,9 @@ create table if not exists social_leads (
   post_url        text,
   posted_on       date,
   cares_about     text,
-  status          text not null default 'waiting' check (status in ('waiting', 'added', 'known', 'check', 'nothing', 'binned')),
+  status          text not null default 'waiting' check (status in ('waiting', 'added', 'known', 'nothing')),
   reason          text,
   found           text[] not null default '{}',
-  approved        boolean not null default false,
   created_at      timestamptz not null default now(),
   checked_at      timestamptz
 );

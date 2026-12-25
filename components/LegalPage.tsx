@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Logo } from "@/components/Logo";
 
 export const CONTACT_EMAIL = "services@fundpatnr.com";
-export const LEGAL_UPDATED = "4 December 2026";
+export const LEGAL_UPDATED = "25 December 2026";
 
 /** Plain, readable layout for the privacy policy and terms. */
 export function LegalPage({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {

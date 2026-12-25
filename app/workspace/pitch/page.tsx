@@ -82,6 +82,12 @@ export default function PitchPage() {
   const [feedback, setFeedback] = useState("");
   const [rewriting, setRewriting] = useState<string | null>(null);
 
+  // Documents links straight to one tab: /workspace/pitch?tab=deck
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab");
+    if (t === "story" || t === "summary" || t === "deck" || t === "grant" || t === "vault") setTab(t);
+  }, []);
+
   // Build editable packs from the intake on first visit.
   useEffect(() => {
     if (!ready || !ws.briefing) return;

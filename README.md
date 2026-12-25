@@ -15,6 +15,7 @@ Built with Next.js (App Router), TypeScript, Tailwind CSS, Postgres (Neon) and A
 | 1 | Ground Your Feet intake | `/workspace` | 4 plain questions → briefing on the best funding route (SEIS angels, grants, micro-VC or revenue-first), why it fits, and a "What you have vs. What you're missing" checklist. |
 | 2 | Live Investor & Grant Scout | `/workspace/scout` | Ranked angels, micro-VCs and grants with match %, cheque/grant size, thesis and timing fit, contact channel and **+ Add to Campaign**. **Scout Fresh Targets** calls `SCOUT_WEBHOOK_URL`, with instant fallback results. |
 | 3 | Template Vault & Pitch Pack | `/workspace/pitch` | Cold emails, LinkedIn openers, 1-page memo, follow-ups, grant summary; editable 10-slide pitch pack and tailored grant answers; one-click copy and print/PDF export. |
+| 3b | Documents | `/workspace/documents` | One private folder: the summary, deck and grant answers plus uploads (stored in Postgres, 4 MB each) or links. Each has its own share link at `/s/<token>`, off until the founder switches it on. Needs accounts. |
 | 4 | Outreach & Auto-Apply Queue | `/workspace/outreach` | Editable drafts, readiness checks, **Review Before Send** / **Auto-Pilot**, **Launch Campaign** → `OUTREACH_WEBHOOK_URL`, status `Draft → Queued → Sent / Applied → Reply / Meeting`. |
 | 5 | Design & monetisation gate | everywhere | Ink `#0F172A` / off-white `#F8FAFC` / emerald `#10B981` UI. Free: briefing + top 3 matches + 3 exports. Pro (via `STRIPE_CHECKOUT_URL`): full list, unlimited exports, automated dispatch. |
 

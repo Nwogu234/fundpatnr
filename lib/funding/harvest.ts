@@ -123,6 +123,20 @@ async function linkKnownPage(q: Queryable, sourceId: number, url: string, ctx: H
 }
 
 /**
+ * A page read again can name a grant slightly differently, which saves it as a new one. The copy
+ * from the earlier read is then out of date, so founders stop seeing it. One a founder asked to
+ * be alerted about is left alone.
+ */
+export async function hideReplaced(q: Queryable, url: string, current: string[]): Promise<number> {
+  const r = await q.query(
+    `update programmes p set status = 'unknown', updated_at = now()
+      where p.url = $1 and p.status in ('open', 'upcoming') and p.id <> all($2::uuid[])
+        and not exists (select 1 from funding_alerts a where a.programme_id = p.id)`,
+    [url, current]);
+  return r.rowCount ?? 0;
+}
+
+/**
  * Reads a page and saves what's on it. A page read in the last few days is not
  * read again; its records are linked to the founder instead.
  */
@@ -155,10 +169,12 @@ export async function harvestPage(q: Queryable, url: string, ctx?: HarvestContex
   let offers = 0;
   let unsaved: string | null = null;
   let linked = 0;
+  const programmes: string[] = [];
   for (const o of found.offers.slice(0, 10)) {
     try {
       const id = await saveOffer(q, o, url, sourceId, EXTRACT_MODEL);
       offers++;
+      if (o.kind === "programme") programmes.push(id);
       if (ctx) { await linkHit(q, ctx.workspaceId, o.kind === "programme" ? "programme" : "funder", id, ctx.lane, url); linked++; }
     } catch (e) {
       unsaved = (e as Error).message;
@@ -167,6 +183,7 @@ export async function harvestPage(q: Queryable, url: string, ctx?: HarvestContex
   }
   // Every offer failing to save is a fault on our side, not an empty page.
   if (unsaved && !offers) throw new Error(`nothing on the page could be saved: ${unsaved}`);
+  if (!unsaved && programmes.length && found.offers.length <= 10) await hideReplaced(q, url, programmes);
   const investors = await saveDeals(q, found.deals, sourceId);
   if (ctx) for (const inv of investors) { await linkHit(q, ctx.workspaceId, "funder", inv.id, inv.reason, url); linked++; }
   await upsertSource(q, { url, kind: "web", provider: page.via, httpStatus: 200, contentHash: hash });

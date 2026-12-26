@@ -58,7 +58,8 @@ function toRecord(h: Hit): ProgrammeRecord | null {
     equityTaken: false,
     opensAt: isoDate(first(m, "startDate")),
     deadline: isoDate(first(m, "deadlineDate")),
-    status: statusFromDates(isoDate(first(m, "startDate")), isoDate(first(m, "deadlineDate"))),
+    // A withdrawn call stays on the portal, renamed "... - CANCELLED". Saved as unknown, which hides it.
+    status: /\bcancelled\b/i.test(title) ? "unknown" : statusFromDates(isoDate(first(m, "startDate")), isoDate(first(m, "deadlineDate"))),
   };
 }
 

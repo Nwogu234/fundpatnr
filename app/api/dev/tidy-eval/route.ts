@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { asTest } from "@/lib/claude-usage";
 import { aiTidy, TIDY_MODEL } from "@/lib/tidy-ai";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +34,7 @@ export async function GET(req: NextRequest) {
   const results = await Promise.all(
     CASES.map(async (c) => {
       const began = Date.now();
-      const got = await aiTidy({ text: c.text, question: c.q, names }, model);
+      const got = await asTest(() => aiTidy({ text: c.text, question: c.q, names }, model));
       const t = got?.text ?? "";
       const pass = !!got && (c.same ? t === c.text : (c.has ?? []).every((r) => r.test(t)) && !(c.not ?? []).some((r) => r.test(t)));
       return { pass, before: c.text, after: got, ms: Date.now() - began };

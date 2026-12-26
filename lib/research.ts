@@ -12,7 +12,7 @@ import type { PitchFacts, Target } from "./types";
  */
 
 /** Funders a founder can have researched in the last 30 days. Change the numbers here and nowhere else. */
-export const RESEARCH_LIMITS = { free: 0, pro: 10 } as const;
+export const RESEARCH_LIMITS = { free: 0, pro: 5 } as const;
 /** How many times one funder's plan can be reworked as the founder's story grows. */
 export const MAX_REWORKS = 5;
 /** Facts about a funder are read again after this long. */

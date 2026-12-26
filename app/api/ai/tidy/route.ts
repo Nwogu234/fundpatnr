@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { aiAvailable, logAi } from "@/lib/ai-gate";
+import { aiAvailable, logAi, overSpend } from "@/lib/ai-gate";
 import { requireWorkspace } from "@/lib/auth";
 import { ACCOUNT_BUSINESSES } from "@/lib/businesses";
 import { TIDY_LIMITS, worthTidying } from "@/lib/tidy";
@@ -33,6 +33,8 @@ export async function POST(req: NextRequest) {
   );
   const limit = TIDY_LIMITS[access.admin ? "admin" : access.plan];
   if ((rows[0]?.n ?? 0) >= limit) return NextResponse.json({ limit }, { status: 429 });
+  const over = await overSpend(access);
+  if (over) return over;
 
   const max = Number(body?.maxLength);
   const tidied = await aiTidy({

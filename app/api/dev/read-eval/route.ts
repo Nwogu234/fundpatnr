@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { asTest } from "@/lib/claude-usage";
 import { db } from "@/lib/server";
 import { extractPage } from "@/lib/funding/extract";
 import { FUNDING_LISTS, linksOn } from "@/lib/funding/lists";
@@ -39,7 +40,7 @@ export async function GET(req: NextRequest) {
     if (req.nextUrl.searchParams.get("trust") === "only") return NextResponse.json({ trusted, wikidata, years, ms: Date.now() - started });
     const page = await readPage(pool, u);
     if (!page) return NextResponse.json({ error: "page couldn't be fetched" }, { status: 502 });
-    const found = await extractPage(u, page.text);
+    const found = await asTest(() => extractPage(u, page.text));
     return NextResponse.json({ trusted, via: page.via, chars: page.text.length, ms: Date.now() - started, ...found });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message, ms: Date.now() - started }, { status: 500 });

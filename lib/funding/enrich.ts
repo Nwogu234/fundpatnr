@@ -12,7 +12,7 @@ import { runClaude } from "../claude-usage";
 import type { Queryable } from "./db";
 import { recordFact, takeProviderCall, toUsdGbp, upsertSource } from "./db";
 import { EXTRACT_MODEL } from "./extract";
-import { BACKGROUND_EXTRACT_CAP } from "./harvest";
+import { backgroundCap, READS_USED_UP } from "./harvest";
 import { cachedSearch, pickPages } from "./live-scout";
 import { readPage } from "./reader";
 
@@ -88,7 +88,7 @@ export async function enrichFunder(q: Queryable, funderId: string): Promise<stri
   for (const url of urls.slice(0, 2)) {
     const page = await readPage(q, url).catch(() => null);
     if (!page || page.text.length < 300) continue;
-    if (!(await takeProviderCall(q, "claude_extract", BACKGROUND_EXTRACT_CAP))) return "daily Claude cap reached";
+    if (!(await takeProviderCall(q, "claude_extract", await backgroundCap(q)))) return READS_USED_UP;
     const p = await readProfile(f.name, url, page.text);
     if (!p?.is_this_funder) continue;
     const sourceId = await upsertSource(q, { url, kind: "web", provider: page.via, httpStatus: 200 });

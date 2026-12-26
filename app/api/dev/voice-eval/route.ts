@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { asTest } from "@/lib/claude-usage";
 import type { Intake } from "@/lib/types";
 import type { VoiceField } from "@/lib/voice";
 import { aiVoice } from "@/lib/voice-ai";
@@ -43,7 +44,7 @@ export async function GET(req: NextRequest) {
   const results = await Promise.all(
     CASES.map(async (c) => {
       const began = Date.now();
-      const reply = await aiVoice({ said: c.said, intake, fields, shares, snapshot });
+      const reply = await asTest(() => aiVoice({ said: c.said, intake, fields, shares, snapshot }));
       const text = JSON.stringify(reply);
       const pass = reply?.kind === c.kind && (c.has ?? []).every((x) => text.includes(x)) && !(c.not ?? []).some((x) => text.includes(x));
       return { pass, said: c.said, expected: c.kind, ms: Date.now() - began, reply };

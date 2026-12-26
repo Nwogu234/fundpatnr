@@ -1,12 +1,14 @@
 /**
  * Every Claude call goes through runClaude, which does two things for the admin area:
  *   1. refuses the call when the admin has stopped all spending;
- *   2. records the tokens Claude reports and what they cost, by day and kind of work.
+ *   2. records the tokens Claude reports and what they cost, by day and kind of work, and
+ *      against the founder's account when the work is for one (their monthly limit is in ai-gate.ts).
  * The cost is worked out from published prices, so it is close to the bill but not the bill itself.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { Pool } from "pg";
 
-export type ClaudeWork = "reading" | "matching" | "research" | "writing" | "talk" | "tidy" | "replies";
+export type ClaudeWork = "reading" | "matching" | "research" | "writing" | "talk" | "tidy" | "replies" | "tests";
 export type Spending = "on" | "background_off" | "all_off";
 
 /** Dollars per million tokens, from Anthropic's price list (checked December 2026). `long` applies to prompts over 100,000 tokens. */
@@ -62,6 +64,31 @@ export async function setSpending(value: Spending): Promise<void> {
   known = { value, at: Date.now() };
 }
 
+/** Who the Claude calls in the current request are for. Empty for overnight work. */
+type Payer = { accountId?: string; test?: true };
+const payer = new AsyncLocalStorage<Payer>();
+
+/**
+ * Opens a record of who this request's Claude calls are for, to be filled in once we know.
+ * Call it before the first await: that is what makes it reach the rest of the request.
+ */
+export function openPayer(): Payer {
+  const p: Payer = {};
+  payer.enterWith(p);
+  return p;
+}
+
+/** Our own test runs: they count as "tests" on the costs page, not as founders' work. */
+export const asTest = <T,>(run: () => Promise<T>): Promise<T> => payer.run({ test: true }, run);
+
+/** What Claude has cost one founder's account in the last 30 days, in pounds. */
+export async function founderSpendGbp(q: Pick<Pool, "query">, accountId: string): Promise<number> {
+  const { rows } = await q.query<{ gbp: string }>(
+    `select coalesce(sum(cost_usd), 0) * coalesce((select per_usd from fx_rates where currency = 'GBP'), 0.76) as gbp
+       from founder_claude_usage where account_id = $1 and day > current_date - 30`, [accountId]);
+  return Number(rows[0]?.gbp ?? 0);
+}
+
 type Answer = { model: string; usage: { input_tokens: number; output_tokens: number; cache_creation_input_tokens?: number | null; cache_read_input_tokens?: number | null } };
 
 export async function runClaude<T extends Answer>(work: ClaudeWork, model: string, call: () => Promise<T>): Promise<T> {
@@ -73,12 +100,21 @@ export async function runClaude<T extends Answer>(work: ClaudeWork, model: strin
     // FundPatnr doesn't use prompt caching; if that changes, cached tokens count at the full price here.
     const input = u.input_tokens + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
     const served = PRICES[res.model] ? res.model : model;
+    const usd = costUsd(served, input, u.output_tokens);
+    const who = payer.getStore();
     await q.query(
       `insert into claude_usage (feature, model, calls, input_tokens, output_tokens, cost_usd) values ($1, $2, 1, $3, $4, $5)
        on conflict (day, feature, model) do update set calls = claude_usage.calls + 1, input_tokens = claude_usage.input_tokens + excluded.input_tokens,
          output_tokens = claude_usage.output_tokens + excluded.output_tokens, cost_usd = claude_usage.cost_usd + excluded.cost_usd`,
-      [work, served, input, u.output_tokens, costUsd(served, input, u.output_tokens)],
+      [who?.test ? "tests" : work, served, input, u.output_tokens, usd],
     ).catch((e) => console.error("recording Claude's cost failed", (e as Error).message));
+    if (who?.accountId) {
+      await q.query(
+        `insert into founder_claude_usage (account_id, calls, cost_usd) values ($1, 1, $2)
+         on conflict (account_id, day) do update set calls = founder_claude_usage.calls + 1, cost_usd = founder_claude_usage.cost_usd + excluded.cost_usd`,
+        [who.accountId, usd],
+      ).catch((e) => console.error("recording a founder's cost failed", (e as Error).message));
+    }
   }
   return res;
 }

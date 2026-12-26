@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { detectSectors } from "@/lib/briefing";
 import { rankTargets, scoreTarget } from "@/lib/matching";
 import { aiMatchReasons } from "@/lib/ai";
-import { aiGate, logAi } from "@/lib/ai-gate";
+import { aiGate, countJudged, fundersLeft, logAi } from "@/lib/ai-gate";
 import { ADMIN_LIMITS, requireWorkspace, searchCap, type WorkspaceAccess } from "@/lib/auth";
 import { ACCOUNT_BUSINESSES } from "@/lib/businesses";
 import { forPlan } from "@/lib/plan-view";
@@ -232,12 +232,17 @@ export async function POST(req: NextRequest) {
     // Claude ranks the shortlist against the founder's whole profile. Saved judgements are reused,
     // so each round only pays for funders it hasn't seen.
     try {
-      const allowAi = !(await aiGate(access));
+      const gate = await aiGate(access);
+      const allowAi = !gate;
+      // Out of Claude for now: say so, because the order below is then only a rough one.
+      if (gate?.status === 429 && !quick && !note) note = ((await gate.json()) as { error?: string }).error ?? null;
       const outcome = await judgeAndRank(pool, {
         workspaceId, profileKey: profileKey(intake), intake, niche: scout?.niche ?? null, story, allowAi,
         timeoutMs: quick ? 25_000 : Math.min(45_000, 112_000 - (Date.now() - started)), screen: !quick,
+        maxNew: await fundersLeft(access),
       }, results);
-      if (outcome.judgedNow) await logAi(access, "matches", true);
+      if (outcome.judgedNow) { await logAi(access, "matches", true); await countJudged(access, outcome.judgedNow); }
+      if (outcome.heldBack && !quick && !note) note = "I've checked as many funders in detail as your plan includes for now. The ones I haven't checked are at the bottom of your list. I can check more as your earlier checks pass 30 days.";
       // Values already compared move the order here; new ones are compared by /api/scout/values.
       results = applyValues(outcome.results, await loadValueChecks(pool, workspaceId, cleanValues(body.values)));
       if (scout) { scout.judged = outcome.judged; scout.ruledOut = outcome.ruledOut; scout.strong = outcome.strong; }

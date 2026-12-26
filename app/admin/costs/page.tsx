@@ -8,7 +8,7 @@ import type { Costs } from "@/lib/admin";
 import type { ClaudeWork, Spending } from "@/lib/claude-usage";
 
 const WORK: Record<ClaudeWork, string> = {
-  reading: "Reading funding pages", matching: "Matching founders to funding", research: "Researching one funder in depth", writing: "Writing plans, decks and answers", talk: "Answering spoken requests", tidy: "Correcting founders' grammar and wording", replies: "Sorting replies",
+  reading: "Reading funding pages", matching: "Matching founders to funding", research: "Researching one funder in depth", writing: "Writing plans, decks and answers", talk: "Answering spoken requests", tidy: "Correcting founders' grammar and wording", replies: "Sorting replies", tests: "Our own test runs",
 };
 const SEARCH: Record<string, string> = { exa: "Exa", tavily: "Tavily", serper: "Serper", serpapi: "SerpApi" };
 

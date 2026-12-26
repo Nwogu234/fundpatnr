@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
   if (access.mode === "denied") return access.res;
   if (access.mode !== "auth") return NextResponse.json({ error: "Research needs an account, so I can save what I find for you." }, { status: 403 });
   if (access.plan !== "pro") return NextResponse.json({ upgrade: true, error: "Researching a funder in depth is part of Pro." }, { status: 402 });
-  const blocked = await aiGate(access);
+  const blocked = await aiGate(access, { finishing: body.action === "step" });
   if (blocked) return blocked;
   const { db: q, workspaceId: ws } = access;
 

@@ -28,12 +28,17 @@ type SearchResponse = { data: Opportunity[]; pagination_info?: { total_pages?: n
 /** Applicant types a founder or their company can use. A notice that lists only others (states, universities, nonprofits) isn't for them. */
 const FOUNDER_CAN_APPLY = /small_business|for_profit|individual|unrestricted|other/;
 
-function toRecord(o: Opportunity): ProgrammeRecord {
+/** Agencies leave old forecasts up for years. One posted over a year ago with no closing date isn't coming. */
+const STALE_FORECAST_DAYS = 365;
+
+export function toRecord(o: Opportunity): ProgrammeRecord {
   // The docs show summary as text; older responses nest fields inside it. Accept both.
   const s = typeof o.summary === "object" && o.summary ? o.summary : {};
   const text = typeof o.summary === "string" ? o.summary : s.summary_description;
   const applicants = o.applicant_types ?? s.applicant_types ?? [];
   const status = o.opportunity_status === "forecasted" ? "upcoming" : o.opportunity_status === "posted" ? "open" : o.opportunity_status === "closed" ? "closed" : "unknown";
+  const posted = isoDate(o.post_date ?? s.post_date);
+  const staleForecast = status === "upcoming" && !(o.close_date ?? s.close_date) && !!posted && Date.now() - Date.parse(posted) > STALE_FORECAST_DAYS * 86_400_000;
   const closedToFounders = applicants.length > 0 && !applicants.some((a) => FOUNDER_CAN_APPLY.test(a));
   return {
     kind: "programme",
@@ -51,9 +56,9 @@ function toRecord(o: Opportunity): ProgrammeRecord {
     amountMin: num(o.award_floor ?? s.award_floor),
     amountMax: num(o.award_ceiling ?? s.award_ceiling),
     equityTaken: false,
-    opensAt: isoDate(o.post_date ?? s.post_date),
+    opensAt: posted,
     deadline: isoDate(o.close_date ?? s.close_date),
-    status: closedToFounders ? "unknown" : status, // kept, but not shown to founders
+    status: closedToFounders || staleForecast ? "unknown" : status, // kept, but not shown to founders
   };
 }
 

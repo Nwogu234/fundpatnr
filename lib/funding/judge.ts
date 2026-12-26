@@ -232,16 +232,17 @@ function apply(t: Target, j: Judgement | undefined, hasCompany: boolean): Target
   };
 }
 
-export type JudgeOutcome = { results: Target[]; judged: number; judgedNow: number; ruledOut: number; strong: number };
+export type JudgeOutcome = { results: Target[]; judged: number; judgedNow: number; ruledOut: number; strong: number; heldBack: boolean };
 
 /**
  * Ranks rule-scored candidates with Claude. `ranked` must already be sorted by the rule score.
  * When Claude can't run (`allowAi` false, or it fails), saved judgements still apply and the
- * rest keep a capped rule score. `screen: false` skips the quick screening step, for short lists.
+ * rest keep a capped rule score. `maxNew` is how many more funders this account may have judged
+ * this month; `heldBack` says that it stopped some. `screen: false` skips the quick screening step, for short lists.
  */
 export async function judgeAndRank(
   q: Queryable,
-  opts: { workspaceId: string; profileKey: string; intake: Intake; niche: string | null; story: string; allowAi: boolean; timeoutMs: number; dryRun?: boolean; screen?: boolean },
+  opts: { workspaceId: string; profileKey: string; intake: Intake; niche: string | null; story: string; allowAi: boolean; timeoutMs: number; dryRun?: boolean; screen?: boolean; maxNew?: number },
   ranked: Target[],
 ): Promise<JudgeOutcome> {
   // A dry run (the match test set) neither reads nor saves judgements.
@@ -268,10 +269,11 @@ export async function judgeAndRank(
   //    stands in when screening isn't available). Low screen scores aren't worth judging.
   const order = new Map(ranked.map((t, i) => [t.id, i]));
   const turn = (t: Target) => (screens.get(t.id) ?? 5) + (isLiked(t, opts.intake.prefs) ? LIKED_FIRST : 0);
-  const todo = ranked
+  const wanted = ranked
     .filter((t) => !saved.has(t.id) && (screens.get(t.id) ?? 5) > SCREEN_CUT)
     .sort((a, b) => turn(b) - turn(a) || order.get(a.id)! - order.get(b.id)!)
     .slice(0, SHORTLIST);
+  const todo = wanted.slice(0, opts.maxNew ?? SHORTLIST);
   const judgeMs = deadline - Date.now();
   if (opts.allowAi && todo.length && judgeMs > 8000) {
     const batches: Target[][] = [];
@@ -307,5 +309,5 @@ export async function judgeAndRank(
     seen.add(key);
     return true;
   });
-  return { results: unique, judged: unique.filter((t) => t.judged).length, judgedNow, ruledOut, strong: unique.filter((t) => t.judged && (t.match ?? 0) >= 65).length };
+  return { results: unique, judged: unique.filter((t) => t.judged).length, judgedNow, ruledOut, strong: unique.filter((t) => t.judged && (t.match ?? 0) >= 65).length, heldBack: todo.length < wanted.length };
 }

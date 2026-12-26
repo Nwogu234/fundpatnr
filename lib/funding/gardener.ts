@@ -16,7 +16,7 @@ import { claimJobs, enqueue, failJob, finishJob, postponeJob, releaseJob } from 
 import { backfillAmounts, refreshFx } from "./fx";
 import { enrichFunder } from "./enrich";
 import { ExtractionError } from "./extract";
-import { harvestPage } from "./harvest";
+import { backgroundCap, EXTRACT_DAILY_CAP, harvestPage, isToppingUp, READS_USED_UP, readsUsedUp, startToppingUp } from "./harvest";
 import { FUNDING_LISTS, readList } from "./lists";
 import { cachedSearch, pickPages } from "./live-scout";
 import { takeLeftoverHunts } from "./more-like";
@@ -72,6 +72,23 @@ const NICHE_ASKS = [
   { q: (t: string) => `angel investors and venture funds investing in ${t} startups`, objective: (t: string) => `Find angels' and funds' own pages showing they invest in ${t}; pull cheque size, stage, countries and how to pitch.` },
   { q: (t: string) => `${PREFER_OFFICIAL} grants and competitions for ${t} businesses`, objective: (t: string) => `Find official grant, prize and challenge pages open to ${t} businesses, new or small; pull amount, eligibility, deadline and link.` },
 ];
+
+/**
+ * Once the big first read is done the database only needs topping up, and with money that lasts:
+ * funding that is always open or comes back every year. Rounds that close soon are left to a
+ * founder's own search, which looks for them when somebody needs them. 6 searches a day.
+ */
+export function topUpJobs(day: number): { key: string; query: string; objective: string }[] {
+  const lasting = (o: string) => `${o} Prefer funding that is always open or runs every year; skip one-off calls that close soon.`;
+  const all = PLACES.flatMap((p) => [
+    ...ASKS.filter((a) => a.official).map((a) => ({ q: `${a.q} ${p}`, objective: lasting(a.objective) })),
+    ...INDUSTRIES.map((n) => ({ q: `grants and funding for ${n} in ${p}`, objective: lasting(`Find official pages of grants, prizes and other funding that ${n} can apply to; pull amount, who can apply, how often it runs, deadline and how to apply.`) })),
+  ]);
+  // A step that shares no factor with the list length visits every search before repeating one, and mixes kinds and places.
+  return Array.from({ length: 6 }, (_, i) => all[((day * 6 + i) * 101) % all.length]).map(({ q, objective }) => ({
+    key: `discover:${day}:${q}`, query: `${PREFER_OFFICIAL} ${q} every year or always open`, objective,
+  }));
+}
 
 export function discoveryJobs(day: number): { key: string; query: string; objective: string }[] {
   // Place by place, so every day has a mix of asks instead of days of one kind. 24 searches a day:
@@ -135,6 +152,7 @@ async function runJob(q: Queryable, job: Job, log: (m: string) => void): Promise
   }
   if (job.kind === "read_page" || job.kind === "recheck") {
     const ctx = p.workspaceId ? { workspaceId: p.workspaceId, lane: p.lane ?? "Found in your search" } : undefined;
+    if (await readsUsedUp(q, ctx ? EXTRACT_DAILY_CAP : await backgroundCap(q))) throw new OutOfAllowance(READS_USED_UP);
     const r = await harvestPage(q, p.url, ctx, job.kind === "recheck" ? 0 : 5);
     if (ctx) await q.query(`update founder_scouts set pages = pages + $2, found = found + $3, updated_at = now() where workspace_id = $1`, [ctx.workspaceId, r.read ? 1 : 0, r.linked]);
     log(`${r.read ? "read" : "skip"} ${p.url}: ${r.offers} offers, ${r.deals} investors from deals`);
@@ -219,9 +237,19 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
   // until the pages already found have been read. Otherwise new finds sit behind hundreds of old ones.
   const waiting = await q.query<{ n: string }>(`select count(*) as n from work_queue where kind = 'read_page' and done_at is null and attempts < max_attempts and priority <= 50`);
   const day = Math.floor(Date.now() / 86_400_000);
-  for (const l of FUNDING_LISTS) await enqueue(q, "read_list", { name: l.name }, { dedupeKey: `list:${day}:${l.name}`, priority: 10, once: true });
+  let toppingUp = await isToppingUp(q);
+  if (!toppingUp) {
+    const unread = await q.query<{ n: string }>(`select count(*) as n from work_queue where kind = 'read_page' and done_at is null and attempts < max_attempts`);
+    if (Number(unread.rows[0]?.n ?? 0) < MAX_WAITING_PAGES) {
+      await startToppingUp(q);
+      toppingUp = true;
+      log("the big first read is done: from now on I only top up");
+    }
+  }
+  // The lists are mostly dated rounds, so once a week is enough. Daily, they refilled the pile as fast as it was read.
+  if (day % 7 === 0) for (const l of FUNDING_LISTS) await enqueue(q, "read_list", { name: l.name }, { dedupeKey: `list:${day}:${l.name}`, priority: 10, once: true });
   if (Number(waiting.rows[0]?.n ?? 0) < MAX_WAITING_PAGES) {
-    for (const d of discoveryJobs(day)) await enqueue(q, "discover", { query: d.query, objective: d.objective }, { dedupeKey: d.key, priority: 20, once: true });
+    for (const d of toppingUp ? topUpJobs(day) : discoveryJobs(day)) await enqueue(q, "discover", { query: d.query, objective: d.objective }, { dedupeKey: d.key, priority: 20, once: true });
   } else log(`discovery paused: ${waiting.rows[0].n} pages still waiting to be read`);
 
   // Every niche founders have searched in gets its own searches, once ever (up to 12 new a day).
@@ -265,7 +293,7 @@ export async function garden(q: Queryable, opts: { worker: string; minutes: numb
         if (job.kind === "read_page" || job.kind === "recheck") blockedInARow = 0;
       } catch (e) {
         const reason = (e as Error).message;
-        if (e instanceof OutOfAllowance) { await postponeJob(q, job.id, reason); continue; }
+        if (e instanceof OutOfAllowance || reason === READS_USED_UP) { await postponeJob(q, job.id, reason); continue; }
         if (e instanceof ExtractionError && e.blocked) {
           // Claude refused the request itself, so the next page will fail too: keep the job and stop.
           await releaseJob(q, job.id, reason);

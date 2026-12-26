@@ -1,5 +1,6 @@
 import { NextResponse, after, type NextRequest } from "next/server";
 import { aiBriefing } from "@/lib/ai";
+import { asTest } from "@/lib/claude-usage";
 import { LANGUAGES } from "@/lib/native";
 import { aiReadProfile } from "@/lib/profile/discover";
 import { db, ensureSchema } from "@/lib/server";
@@ -34,14 +35,14 @@ export async function GET(req: NextRequest) {
     const { rows } = await pool.query<{ id: string }>(`insert into match_eval_runs (profile, commit_sha) values ($1, $2) returning id`, [`language-${plan}`, process.env.VERCEL_GIT_COMMIT_SHA ?? null]);
     after(async () => {
       const began = Date.now();
-      const reply = await aiBriefing({ ...intake, speak: plan });
+      const reply = await asTest(() => aiBriefing({ ...intake, speak: plan }));
       await pool.query(`update match_eval_runs set result = $2::jsonb where id = $1`, [rows[0].id, JSON.stringify({ ms: Date.now() - began, briefing: reply?.briefing ?? null })]);
     });
     return NextResponse.json({ run: rows[0].id }, { status: 202 });
   }
   const results = await Promise.all(
     SAID.map(async (c) => {
-      const profile = await aiReadProfile({ site: null, about: "", said: c.said, companyName: "", officers: [] });
+      const profile = await asTest(() => aiReadProfile({ site: null, about: "", said: c.said, companyName: "", officers: [] }));
       const text = JSON.stringify(profile);
       return { pass: !!profile && c.has.every((x) => text.includes(x)), said: c.said, profile };
     }),

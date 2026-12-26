@@ -1,5 +1,5 @@
 /**
- * Lists that publish grants and calls founders can apply to, read once a day. A web search finds
+ * Lists that publish grants and calls founders can apply to, read once a week. A web search finds
  * whatever ranks well; these pages list what is open now, so they are where the specific,
  * less-known grants come from. Each list page is fetched, links that match the list's pattern are
  * queued to be read, and a page already queued once is left to the normal rechecks.
@@ -29,7 +29,7 @@ export const FUNDING_LISTS: FundingList[] = [
   { name: "Latin America calls", pages: ["https://ecosistemastartup.com/convocatorias/"], link: /https:\/\/ecosistemastartup\.com\/convocatorias\/[a-z0-9-]+\//g, skip: /\/convocatorias\/(page|feed)\// },
 ];
 
-/** New pages queued from one list in a day, so a long list doesn't push everything else back. */
+/** New pages queued from one list each time, so a long list doesn't push everything else back. */
 const NEW_PER_DAY = 40;
 
 /** Every grant address on a list, in page order. A page that can't be fetched is reported and skipped. */

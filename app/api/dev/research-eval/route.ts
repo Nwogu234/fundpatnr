@@ -1,4 +1,5 @@
 import { after, NextResponse, type NextRequest } from "next/server";
+import { asTest } from "@/lib/claude-usage";
 import { db } from "@/lib/server";
 import { RESEARCH_CASES, runResearchEval } from "@/lib/funding/research-eval";
 
@@ -23,7 +24,7 @@ export async function GET(req: NextRequest) {
   const key = `research-eval ${c.id}`;
   if (req.nextUrl.searchParams.get("run")) {
     after(async () => {
-      const result = await runResearchEval(pool, c).catch((e: Error) => ({ case: c.id, pass: false, error: e.message }));
+      const result = await asTest(() => runResearchEval(pool, c)).catch((e: Error) => ({ case: c.id, pass: false, error: e.message }));
       await pool.query(
         `insert into search_cache (query, provider, hits) values ($1, 'eval', $2) on conflict (query) do update set hits = excluded.hits, created_at = now()`,
         [key, JSON.stringify([result])],

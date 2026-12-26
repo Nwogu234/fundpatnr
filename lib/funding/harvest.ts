@@ -16,6 +16,28 @@ import { readPage } from "./reader";
 export const EXTRACT_DAILY_CAP = 400;
 /** Background filling stops here, so founders searching live always have reads left. */
 export const BACKGROUND_EXTRACT_CAP = 300;
+/** The same once the big first read is done: enough to keep what we have fresh, about 10p a day. */
+export const TOP_UP_EXTRACT_CAP = 60;
+
+/** Set once the pages collected in December 2026 have been read, and never unset by the code. */
+const FIRST_READ_DONE = "first_read_done";
+
+/** True once the big first read has finished, so collecting runs at its slower, lasting pace. */
+export async function isToppingUp(q: Queryable): Promise<boolean> {
+  return (await q.query(`select 1 from app_settings where key = $1`, [FIRST_READ_DONE])).rows.length > 0;
+}
+export async function startToppingUp(q: Queryable): Promise<void> {
+  await q.query(`insert into app_settings (key, value) values ($1, 'yes') on conflict (key) do nothing`, [FIRST_READ_DONE]);
+}
+/** Pages the background fill may read today. */
+export const backgroundCap = async (q: Queryable) => ((await isToppingUp(q)) ? TOP_UP_EXTRACT_CAP : BACKGROUND_EXTRACT_CAP);
+
+export const READS_USED_UP = "daily Claude cap reached";
+/** Whether today's page reads are gone, checked before a page is fetched for nothing. */
+export async function readsUsedUp(q: Queryable, cap: number): Promise<boolean> {
+  const { rows } = await q.query<{ calls: number }>(`select calls from provider_usage where provider = 'claude_extract' and day = current_date`);
+  return Number(rows[0]?.calls ?? 0) >= cap;
+}
 
 export type HarvestContext = { workspaceId: string; lane: string };
 export type HarvestResult = { read: boolean; offers: number; deals: number; linked: number };
@@ -104,7 +126,7 @@ async function linkKnownPage(q: Queryable, sourceId: number, url: string, ctx: H
  * Reads a page and saves what's on it. A page read in the last few days is not
  * read again; its records are linked to the founder instead.
  */
-export async function harvestPage(q: Queryable, url: string, ctx?: HarvestContext, rereadDays = 5, reads = { provider: "claude_extract", cap: ctx ? EXTRACT_DAILY_CAP : BACKGROUND_EXTRACT_CAP }): Promise<HarvestResult> {
+export async function harvestPage(q: Queryable, url: string, ctx?: HarvestContext, rereadDays = 5, reads?: { provider: string; cap: number }): Promise<HarvestResult> {
   const known = await q.query<{ id: number; content_hash: string | null; recent: boolean }>(
     // Only a page that was read to the end has a content_hash, so a failed read is tried again.
     `select id, content_hash, content_hash is not null and fetched_at > now() - make_interval(days => $2) as recent from sources where url = $1`,
@@ -126,7 +148,8 @@ export async function harvestPage(q: Queryable, url: string, ctx?: HarvestContex
     const linked = ctx ? await linkKnownPage(q, sourceId, url, ctx) : 0;
     return { read: true, offers: 0, deals: 0, linked };
   }
-  if (!(await takeProviderCall(q, reads.provider, reads.cap))) throw new Error("daily Claude cap reached");
+  const { provider, cap } = reads ?? { provider: "claude_extract", cap: ctx ? EXTRACT_DAILY_CAP : await backgroundCap(q) };
+  if (!(await takeProviderCall(q, provider, cap))) throw new Error(READS_USED_UP);
   const found = await extractPage(url, page.text);
 
   let offers = 0;

@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { openPayer } from "./claude-usage";
 import { BUSINESS_HEADER, BUSINESS_LIMITS } from "./limits";
 import { db, ensureSchema, signInReady, UUID_RE } from "./server";
 import { FOUNDER_DAILY_SEARCHES } from "./funding/live-scout";
@@ -38,6 +39,8 @@ export const ADMIN_LIMITS = {
   searchesPerDay: 300,
   researchPerMonth: 40,
   businesses: 10,
+  claudeGbp: 20,
+  fundersJudged: 1000,
 } as const;
 
 const deny = (error: string, status: number): WorkspaceAccess => ({ mode: "denied", res: NextResponse.json({ error }, { status }) });
@@ -51,6 +54,7 @@ const deny = (error: string, status: number): WorkspaceAccess => ({ mode: "denie
  * another business, unless the caller passes orFirst (loading the page, managing the list).
  */
 export async function requireWorkspace({ orFirst = false }: { orFirst?: boolean } = {}): Promise<WorkspaceAccess> {
+  const payer = openPayer();
   const pool = db();
   if (!pool) return { mode: "demo" };
   if (!signInReady()) return deny("Sign-in isn't configured. Set AUTH_SECRET, AUTH_RESEND_KEY and EMAIL_FROM.", 503);
@@ -76,6 +80,7 @@ export async function requireWorkspace({ orFirst = false }: { orFirst?: boolean 
   const email = session.user.email ?? null;
   const admin = isAdminEmail(email);
   const accountId = rows[0].id;
+  payer.accountId = accountId;
   const plan = admin || rows[0].plan === "pro" ? "pro" : "free";
 
   let workspaceId = accountId;

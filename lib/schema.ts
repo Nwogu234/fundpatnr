@@ -630,6 +630,15 @@ create table if not exists claude_usage (
   cost_usd       numeric not null default 0,
   primary key (day, feature, model)
 );
+-- What Claude costs for each founder's account, a row a day, and how many funders it checked for them. Both count towards monthly limits.
+create table if not exists founder_claude_usage (
+  account_id      uuid not null references workspaces(id) on delete cascade,
+  day             date not null default current_date,
+  calls           int not null default 0,
+  cost_usd        numeric not null default 0,
+  funders_judged  int not null default 0,
+  primary key (account_id, day)
+);
 -- Pages the admin took out. They are never read again, so what was on them doesn't come back.
 create table if not exists blocked_pages (
   url         text primary key,

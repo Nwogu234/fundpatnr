@@ -6,6 +6,7 @@
  * reason it fits them (for example "Backed SkyX's seed round, 2025").
  */
 import { createHash } from "node:crypto";
+import { GOOGLE_REDIRECT } from "./copies";
 import type { Queryable } from "./db";
 import { recordFact, takeProviderCall, toUsdGbp, upsertSource } from "./db";
 import { EXTRACT_MODEL, extractPage, type ExtractedDeal } from "./extract";
@@ -141,6 +142,8 @@ export async function hideReplaced(q: Queryable, url: string, current: string[])
  * read again; its records are linked to the founder instead.
  */
 export async function harvestPage(q: Queryable, url: string, ctx?: HarvestContext, rereadDays = 5, reads?: { provider: string; cap: number }): Promise<HarvestResult> {
+  // A founder couldn't open the link, so there is no point paying to read it.
+  if (GOOGLE_REDIRECT.test(url)) return { read: false, offers: 0, deals: 0, linked: 0 };
   const known = await q.query<{ id: number; content_hash: string | null; recent: boolean }>(
     // Only a page that was read to the end has a content_hash, so a failed read is tried again.
     `select id, content_hash, content_hash is not null and fetched_at > now() - make_interval(days => $2) as recent from sources where url = $1`,

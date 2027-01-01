@@ -10,6 +10,7 @@ import { rankTargets } from "../matching";
 import { hasPrefs, isLiked, orderForPrefs, typeOf } from "../prefs";
 import type { FounderValues, Intake, Target, ValueId } from "../types";
 import { VALUES_FROM_FIT } from "../values";
+import { groupCopies } from "./copies";
 import { loadCandidates, moveCodesFor, placesFor, wouldMoveFor } from "./candidates";
 import type { Queryable } from "./db";
 import { extractPage } from "./extract";
@@ -156,7 +157,7 @@ function checks(p: EvalProfile, top: Target[], all: Target[]): Check[] {
   const out: Check[] = [];
   const unjudged = top.filter((t) => !t.judged);
   out.push({ name: "Top 10 all judged by Claude", pass: !unjudged.length, detail: unjudged.map((t) => t.name).join(", ") || "ok" });
-  const wrongType = top.filter((t) => t.label === "Grant" && (INVESTOR_CATEGORIES.has(t.category ?? "") || (t.id.startsWith("funder-") && t.category === "public_finance")));
+  const wrongType = top.filter((t) => t.label === "Grant" && ((INVESTOR_CATEGORIES.has(t.category ?? "") && !t.equityFree) || (t.id.startsWith("funder-") && t.category === "public_finance")));
   out.push({ name: "No investor shown as a grant", pass: !wrongType.length, detail: wrongType.map((t) => t.name).join(", ") || "ok" });
   const badEligible = cantTakeEquity ? top.filter((t) => t.kind !== "grant" && t.eligible === "yes" && t.label !== "Accelerator") : [];
   out.push({ name: "Equity needs a company first", pass: !badEligible.length, detail: badEligible.map((t) => t.name).join(", ") || (cantTakeEquity ? "ok" : "n/a (already a company)") });
@@ -172,8 +173,7 @@ function checks(p: EvalProfile, top: Target[], all: Target[]): Check[] {
   // Either the scores discriminate, or nothing in the database fits and every score honestly says so.
   const allWeak = scores.length > 0 && Math.max(...scores) < 40;
   out.push({ name: "Scores spread out (or all honestly weak)", pass: scores.length < 5 || allWeak || (spread >= 20 && commonest <= scores.length / 2), detail: `top ${scores.length}: ${Math.min(...scores)} to ${Math.max(...scores)}, most common score used ${commonest} times${allWeak ? "; nothing in the database fits yet" : ""}` });
-  const names = top.map((t) => t.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/s\b/g, "").trim());
-  const dupes = names.filter((n, i) => names.indexOf(n) !== i);
+  const dupes = groupCopies(top, (t) => ({ type: t.id.split("-")[0], name: t.name, org: t.org, url: t.sourceUrl ?? null, places: t.places ?? [], max: t.chequeMax, rank: 1 })).filter((g) => g.length > 1).map((g) => g.map((t) => t.name).join(" = "));
   out.push({ name: "No duplicates in the top 10", pass: !dupes.length, detail: dupes.join(", ") || "ok" });
   const disagree = all.filter((t) => t.judged && (((t.match ?? 0) >= 65 && SAYS_WEAK.test(t.fitNotes?.[0] ?? "")) || ((t.match ?? 0) < 40 && SAYS_STRONG.test(t.fitNotes?.[0] ?? ""))));
   out.push({ name: "Score agrees with the reasons", pass: !disagree.length, detail: disagree.map((t) => `${t.name} ${t.match}%: ${t.fitNotes?.[0]}`).join(" | ") || "ok" });

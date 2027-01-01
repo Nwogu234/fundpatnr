@@ -52,6 +52,9 @@ const nameKey = (name: string) => bare(words(name.replace(/\s+for (women|female 
  */
 function keysOf(c: Copy): string[] {
   const keys = [nameKey(c.name)];
+  // "Seed Enterprise Investment Scheme (SEIS)" is also filed as "SEIS".
+  const short = c.name.match(/^([^()]+)\(([A-Z]{3,8})\)\s*$/);
+  if (short && short[1].trim().split(/\s+/).map((w) => w[0]).join("").toUpperCase() === short[2]) keys.push(short[2].toLowerCase());
   const org = c.org ? words(c.org).filter((w) => !FILLER.has(w)) : [];
   if (org.length) {
     const initials = org.length > 2 ? org.map((w) => w[0]).join("") : "";

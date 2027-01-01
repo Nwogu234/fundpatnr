@@ -188,12 +188,20 @@ const DEALS_SQL = (fid: string) => `(select json_agg(json_build_object('company'
 const CANDIDATES = 300;
 /** A funder's own page is worth this much more than an article about it, on the rule score's scale of 0 to 97. */
 const OWN_PAGE = 6;
+/**
+ * Places kept for money that isn't an investor's. Investors are tagged with exact trades and so score
+ * higher than grants and loans open to any business, which would otherwise be crowded out.
+ */
+const KEPT_FOR: [(t: Target) => boolean, number][] = [
+  [(t) => t.kind === "grant", 150],
+  [(t) => t.category === "accelerator", 50],
+];
 
 /** Merges copies of one scheme, then keeps the ones that look closest to this founder. */
 function pickCandidates(rows: Row[], intake: Intake): Target[] {
   const rank = (r: Row) => (r.type === "programme" ? pageRank(r.url, r.name, r.org, r.page_offers) : 1);
   const groups = groupCopies(rows, (r) => ({ type: r.type, name: r.name, org: r.org, url: r.url, places: r.invests_in ?? [], max: Number(r.max_gbp ?? 0), rank: rank(r) }));
-  return groups
+  const ranked = groups
     .map(([best, ...copies]) => {
       const all = [best, ...copies];
       // What the founder's own search found stays with the scheme, whichever copy is shown.
@@ -201,8 +209,11 @@ function pickCandidates(rows: Row[], intake: Intake): Target[] {
       return { target, score: (scoreTarget(target, intake).match ?? 0) + (rank(best) > 0 ? OWN_PAGE : 0) };
     })
     .sort((a, b) => Number(!!b.target.foundForYou) - Number(!!a.target.foundForYou) || b.score - a.score)
-    .slice(0, CANDIDATES)
     .map((x) => x.target);
+  const kept = new Set(ranked.filter((t) => t.foundForYou).slice(0, CANDIDATES));
+  for (const [is, places] of KEPT_FOR) for (const t of ranked.filter(is).slice(0, places)) if (kept.size < CANDIDATES) kept.add(t);
+  for (const t of ranked) if (kept.size < CANDIDATES) kept.add(t);
+  return ranked.filter((t) => kept.has(t));
 }
 
 /**

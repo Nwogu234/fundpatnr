@@ -4,6 +4,8 @@
  * stays in lib/matching.ts so real and demo targets rank the same way.
  */
 import type { Queryable } from "./db";
+import { groupCopies, pageRank } from "./copies";
+import { scoreTarget } from "../matching";
 import { cleanPrefs } from "../prefs";
 import type { Channel, FundingType, Intake, Target, TargetKind } from "../types";
 
@@ -124,7 +126,7 @@ type Row = {
   sectors: string[]; stages: string[]; min_gbp: string | null; max_gbp: string | null; deadline: string | null;
   rolling: boolean | null; url: string | null; last_verified_at: string | null; route_kind: string | null; route_value: string | null; invests_in: string[];
   deals: DealRow[] | null; reasons: string[] | null; hit_urls: string[] | null;
-  relocate_to: string[] | null; visa_support: boolean | null; recurs: string | null; status: string | null;
+  relocate_to: string[] | null; visa_support: boolean | null; recurs: string | null; status: string | null; equity_taken: boolean | null; page_offers: number;
 };
 
 function toTarget(r: Row): Target {
@@ -165,6 +167,7 @@ function toTarget(r: Row): Target {
     ...(sourceUrl ? { sourceUrl } : {}),
     ...(r.relocate_to?.length ? { relocateTo: r.relocate_to } : {}),
     ...(r.visa_support ? { visa: true } : {}),
+    ...(r.equity_taken === false ? { equityFree: true } : {}),
     ...(closedNow && r.recurs ? { recurs: r.recurs } : {}),
     ...(r.last_verified_at ? { checkedAt: new Date(r.last_verified_at).toISOString() } : {}),
     ...(r.reasons?.length ? { why: [...new Set(r.reasons)].slice(0, 3), foundForYou: true } : {}),
@@ -181,27 +184,50 @@ const DEALS_SQL = (fid: string) => `(select json_agg(json_build_object('company'
    from (select * from deals where funder_id = ${fid} order by announced_on desc nulls last, created_at desc limit 3) d
    left join sources s on s.id = d.source_id)`;
 
+/** How many one founder's list starts from. Haiku screens all of them, so this caps the cost of a match. */
+const CANDIDATES = 300;
+/** A funder's own page is worth this much more than an article about it, on the rule score's scale of 0 to 97. */
+const OWN_PAGE = 6;
+
+/** Merges copies of one scheme, then keeps the ones that look closest to this founder. */
+function pickCandidates(rows: Row[], intake: Intake): Target[] {
+  const rank = (r: Row) => (r.type === "programme" ? pageRank(r.url, r.name, r.org, r.page_offers) : 1);
+  const groups = groupCopies(rows, (r) => ({ type: r.type, name: r.name, org: r.org, url: r.url, places: r.invests_in ?? [], max: Number(r.max_gbp ?? 0), rank: rank(r) }));
+  return groups
+    .map(([best, ...copies]) => {
+      const all = [best, ...copies];
+      // What the founder's own search found stays with the scheme, whichever copy is shown.
+      const target = toTarget({ ...best, reasons: all.flatMap((r) => r.reasons ?? []), hit_urls: all.flatMap((r) => r.hit_urls ?? []) });
+      return { target, score: (scoreTarget(target, intake).match ?? 0) + (rank(best) > 0 ? OWN_PAGE : 0) };
+    })
+    .sort((a, b) => Number(!!b.target.foundForYou) - Number(!!a.target.foundForYou) || b.score - a.score)
+    .slice(0, CANDIDATES)
+    .map((x) => x.target);
+}
+
 /**
  * Up to 300 open programmes and active funders that accept founders from these places
  * (or that need a move the founder said they'd make),
- * plus everything the founder's own search found, with why each fits them. Found-for-you
- * records come first, then the kinds of money the founder asked for.
+ * plus everything the founder's own search found, with why each fits them. The same
+ * scheme saved from several pages counts once. Found-for-you records come first, then the closest fits.
  */
 export async function loadCandidates(q: Queryable, intake: Intake, workspaceId?: string): Promise<Target[]> {
   const places = placesFor(intake);
   const { rows } = await q.query<Row>(
-    `with hits as (select entity_type, entity_id, reasons, urls from scout_hits where workspace_id = $2::uuid)
-     select x.*, h.reasons, h.urls as hit_urls from (
+    `with hits as (select entity_type, entity_id, reasons, urls from scout_hits where workspace_id = $2::uuid),
+     pages as (select url, count(*)::int as n from programmes where url is not null and status <> 'unknown' group by url)
+     select x.*, h.reasons, h.urls as hit_urls, coalesce(pg.n, 1) as page_offers from (
        select p.id::text, 'programme' as type, p.title as name, f.name as org, p.category, p.summary, p.sectors, p.stages,
               p.amount_min_gbp as min_gbp, p.amount_max_gbp as max_gbp, p.deadline::text, p.rolling, p.url,
               r.kind as route_kind, r.value as route_value, p.invests_in, p.trust_score, p.last_verified_at,
-              ${DEALS_SQL("p.funder_id")} as deals, p.relocate_to, p.visa_support, p.recurs, p.status
+              ${DEALS_SQL("p.funder_id")} as deals, p.relocate_to, p.visa_support, p.recurs, p.status, p.equity_taken
        from programmes p
        left join funders f on f.id = p.funder_id
        left join lateral (select kind, value from contact_routes where funder_id = p.funder_id order by verified_at desc nulls last limit 1) r on true
        where ((p.status in ('open', 'upcoming') and (p.deadline is null or p.deadline >= current_date))
               -- A closed round that runs again is still worth getting ready for.
               or (p.status = 'closed' and p.recurs is not null))
+         and coalesce(p.url, '') !~* '^https?://(www\\.)?google\\.[a-z.]+/(goto|url)\\?' -- only opens inside Google
          and (
            -- Needs a move: only for founders who'd move there.
            (cardinality(p.relocate_to) > 0 and ('ANY' = any($3::text[]) or p.relocate_to && $3::text[] or p.relocate_to && $1::text[]))
@@ -211,7 +237,7 @@ export async function loadCandidates(q: Queryable, intake: Intake, workspaceId?:
        select f.id::text, 'funder', f.name, null, f.category, f.summary, f.sectors, f.stages,
               f.cheque_min_gbp, f.cheque_max_gbp, null, null, f.website,
               r.kind, r.value, f.invests_in, f.trust_score, f.last_verified_at,
-              ${DEALS_SQL("f.id")}, null::text[], null::boolean, null::text, f.status
+              ${DEALS_SQL("f.id")}, null::text[], null::boolean, null::text, f.status, null::boolean
        from funders f
        left join lateral (select kind, value from contact_routes where funder_id = f.id order by verified_at desc nulls last limit 1) r on true
        where f.status = 'active' and f.last_verified_at is not null
@@ -221,9 +247,10 @@ export async function loadCandidates(q: Queryable, intake: Intake, workspaceId?:
                   and (cardinality(f.invests_in) = 0 or f.invests_in && $1::text[])))
      ) x
      left join hits h on h.entity_type = x.type and h.entity_id = x.id
+     left join pages pg on pg.url = x.url and x.type = 'programme'
      order by (h.entity_id is not null) desc, (x.category = any($4::text[])) desc, x.trust_score desc, x.last_verified_at desc nulls last
-     limit 300`,
+     limit 4000`,
     [places, workspaceId ?? null, moveCodesFor(intake), cleanPrefs(intake.prefs).likes.flatMap((l) => CATEGORIES_OF[l] ?? [])],
   );
-  return rows.map(toTarget);
+  return pickCandidates(rows, intake);
 }

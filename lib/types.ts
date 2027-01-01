@@ -116,6 +116,8 @@ export interface Target {
   relocateTo?: string[];
   /** The programme helps with a visa or residence permit. */
   visa?: boolean;
+  /** Its page says it takes no share of the company. */
+  equityFree?: boolean;
   /** A closed round that runs again ("twice a year"): one to get ready for. */
   recurs?: string;
   /** Whether this founder can take this money: yes, after registering a company, or unclear. */
